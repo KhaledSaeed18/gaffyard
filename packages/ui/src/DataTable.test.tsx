@@ -168,6 +168,17 @@ describe('DataTable', () => {
       expect(screen.getByRole('row').nth(1).element().getAttribute('aria-rowindex')).toBe('3');
     });
 
+    it('keeps the focus when the rows of the next page are not there yet', async () => {
+      const pagination = { page: 2, pageSize: 2, hasMore: true, onPageChange };
+      const screen = await renderInTheme(<DataTable {...table} pagination={pagination} />);
+      const next = screen.getByRole('button', { name: 'Go to next page' });
+      await next.click();
+      await screen.rerender(
+        <DataTable {...table} rows={undefined} pagination={{ ...pagination, page: 3 }} />,
+      );
+      expect(document.activeElement).toBe(next.element());
+    });
+
     it('ends at the last page, and is not there for a single one', async () => {
       const last = { page: 2, pageSize: 2, hasMore: false, onPageChange };
       const screen = await renderInTheme(<DataTable {...table} pagination={last} />);

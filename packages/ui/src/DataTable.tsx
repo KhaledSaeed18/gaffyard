@@ -51,7 +51,7 @@ export interface DataTableProps<Row> {
   isRefreshing?: boolean;
   /** Takes the place of the table when there are no rows yet, and stands above them otherwise. */
   error?: ErrorStateProps;
-  /** Sort order of `rows`. Without `onChange` there is no control for it. */
+  /** Sort order of `rows`, and what a header button changes. Without it no column can be sorted. */
   sorting?: {
     readonly sort: DataTableSort | undefined;
     readonly onChange: (sort: DataTableSort | undefined) => void;
@@ -142,7 +142,7 @@ export function DataTable<Row>({
           {...(totalItems === undefined ? {} : { rowCount: totalItems })}
         />
       </VStack>
-      {pagination && rows && (page > 1 || hasMore) ? (
+      {pagination && (page > 1 || hasMore) ? (
         <Pagination
           variant="count"
           page={page}
