@@ -1,7 +1,8 @@
 /**
- * Everything in `biome.json` that narrows where a rule applies. The fixtures prove what the rules
- * report at their own paths, but they cannot notice an exception for a path they do not contain. So
- * the exceptions are listed here a second time, and a new one changes both files (doc 05, section 11).
+ * Everything in `biome.json` that narrows where a rule applies, sets one below `error` or changes its
+ * options, and the presets the other rules come from. The fixtures prove what the rules report, but
+ * they cannot notice an exception for a path or a recommended rule they do not contain. So the
+ * exceptions are listed here a second time, and a new one changes both files (doc 05, section 11).
  */
 const agreedExceptions: readonly string[] = [
   'files.includes: **, !tooling/lint-fixtures, !tooling/boundary-fixtures, !apps/web/src/astryx-themes.ts, !**/*.md, !pnpm-lock.yaml, !pnpm-workspace.yaml',
@@ -11,6 +12,11 @@ const agreedExceptions: readonly string[] = [
   'no-money-arithmetic.grit: apps/web/src/**, packages/**, !packages/domain/src/money.ts, !**/*.test.ts, !**/*.test.tsx',
   'no-locale-formatting.grit: apps/web/src/**, !apps/web/src/shared/i18n/**, packages/**',
   'no-disabled-tests.grit: **/*.test.ts, **/*.test.tsx, apps/web/e2e/**',
+  'linter.domains.next: recommended',
+  'linter.domains.react: recommended',
+  'linter.rules.preset: recommended',
+  'linter.rules.nursery.useExhaustiveSwitchCases.options.requireExplicitCase: true',
+  'linter.rules.suspicious.noUnknownAtRules.options.ignore.0: stylex',
   'overrides.0.includes: apps/web/src/**, packages/ui/**',
   'overrides.0.linter.rules.correctness.noRestrictedElements: error',
   'overrides.0.linter.rules.style.noInlineStyles: error',
@@ -37,10 +43,20 @@ export function biomeConfigProblems(config: unknown): string[] {
   ];
 }
 
-/** One line for each list of paths, each setting of an override, `extends` and `enabled: false`. */
+/** The entries of these options each need a fixture, so `check-lint-fixtures.ts` notices a missing one. */
+const optionsWithFixtures: ReadonlySet<string | undefined> = new Set([
+  'elements',
+  'deniedGlobals',
+  'paths',
+]);
+
+/**
+ * One line for each list of paths, each setting of an override, `extends`, `enabled: false`, each rule,
+ * group or domain that is not `error`, and each rule option.
+ */
 function exceptions(value: unknown, path: readonly string[]): string[] {
   const key = path.at(-1);
-  if (key === 'options') {
+  if (path.at(-2) === 'options' && optionsWithFixtures.has(key)) {
     return [];
   }
   if (Array.isArray(value) && (key === 'includes' || key === 'extends')) {
@@ -56,7 +72,14 @@ function exceptions(value: unknown, path: readonly string[]): string[] {
       return exceptions(child, isRule && name === 'level' ? path : [...path, name]);
     });
   }
+  const isLoweredRule =
+    path[0] === 'linter' &&
+    (path[1] === 'rules' || path[1] === 'domains') &&
+    (value !== 'error' || path.includes('options'));
   const isException =
-    path[0] === 'overrides' || key === 'extends' || (key === 'enabled' && value === false);
+    path[0] === 'overrides' ||
+    key === 'extends' ||
+    (key === 'enabled' && value === false) ||
+    isLoweredRule;
   return isException ? [`${path.join('.')}: ${value}`] : [];
 }

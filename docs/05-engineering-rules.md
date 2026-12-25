@@ -192,6 +192,8 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | G6 | Partly | Check of exact versions, of settings that replace them, and of pnpm's release age; the reason is left to review |
 | G7 | Partly | `env.ts`; `.gitignore`. There is no secret scan |
 
+`turbo run typecheck` on its own needs `NEXT_PUBLIC_SITE_URL`, because `next typegen` loads the Next.js config; `pnpm check` sets it.
+
 ### Elements without an Astryx equivalent
 
 Checked with `astryx component` and `astryx search` in 0.7.35. These stay allowed because Astryx has no component for them:
