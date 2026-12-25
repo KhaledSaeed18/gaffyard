@@ -5,7 +5,7 @@ export default {
   plugins: {
     '@stylexjs/postcss-plugin': {
       ...stylexPostcssOptions({
-        include: ['{src,test}/**/*.{ts,tsx}'],
+        include: ['{src,templates,test}/**/*.{ts,tsx}'],
         exclude: ['**/*.test.{ts,tsx}'],
       }),
       cwd: import.meta.dirname,

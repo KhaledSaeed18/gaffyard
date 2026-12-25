@@ -5,10 +5,19 @@
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { temporaryFolder } from './lib/temporary-folder.ts';
+import { pictureFiles, picturePlatforms } from './visual/settings.ts';
 
 const projectRoot = path.join(import.meta.dirname, '..');
 let root = '';
@@ -19,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-function write(file: string, content: string, mode?: number) {
+function write(file: string, content: string | Buffer, mode?: number) {
   mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   writeFileSync(path.join(root, file), content, { mode });
 }
@@ -30,10 +39,18 @@ function copy(...files: string[]) {
   }
 }
 
-function run(script: string, { cwd = root, env = process.env } = {}) {
+function run(
+  script: string,
+  options: {
+    readonly cwd?: string;
+    readonly env?: NodeJS.ProcessEnv;
+    readonly args?: readonly string[];
+  } = {},
+) {
+  const { cwd = root, env = process.env, args = [] } = options;
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
-    [path.join(root, 'tooling', script)],
+    [path.join(root, 'tooling', script), ...args],
     { cwd, env, encoding: 'utf8' },
   );
   return { status, output: `${stdout}${stderr}` };
@@ -74,9 +91,16 @@ describe('check-suppressions', () => {
 
 describe('check-repository', () => {
   beforeEach(() => {
-    copy('tooling/check-repository.ts', 'tooling/lib');
+    copy('tooling/check-repository.ts', 'tooling/lib', 'tooling/visual');
+    copy('vitest.config.ts', 'apps/web/package.json', 'apps/web/playwright.config.ts');
+    copy('packages/ui/package.json', 'packages/ui/vitest.config.ts');
     copy('biome.json', 'knip.json', 'package.json', 'pnpm-workspace.yaml', 'turbo.json');
     copy('apps/web/src/app/globals.css');
+    copy('apps/web/e2e/count-reporter.ts', 'apps/web/e2e/visual.spec.ts');
+    copy('packages/ui/test/showcases.test.tsx', 'packages/ui/templates');
+    for (const file of picturePlatforms.flatMap(pictureFiles)) {
+      write(file, '');
+    }
   });
 
   it('passes for the settings of the project', () => {
@@ -99,6 +123,9 @@ describe('check-repository', () => {
     ['package.json', '{ "scripts": { "check": "turbo run lint" } }'],
     ['packages/ui/package.json', '{ "knip": { "ignore": ["**"] } }'],
     ['turbo.json', '{ "tasks": { "//#themes": { "inputs": ["package.json"] } } }'],
+    ['apps/web/playwright.config.ts', 'export default {};'],
+    ['apps/web/e2e/visual.spec.ts', 'const options = { maxDiffPixels: 100 };'],
+    ['packages/ui/test/pictures/linux/gone-sahra-dark.png', ''],
   ])('fails for %s with %j', (file, content) => {
     write(file, content);
     const { status, output } = run('check-repository.ts');
@@ -395,5 +422,85 @@ describe('check-lint-fixtures', () => {
       status: 1,
       output: expect.stringContaining('overrides[0] has no linter.rules'),
     });
+  });
+});
+
+describe('download-pictures', () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+  const [first = '', ...others] = pictureFiles('linux');
+
+  /** The command `gh` for the script: it copies the folder `artifact`, links as links. */
+  function download(args = ['42']) {
+    write(
+      'bin/gh',
+      `#!${process.execPath}
+require('node:fs').writeFileSync('gh-arguments', process.argv.slice(2, 5).join(' '));
+require('node:fs').cpSync('artifact', process.argv.at(-1), { recursive: true, verbatimSymlinks: true });
+`,
+      0o755,
+    );
+    const PATH = `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`;
+    return run('download-pictures.ts', { env: { ...process.env, PATH }, args });
+  }
+  const contentOf = (file: string) => readFileSync(path.join(root, file));
+
+  beforeEach(() => {
+    copy('tooling/download-pictures.ts', 'tooling/lib', 'tooling/visual');
+    for (const file of [first, ...others]) {
+      write(`artifact/${file}`, png);
+      write(file, 'old');
+    }
+  });
+
+  it('replaces the pictures, each time it runs', () => {
+    expect(download()).toMatchObject({
+      status: 0,
+      output: expect.stringContaining('72 pictures copied'),
+    });
+    expect(contentOf('gh-arguments').toString()).toBe('run download 42');
+    expect(contentOf(first)).toEqual(png);
+    write(first, 'old');
+    expect(download()).toMatchObject({ status: 0 });
+    expect(contentOf(first)).toEqual(png);
+  });
+
+  it.each([
+    '.github/workflows/ci.yml',
+    'packages/ui/test/setup.ts',
+    'packages/ui/test/pictures/linux/other.png',
+    'packages/ui/test/pictures/darwin/money-showcase-sahra-dark-800.png',
+  ])('refuses %s and still copies the pictures', (file) => {
+    write(`artifact/${file}`, png);
+    const { status, output } = download();
+    expect(output).toContain(`Refused "${file}"`);
+    expect(status).toBe(1);
+    expect(existsSync(path.join(root, file))).toBe(false);
+    expect(contentOf(first)).toEqual(png);
+  });
+
+  it('refuses a file that is no picture, and a link', () => {
+    const [second = ''] = others;
+    write('secret', png);
+    write(`artifact/${first}`, '<svg/>');
+    rmSync(path.join(root, 'artifact', second));
+    symlinkSync(path.join(root, 'secret'), path.join(root, 'artifact', second));
+    const { status, output } = download();
+    expect(output).toContain(`Refused "${first}"`);
+    expect(output).toContain(`Refused "${second}"`);
+    expect(status).toBe(1);
+    expect(contentOf(first).toString()).toBe('old');
+    expect(contentOf(second).toString()).toBe('old');
+  });
+
+  it('says which pictures are missing', () => {
+    rmSync(path.join(root, 'artifact', first));
+    expect(download()).toMatchObject({
+      status: 1,
+      output: expect.stringContaining(`Missing ${first}`),
+    });
+  });
+
+  it.each([[[]], [['--repo=other/other']]])('takes only the number of a run: %j', (args) => {
+    expect(download(args)).toMatchObject({ status: 1, output: expect.stringContaining('Usage') });
   });
 });

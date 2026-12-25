@@ -64,6 +64,18 @@
       ],
       "inputs": ["$TURBO_DEFAULT$", ".env*"]
     },
+    "pictures:update": {
+      "cache": false,
+      "dependsOn": ["build"],
+      "env": [
+        "NEXT_PUBLIC_SITE_URL",
+        "DEFAULT_TENANT",
+        "VERCEL_ENV",
+        "VERCEL_PROJECT_PRODUCTION_URL",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_URL"
+      ]
+    },
     "//#typecheck": {},
     "//#lint": {},
     "//#lint:fixtures": {},

@@ -1,8 +1,8 @@
 /**
  * Checks of the repository as a whole that no linter makes: exact versions everywhere (rule G6), one
  * stylesheet with a fixed content (rule U5), one configuration each of Biome and Turborepo, with the
- * agreed settings, the agreed gates in `pnpm check` and settings of knip, and no test file that every
- * runner passes over.
+ * agreed settings, the agreed gates in `pnpm check` and settings of knip, no test file that every runner
+ * passes over, and the agreed settings and complete pictures of the picture comparison.
  */
 import { biomeConfigProblems } from './lib/biome-config.ts';
 import {
@@ -12,7 +12,17 @@ import {
   nestedTurboProblems,
   turboProblems,
 } from './lib/gate-settings.ts';
-import { readRepositoryFile, report, repositoryFiles } from './lib/repository-files.ts';
+import {
+  pictureConfigProblems,
+  pictureFileProblems,
+  pictureSettingProblems,
+} from './lib/pictures.ts';
+import {
+  readRepositoryFile,
+  report,
+  repositoryFileSize,
+  repositoryFiles,
+} from './lib/repository-files.ts';
 import { globalStylesheet, stylesheetProblems } from './lib/stylesheets.ts';
 import { testFileProblems } from './lib/test-files.ts';
 import { manifestFiles, versionProblems } from './lib/versions.ts';
@@ -37,8 +47,11 @@ const problems = [
     .filter((file) => /(?:^|\/)\.?biome\.jsonc?$/.test(file) && file !== 'biome.json')
     .map((file) => `${file}: the only Biome configuration is biome.json in the root`),
   ...testFileProblems(files),
+  ...pictureSettingProblems(),
+  ...pictureConfigProblems(files, readRepositoryFile),
+  ...pictureFileProblems(files, repositoryFileSize),
 ];
 report(
   problems,
-  `Versions, stylesheets, settings of the gates and test files checked in ${files.length} files`,
+  `Versions, stylesheets, settings of the gates, test files and pictures checked in ${files.length} files`,
 );

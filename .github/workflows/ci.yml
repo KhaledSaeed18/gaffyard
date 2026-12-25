@@ -36,4 +36,37 @@ jobs:
 
       - run: pnpm --filter @gaffyard/ui exec playwright install --with-deps chromium
 
-      - run: pnpm check
+      - id: check
+        run: pnpm check
+
+      # What a person needs to look into a difference that only this system has: the pictures as they
+      # were taken. Uploaded first, because the next step empties these folders.
+      - name: Offer the differences for download
+        if: failure() && steps.check.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picture-differences
+          path: |
+            apps/web/test-results
+            packages/ui/.vitest
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The check never writes a picture. After a failure this takes all of them again, so that a person
+      # can look at them and commit them (doc 05, section 8).
+      - name: Take the pictures again
+        id: pictures
+        if: failure() && steps.check.outcome == 'failure'
+        run: pnpm pictures:update
+
+      # Half a set would look like a whole one.
+      - name: Offer them for download
+        if: failure() && steps.pictures.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-linux
+          path: |
+            apps/web/e2e/pictures/linux
+            packages/ui/test/pictures/linux
+          retention-days: 7

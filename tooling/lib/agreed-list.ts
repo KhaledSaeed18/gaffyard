@@ -14,3 +14,11 @@ export function agreedListProblems(
       .map((line) => `${file}: expected "${line}" (${listedIn})`),
   ];
 }
+
+/** One line for each setting, with the path to it. */
+export function settingLines(value: unknown, path: readonly string[] = []): string[] {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return Object.entries(value).flatMap(([name, child]) => settingLines(child, [...path, name]));
+  }
+  return [`${path.join('.')}: ${Array.isArray(value) ? value.join(', ') : value}`];
+}

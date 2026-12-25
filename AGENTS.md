@@ -20,4 +20,6 @@ Run from the repository root:
 | `pnpm lint`, `pnpm format` | Biome check; Biome with fixes applied |
 | `pnpm lint:fixtures`, `pnpm depcruise:fixtures`, `pnpm test:tooling` | Prove that the gates still reject what they should |
 | `pnpm themes:build` | Builds the brand theme again after a change of its source; the result is committed |
+| `pnpm pictures:update` | Takes the pictures of pages and components again after a change that can be seen (doc 05, section 8) |
+| `pnpm pictures:download <run id>` | Copies the pictures for Linux that a failed run of CI took |
 | `pnpm exec astryx <command>` in `apps/web` | Astryx CLI, for example `pnpm exec astryx component Money`. Never `npx astryx`, an unrelated package |

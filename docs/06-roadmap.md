@@ -18,14 +18,15 @@ Purpose: prove the stack and put every quality gate in place before any feature 
 10. CI pipeline (doc 03 section 10) and PR template; security headers with the Content-Security-Policy in Report-Only mode (DEC-30); preview deployments, once the owner has authorised Vercel.
 11. **Reference slice:** "Locations" in the back office — list with URL-driven filter, sort and pagination; create and edit form; delete with confirmation; all five states; permissions; both locales; all test layers. This slice is the pattern every later feature copies.
 
-The work after the spikes is delivered as five PRs, in this order:
+The work after the spikes is delivered as five PRs in this order, and one that was made alongside the last two:
 
 | PR | Content | Items above |
 |---|---|---|
 | 1 | Workspace foundation and gates | 2, 3, 10, and from 9 the `packages/ui` integration skeleton and `Money` |
 | 2 (done) | Themes, mode and tenant theming; the final route skeleton `[tenant]/[locale]`, moved here from PR 3 (DEC-34); size budgets (DEC-37) | 4, and the minimal tenant seed module it needs |
 | 3 (done) | Internationalisation and right-to-left (DEC-38 to DEC-42) | 6, with the search for Latin letters on Arabic pages in place of a pseudo-locale (DEC-39) |
-| 4 | Mock API, data layer and the Locations reference slice | 8 (the full mock API), 11, and the other components of 9 |
+| 4 | Mock API, data layer and the Locations reference slice | 8 (the full mock API), 11 |
+| Alongside 4 and 5 (done) | The other shared components (DEC-48) and visual regression (DEC-49 to DEC-51) | 9 |
 | 5 | App shells and mock sign-in | 5, 7 |
 
 What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
@@ -33,7 +34,8 @@ What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
 | Part | Where it lands |
 |---|---|
 | Bundle size budgets | Done in PR 2 (DEC-37) |
-| Contract tests; visual regression on the first real screen | PR 4 |
+| Contract tests | PR 4 |
+| Visual regression | Done in a PR of its own (DEC-49), for the home page, the 404 page and the components. PR 4 and PR 5 add their pages (doc 05, section 8) |
 | Lighthouse budgets | PR 5, when the shells exist |
 | Preview deployments | As soon as the owner has authorised Vercel; not tied to a PR |
 | Branch protection on `main` | The owner's repository setting |
@@ -54,6 +56,9 @@ Risks for the next PRs:
 - **PR 4, root files:** the proxy redirects `/mockServiceWorker.js` to `/en/mockServiceWorker.js`, so the worker will not start. Each file at the root must be left out of the matcher when it is added; the same holds for `robots.txt`, `sitemap.xml`, the web app manifest and `/.well-known/`. The API prefix is left out already.
 - **PR 4, service worker file:** leave `/mockServiceWorker.js` out of the matcher with an exact match. The file is generated, so it needs an agreed exception in `biome.json`.
 - **PR 4, tenant records:** the handlers never import the records in `packages/mock-api/src/tenants.ts`, which must not reach the browser (DEC-36). The server layout passes the record of the current tenant as a prop, and the browser builds the mock API from it, as in `createMockApi({ tenant })`.
+- **PR 4 and PR 5, pictures:** a page in the list is compared for every site, mode and width: 36 new pictures for the two systems (doc 05, section 8). It needs a fixed clock and a fixed seed. A page behind sign-in needs a setup project in Playwright that saves the `storageState`, as a dependency of the project `visual`. `pictures:update` in `apps/web` runs with `--no-deps`, which would leave that project out, so change the command then.
+- **PR 4, budgets of the table:** in a measurement in review, one page with `DataTable` in the build raised the JavaScript of the **home page** from 256.7 to 271.9 kB, because the bundler split the shared code in another way. Decide on the budget with the first list.
+- **PR 5, focus after navigation:** `PageHeader` takes a `ref` for its title, which can then take the focus (rule I5).
 - **PR 4, imports:** `mock-api-allowed-imports` does not allow MSW and Faker. Allow them with a decision, or keep MSW in `apps/web`.
 - **PR 4, paths:** the handlers match the prefix of the real API only, `/api/v1/`, so that `/api/tenant-theme/` still reaches the server. `app/api/[...path]` stays dynamic and answers with `no-store`.
 - **PR 4, mock API:** MSW under the Content-Security-Policy is untested, and the policy has no report endpoint.

@@ -4,12 +4,24 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./DataTable": "./src/DataTable.tsx",
+    "./ErrorState": "./src/ErrorState.tsx",
+    "./LoadingState": "./src/LoadingState.tsx",
     "./Money": "./src/Money.tsx",
-    "./templates/money-showcase": "./templates/money-showcase.tsx"
+    "./PageHeader": "./src/PageHeader.tsx",
+    "./StatusBadge": "./src/StatusBadge.tsx",
+    "./templates/data-table-showcase": "./templates/data-table-showcase.tsx",
+    "./templates/data-table-states": "./templates/data-table-states.tsx",
+    "./templates/error-state-showcase": "./templates/error-state-showcase.tsx",
+    "./templates/loading-state-showcase": "./templates/loading-state-showcase.tsx",
+    "./templates/money-showcase": "./templates/money-showcase.tsx",
+    "./templates/page-header-showcase": "./templates/page-header-showcase.tsx",
+    "./templates/status-badge-showcase": "./templates/status-badge-showcase.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "pictures:update": "UPDATE_PICTURES=1 vitest run test/showcases.test.tsx --update",
     "integration": "astryx integration check --strict --next && astryx integration verify"
   },
   "dependencies": {
@@ -23,7 +35,9 @@
   "devDependencies": {
     "@astryxdesign/cli": "catalog:",
     "@astryxdesign/core": "catalog:",
+    "@astryxdesign/theme-gothic": "catalog:",
     "@astryxdesign/theme-neutral": "catalog:",
+    "@astryxdesign/theme-stone": "catalog:",
     "@babel/core": "catalog:",
     "@stylexjs/babel-plugin": "catalog:",
     "@stylexjs/postcss-plugin": "catalog:",
@@ -34,6 +48,7 @@
     "@vitejs/plugin-react": "catalog:",
     "@vitest/browser-playwright": "catalog:",
     "axe-core": "catalog:",
+    "babel-plugin-react-compiler": "catalog:",
     "playwright": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
