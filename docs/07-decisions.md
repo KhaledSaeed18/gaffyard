@@ -870,7 +870,7 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 **Consequences.**
 
 - A change that can be seen needs new pictures from both systems (DEC-51).
-- 72 pictures for each system, 36 of pages and 36 of components: @LINUX@ for Linux and @MAC@ for macOS, the largest @LARGEST@. Git keeps every old version: a change of all of them adds about 2.2 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
+- 72 pictures for each system, 36 of pages and 36 of components: 1.12 MB for Linux and 1.25 MB for macOS, the largest 42 kB. Git keeps every old version: a change of all of them adds about 2.2 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
 - A new version of the browser, of macOS or of the runner image can change them all.
 - Six pictures of each system show text in a font of the system: `home-sahra-en-*`. The name of the Arabic language is on that English page, and no font for it is loaded there (DEC-41). All others use fonts of the repository only.
 
@@ -907,7 +907,7 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 **Evidence.**
 
 - The pull request lists changes that failed, among them 1 px of a radius and one level of each colour channel.
-- @STABLE@
+- The pull request also lists five runs of CI in a row that passed with these settings. Two of its runs took the 36 pictures of pages, and the files were the same byte by byte.
 
 ### DEC-51 — New pictures are made on purpose
 
