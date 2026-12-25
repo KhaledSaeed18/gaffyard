@@ -1,0 +1,74 @@
+import { z } from 'zod';
+import { currencySchema } from './currency.ts';
+import { idSchema } from './id.ts';
+import { localeSchema } from './locale.ts';
+
+const tenantIdSchema = idSchema('ten', 'TenantId');
+
+export type TenantId = z.infer<typeof tenantIdSchema>;
+
+/** One lower-case DNS label, because `<slug>.<domain>` is a host of the tenant. */
+const dnsLabel = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+
+/**
+ * A slug is the first segment of a path inside the app and the first label of a host. These would be
+ * taken for something else there: the API and the product's own site. The locales are not reserved,
+ * because no public path contains a slug (DEC-34).
+ */
+const reservedSlugs: ReadonlySet<string> = new Set(['api', 'www']);
+const tenantSlugSchema = z
+  .string()
+  .regex(new RegExp(`^${dnsLabel}$`))
+  .refine((slug) => !reservedSlugs.has(slug), 'This name is reserved');
+
+/** A host name as `Host` carries it, in lower case and without a port. */
+const hostSchema = z
+  .string()
+  .max(253)
+  .regex(new RegExp(`^${dnsLabel}(?:\\.${dnsLabel})+$`));
+
+/**
+ * The looks a tenant starts from: the product's own theme and six of Astryx's stock themes. The
+ * seventh, `gothic`, has no light version, so it needs a way to fix the mode of a tenant first (DEC-36).
+ */
+export const themePresetSchema = z.enum([
+  'gaffyard',
+  'neutral',
+  'stone',
+  'matcha',
+  'butter',
+  'chocolate',
+  'y2k',
+]);
+
+export type ThemePreset = z.infer<typeof themePresetSchema>;
+
+export const colorModeSchema = z.enum(['light', 'dark', 'system']);
+
+export type ColorMode = z.infer<typeof colorModeSchema>;
+
+const tenantThemeSchema = z
+  .object({
+    preset: themePresetSchema,
+    /** Brand colour. The lighter and darker shades are generated from it. */
+    accent: z.string().regex(/^#[0-9a-f]{6}$/),
+    /** Shown to a visitor who has not chosen a mode. */
+    defaultMode: colorModeSchema,
+  })
+  .readonly();
+
+/** One rental house. Settings are added with the first screen that needs them. */
+export const tenantSchema = z
+  .object({
+    id: tenantIdSchema,
+    slug: tenantSlugSchema,
+    name: z.string().trim().min(1),
+    /** Every host the tenant is served on. The first is the primary one, for links from outside. */
+    hosts: z.array(hostSchema).min(1).readonly(),
+    defaultLocale: localeSchema,
+    currency: currencySchema,
+    theme: tenantThemeSchema,
+  })
+  .readonly();
+
+export type Tenant = z.infer<typeof tenantSchema>;

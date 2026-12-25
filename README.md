@@ -17,13 +17,16 @@ pnpm dev                                                      # http://localhost
 pnpm check                                                    # every quality gate, as in CI
 ```
 
-A production build outside Vercel needs `NEXT_PUBLIC_SITE_URL`; see `apps/web/.env.example`.
+`localhost` shows the default tenant. The two demo tenants are on http://northlight.localhost:3300 and http://sahra.localhost:3300.
+
+A production build needs `DEFAULT_TENANT` and, outside Vercel, `NEXT_PUBLIC_SITE_URL`; see `apps/web/.env.example`.
 
 | Path | Content |
 |---|---|
 | `apps/web` | The Next.js application |
 | `packages/contracts` | Zod schemas shared by the client and the API |
 | `packages/domain` | Business rules in plain TypeScript |
+| `packages/mock-api` | Seed data of the demo tenants; later the mock API |
 | `packages/ui` | Product components, registered as an Astryx integration |
 | `tooling` | Scripts, lint plugins and shared settings behind `pnpm check` |
 

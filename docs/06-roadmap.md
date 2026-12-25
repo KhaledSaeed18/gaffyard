@@ -9,7 +9,7 @@ Purpose: prove the stack and put every quality gate in place before any feature 
 1. **Done, with gaps listed:** run the spike list in doc 03 section 12 on throwaway branches; results in doc 07 section 6, decisions DEC-18 to DEC-30. Still open: a Vercel preview and the Lighthouse baseline.
 2. Create the workspace: `apps/web`, `packages/{contracts,domain,ui}` (`mock-api` follows in PR 4), shared settings and gate scripts in `tooling/`, strict TypeScript, Biome, dependency-cruiser, knip, Vitest projects, Playwright, set up as in DEC-24 and DEC-27.
 3. Install Astryx at one exact version; the StyleX loader (DEC-19) and the doctor gate (DEC-22); `astryx init` in `apps/web`; Claude Code plugin; `AGENTS.md` with project rules.
-4. Brand theme extending neutral, the six other presets registered, light/dark/system through the pre-paint script (DEC-20), tenant resolved from the host, with `DEFAULT_TENANT` for unknown hosts, and its accent stylesheet from seed data (DEC-21), no first-paint flash for seeded tenants.
+4. **Done:** brand theme extending neutral, the six other presets registered, light/dark/system through the pre-paint script (DEC-20), tenant resolved from the host, with `DEFAULT_TENANT` for unknown hosts, and its accent stylesheet from seed data (DEC-21), no first-paint flash for seeded tenants.
 5. Four application shells from the shell templates, with navigation, breadcrumbs, mobile navigation and the command palette frame.
 6. Locale routing for English and Arabic with correct direction; the `ar` catalog and an Arabic font (DEC-28); the route helper (DEC-26); formatters; pseudo-locale.
 7. Mock sign-in with seeded users and a role switcher; `AuthPort`; `can()`; route gating in `proxy.ts`.
@@ -23,7 +23,7 @@ The work after the spikes is delivered as five PRs, in this order:
 | PR | Content | Items above |
 |---|---|---|
 | 1 | Workspace foundation and gates | 2, 3, 10, and from 9 the `packages/ui` integration skeleton and `Money` |
-| 2 | Themes, mode and tenant theming; the CSS budget re-measured with all stock presets (DEC-29) | 4, and the minimal tenant seed module it needs |
+| 2 (done) | Themes, mode and tenant theming; the final route skeleton `[tenant]/[locale]`, moved here from PR 3 (DEC-34); size budgets (DEC-37) | 4, and the minimal tenant seed module it needs |
 | 3 | Internationalisation and right-to-left | 6 |
 | 4 | Mock API, data layer and the Locations reference slice | 8 (the full mock API), 11, and the other components of 9 |
 | 5 | App shells and mock sign-in | 5, 7 |
@@ -32,7 +32,7 @@ What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
 
 | Part | Where it lands |
 |---|---|
-| Bundle size budgets | PR 2, with the CSS figure |
+| Bundle size budgets | Done in PR 2 (DEC-37) |
 | Contract tests; visual regression on the first real screen | PR 4 |
 | Lighthouse budgets | PR 5, when the shells exist |
 | Preview deployments | As soon as the owner has authorised Vercel; not tied to a PR |
@@ -42,11 +42,21 @@ PR 1 is a one-time exception to the size target of rule G3. The gates depend on 
 
 Risks for the next PRs:
 
-- **PR 2, root files of `src`:** the rule `known-layers-only` allows only `env.ts` and `astryx-themes.ts` from the root of `src`. `env.server.ts` or an import from `src/themes/` needs a change of the rule.
-- **PR 2, theme studio and tenant assets:** `X-Frame-Options: DENY` blocks an iframe preview in the theme studio. Fonts, logos and stylesheets of a tenant on another origin will violate the Content-Security-Policy once it is enforced.
-- **PR 3, root layout:** when it moves to `[tenant]/[locale]`, the exception path of `no-css-import` moves with it, together with its fixtures and the list in `tooling/lib/biome-config.ts`.
+- **Theme studio and tenant assets:** `X-Frame-Options: DENY` blocks an iframe preview in the theme studio. Fonts, logos and stylesheets of a tenant on another origin will violate the Content-Security-Policy once it is enforced.
+- **PR 3, locales:** `ar` joins the table in `shared/i18n/locales.ts`. Until then the Gulf tenant, whose default locale is `ar`, is shown in English. The proxy already adds a missing locale prefix; next-intl's middleware has to take that over without losing the tenant rewrite, in the one `proxy.ts`.
+- **PR 3, next-intl:** check whether it reads `X-Forwarded-Host`, which DEC-34 ignores, and whether it sets a cookie for the locale. A response with `Set-Cookie` is not kept by a CDN. Run `server-cache.spec.ts` with paths below `/ar/` too, and add `alternates.languages` beside the canonical address.
+- **PR 3, links:** typed routes know the internal paths with the tenant and not the public ones. They reject `/en` and accept any path with two or more segments, so the route helper is the only check of a link. The 404 page still needs a link to the home page.
+- **PR 3, copy:** the texts to move into the catalogs are in the metadata of `[tenant]/[locale]/layout.tsx`, the home page, `not-found.tsx` and `color-mode-switch.tsx`.
+- **PR 5, budgets:** an app shell adds to the JavaScript of every page, and 13 kB are left. So the shells need a decision about the budget first. `SegmentedControl` alone added 53 kB to the home page, because it brings Astryx's gesture and motion code.
 - **PR 3, Arabic digits:** pin the numbering system. If the locale data of Node.js and the browser differ, hydration can fail.
+- **PR 5, pages:** there is no `error.tsx` yet, and the page titles need a template with the name of the tenant.
+- **PR 4, root files:** the proxy redirects `/mockServiceWorker.js` to `/en/mockServiceWorker.js`, so the worker will not start. Each file at the root must be left out of the matcher when it is added; the same holds for `robots.txt`, `sitemap.xml`, the web app manifest and `/.well-known/`. The API prefix is left out already.
+- **PR 4, service worker file:** leave `/mockServiceWorker.js` out of the matcher with an exact match. The file is generated, so it needs an agreed exception in `biome.json`.
+- **PR 4, tenant records:** the handlers never import the records in `packages/mock-api/src/tenants.ts`, which must not reach the browser (DEC-36). The server layout passes the record of the current tenant as a prop, and the browser builds the mock API from it, as in `createMockApi({ tenant })`.
+- **PR 4, imports:** `mock-api-allowed-imports` does not allow MSW and Faker. Allow them with a decision, or keep MSW in `apps/web`.
+- **PR 4, paths:** the handlers match the prefix of the real API only, `/api/v1/`, so that `/api/tenant-theme/` still reaches the server. `app/api/[...path]` stays dynamic and answers with `no-store`.
 - **PR 4, mock API:** MSW under the Content-Security-Policy is untested, and the policy has no report endpoint.
+- **Storefront, structured data:** JSON-LD needs an inline script. Write one `JsonLd` component that escapes `<`, with an agreed exception of its own like that of DEC-35.
 - **Vercel previews:** the project must expose the system environment variables, and `VERCEL_URL` does not work with standard deployment protection.
 
 The Locations slice is complete only after PR 5, which adds the back-office shell it lives in and the signed-in roles its permissions are checked against.
@@ -117,9 +127,19 @@ Exit criteria: no open accessibility or right-to-left defects above minor; budge
 
 Choose the backend stack; implement `contracts` with `domain`; database and migrations; real authentication and sessions; payments with provider-hosted card fields; file storage and virus scanning; email and SMS; realtime events; identity verification; the advisor on a real model; platform console and tenant billing; security review and penetration test; observability; data import from existing tools.
 
-The front end changes in four places only: the adapters behind the ports, server prefetch on storefront routes, the source of the tenant stylesheet's settings (from seed data to the server, DEC-21), and removal of the mock worker from production builds.
+The front end changes in these places only:
 
-Exit criterion fixed so far: an edited tenant accent renders without a flash (DEC-21).
+- the adapters behind the ports;
+- server prefetch on storefront routes;
+- the source of the tenant records, from seed data to the server (DEC-21): `shared/tenant/tenants.server.ts`, which supplies the host map, the prerendered tenants, the stylesheet settings and the site URL of a tenant, and `env.schema.ts`, which checks `DEFAULT_TENANT`;
+- removal of the mock worker from production builds.
+
+Exit criteria fixed so far:
+
+- An edited tenant accent renders without a flash (DEC-21).
+- In production, an unknown host gets a 404 and not the default tenant (DEC-34).
+
+To decide there: whether tenants are prerendered, because the build publishes the slugs of those that are (DEC-34).
 
 ## Sequencing notes
 

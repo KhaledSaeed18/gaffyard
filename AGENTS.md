@@ -19,4 +19,5 @@ Run from the repository root:
 | `pnpm test` | Unit and browser tests with the coverage gate |
 | `pnpm lint`, `pnpm format` | Biome check; Biome with fixes applied |
 | `pnpm lint:fixtures`, `pnpm depcruise:fixtures`, `pnpm test:tooling` | Prove that the gates still reject what they should |
+| `pnpm themes:build` | Builds the brand theme again after a change of its source; the result is committed |
 | `pnpm exec astryx <command>` in `apps/web` | Astryx CLI, for example `pnpm exec astryx component Money`. Never `npx astryx`, an unrelated package |

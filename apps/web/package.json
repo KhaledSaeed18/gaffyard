@@ -9,18 +9,29 @@
     "start": "next start --port 3300",
     "typecheck": "next typegen && tsc --noEmit",
     "test:e2e": "playwright test",
+    "budgets": "node ../../tooling/check-budgets.ts",
     "doctor": "node ../../tooling/doctor-gate.ts",
     "test": "vitest run",
-    "doctor:report": "astryx doctor --built . --json"
+    "doctor:report": "astryx doctor --built . --json",
+    "themes:build": "astryx theme build src/themes/gaffyard/gaffyardTheme.ts"
   },
   "dependencies": {
     "@astryxdesign/core": "catalog:",
+    "@astryxdesign/theme-butter": "catalog:",
+    "@astryxdesign/theme-chocolate": "catalog:",
+    "@astryxdesign/theme-gothic": "catalog:",
+    "@astryxdesign/theme-matcha": "catalog:",
     "@astryxdesign/theme-neutral": "catalog:",
+    "@astryxdesign/theme-stone": "catalog:",
+    "@astryxdesign/theme-y2k": "catalog:",
+    "@gaffyard/contracts": "workspace:*",
+    "@gaffyard/mock-api": "workspace:*",
     "@gaffyard/ui": "workspace:*",
     "@stylexjs/stylex": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "server-only": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

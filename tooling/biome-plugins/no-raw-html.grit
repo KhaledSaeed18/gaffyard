@@ -1,0 +1,15 @@
+// DEC-35. `noDangerouslySetInnerHtml` covers the prop of React; this covers the DOM.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsAssignmentExpression(left=$target) where {
+    $target <: r"(?s).*(?:\.|\[[\"'])(?:innerHTML|outerHTML)(?:[\"']\])?$"
+  },
+  `$target($...)` where {
+    $target <: r"(?s).*\.(?:insertAdjacentHTML|createContextualFragment|setHTMLUnsafe)$"
+  },
+  `$target($...)` where { $target <: r"^(?:(?:window|globalThis|self)\.)?document\.write(?:ln)?$" }
+} where {
+  register_diagnostic(span=$target, message="[no-raw-html] No HTML from a string: render it with React (DEC-35).", severity="error")
+}

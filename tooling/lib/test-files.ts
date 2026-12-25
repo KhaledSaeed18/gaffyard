@@ -5,7 +5,7 @@ const fixtures = /^tooling\/(?:lint|boundary)-fixtures\//;
 const collected: readonly RegExp[] = [
   /^apps\/web\/e2e\/.*\.spec\.ts$/,
   /^apps\/web\/src\/.*\.test\.ts$/,
-  /^packages\/(?:contracts|domain)\/src\/.*\.test\.ts$/,
+  /^packages\/(?:contracts|domain|mock-api)\/src\/.*\.test\.ts$/,
   /^packages\/ui\/(?:src|test)\/.*\.test\.tsx$/,
   /^tooling\/(?:lib\/)?[^/]+\.test\.ts$/,
 ];

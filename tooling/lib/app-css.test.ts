@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import postcssConfig from '../../apps/web/postcss.config.mjs';
+import { temporaryFolder } from './temporary-folder.ts';
 
 // The glob library of the StyleX plugin itself, called as the plugin calls it: one pattern at a time.
 const requireFromApp = createRequire(
@@ -16,7 +16,7 @@ const {
   requireFromPlugin('fast-glob');
 
 it('collects the CSS of the app and of packages/ui, without their tests', () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'gaffyard-app-css-'));
+  const root = temporaryFolder('app-css');
   try {
     const sources = ['apps/web/src/app/page.tsx', 'packages/ui/src/Money.tsx'];
     const tests = [

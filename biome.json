@@ -11,6 +11,7 @@
       "!tooling/lint-fixtures",
       "!tooling/boundary-fixtures",
       "!apps/web/src/astryx-themes.ts",
+      "!apps/web/src/themes/gaffyard/gaffyard.*",
       "!**/*.md",
       "!pnpm-lock.yaml",
       "!pnpm-workspace.yaml"
@@ -46,7 +47,7 @@
       "path": "./tooling/biome-plugins/no-css-import.grit",
       "includes": [
         "apps/web/src/**",
-        "!apps/web/src/app/layout.tsx",
+        "!apps/web/src/app/\\[tenant\\]/\\[locale\\]/layout.tsx",
         "packages/ui/src/**",
         "packages/ui/templates/**"
       ]
@@ -68,6 +69,14 @@
     {
       "path": "./tooling/biome-plugins/no-locale-formatting.grit",
       "includes": ["apps/web/src/**", "!apps/web/src/shared/i18n/**", "packages/**"]
+    },
+    {
+      "path": "./tooling/biome-plugins/no-raw-html.grit",
+      "includes": ["apps/web/src/**", "packages/**"]
+    },
+    {
+      "path": "./tooling/biome-plugins/no-cookie-store.grit",
+      "includes": ["apps/web/src/**", "packages/**"]
     },
     {
       "path": "./tooling/biome-plugins/no-disabled-tests.grit",
@@ -104,7 +113,8 @@
           "level": "error",
           "options": {
             "paths": {
-              "@astryxdesign/core": "Import from the component entry, for example @astryxdesign/core/Button (rule U7)."
+              "@astryxdesign/core": "Import from the component entry, for example @astryxdesign/core/Button (rule U7).",
+              "next/script": "The one inline script is in shared/theme/inline-script.tsx; another script needs a decision (DEC-35)."
             }
           }
         }
@@ -191,6 +201,7 @@
                   "small": "Use Text with type=\"supporting\" (rule U3).",
                   "s": "Use Text with hasStrikethrough (rule U3).",
                   "style": "Use component props or StyleX with tokens (rule U5).",
+                  "script": "The one inline script is in shared/theme/inline-script.tsx; another script needs a decision (DEC-35).",
                   "link": "globals.css is the only stylesheet (rule U5); other links go into the metadata export."
                 }
               }
@@ -202,6 +213,7 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
+                  "cookieStore": "Only shared/theme/color-mode-cookie.ts writes a cookie (DEC-35).",
                   "fetch": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
                   "XMLHttpRequest": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
                   "Intl": "Format numbers, money and dates with the shared formatters (rule I2)."
@@ -221,6 +233,7 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
+                  "cookieStore": "Only shared/theme/color-mode-cookie.ts writes a cookie (DEC-35).",
                   "Intl": "Format numbers, money and dates with the shared formatters (rule I2)."
                 }
               }
@@ -238,6 +251,7 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
+                  "cookieStore": "Only shared/theme/color-mode-cookie.ts writes a cookie (DEC-35).",
                   "fetch": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
                   "XMLHttpRequest": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2)."
                 }
@@ -253,6 +267,29 @@
         "rules": {
           "performance": {
             "noBarrelFile": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/shared/theme/inline-script.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noRestrictedElements": "off"
+          },
+          "security": {
+            "noDangerouslySetInnerHtml": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/shared/theme/color-mode-cookie.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noDocumentCookie": "off"
           }
         }
       }

@@ -1,0 +1,19 @@
+// DEC-35. `noDocumentCookie` covers `document.cookie`, and `noRestrictedGlobals` the bare `cookieStore`,
+// but not a variable of that name, as in `const cookieStore = await cookies()`. This covers reading it
+// off a global object.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsStaticMemberExpression(object=$global, member=$name) where { $name <: r"^cookieStore$" },
+  JsComputedMemberExpression(object=$global, member=$name) where {
+    $name <: r"^[\"']cookieStore[\"']$"
+  },
+  JsVariableDeclarator(id=$pattern, initializer=$source) where {
+    $pattern <: JsObjectBindingPattern() where { $pattern <: contains `cookieStore` as $name },
+    $source <: contains r"^(?:globalThis|window|self)$" as $global
+  }
+} where {
+  $global <: r"^(?:globalThis|window|self)$",
+  register_diagnostic(span=$name, message="[no-cookie-store] Only shared/theme/color-mode-cookie.ts writes a cookie (DEC-35).", severity="error")
+}
