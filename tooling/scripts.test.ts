@@ -5,26 +5,16 @@
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { temporaryFolder } from './lib/temporary-folder.ts';
 
 const projectRoot = path.join(import.meta.dirname, '..');
 let root = '';
 
 beforeEach(() => {
-  // The real path, because macOS has its temporary folder behind a link.
-  root = realpathSync(mkdtempSync(path.join(tmpdir(), 'gaffyard-scripts-')));
+  root = temporaryFolder('scripts');
   spawnSync('git', ['init', '--quiet'], { cwd: root });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -85,7 +75,8 @@ describe('check-suppressions', () => {
 describe('check-repository', () => {
   beforeEach(() => {
     copy('tooling/check-repository.ts', 'tooling/lib');
-    copy('biome.json', 'package.json', 'pnpm-workspace.yaml', 'apps/web/src/app/globals.css');
+    copy('biome.json', 'knip.json', 'package.json', 'pnpm-workspace.yaml');
+    copy('apps/web/src/app/globals.css');
   });
 
   it('passes for the settings of the project', () => {
@@ -103,6 +94,8 @@ describe('check-repository', () => {
     ['apps/web/src/app/globals.css', 'a { order: 1 }'],
     ['pnpm-workspace.yaml', 'packages:\n  - apps/*\n'],
     ['biome.json', '{ "linter": { "enabled": false } }'],
+    ['knip.json', '{ "ignore": ["**"] }'],
+    ['package.json', '{ "scripts": { "check": "turbo run lint" } }'],
   ])('fails for %s with %j', (file, content) => {
     write(file, content);
     const { status, output } = run('check-repository.ts');
@@ -177,59 +170,140 @@ describe('check-budgets', () => {
   const errorShell = '<html id="__next_error__"><script src="/_next/static/a.js"></script>';
   /** Random text, because gzip makes nothing of a repeated letter. */
   const random = (bytes: number) => randomBytes(bytes).toString('base64');
+  const home = '/[tenant]/[locale]';
+  const notFound = `${home}/[...path]`;
+
+  /** What the build writes about its pages, with the scripts and stylesheets that each one loads. */
+  function writePages(...routes: readonly string[]) {
+    const entries = routes.map((route) => [`${route}/page`, route] as const);
+    const handler = ['/api/theme/[file]/route', '/api/theme/[file]'] as const;
+    const manifest = JSON.stringify(Object.fromEntries([...entries, handler]));
+    write('.next/server/app-paths-manifest.json', manifest);
+    write('.next/app-path-routes-manifest.json', manifest);
+    for (const [entry] of entries) {
+      const references = {
+        [entry]: {
+          entryJSFiles: { layout: ['static/a.js'], page: ['static/page.js'] },
+          entryCSSFiles: { layout: [{ path: 'static/a.css', inlined: false }] },
+        },
+      };
+      write(
+        `.next/server/app${entry}_client-reference-manifest.js`,
+        `globalThis.__RSC_MANIFEST = ${JSON.stringify(references)};`,
+      );
+      write(`.next/server/app${entry}/build-manifest.json`, '{"rootMainFiles":["static/main.js"]}');
+    }
+  }
+
   beforeEach(() => {
     copy('tooling/check-budgets.ts', 'tooling/lib');
     write('.next/BUILD_ID', 'id');
+    writePages(home, notFound, '/_not-found', '/_global-error');
     write(
       '.next/prerender-manifest.json',
       JSON.stringify({
         routes: {
-          '/a/en': { srcRoute: '/[tenant]/[locale]' },
+          '/a/en': { srcRoute: home },
           '/_not-found': { srcRoute: '/_not-found' },
           '/_global-error': { srcRoute: '/_global-error' },
-          '/api/theme/a.css': { srcRoute: '/api/theme/[file]' },
         },
         dynamicRoutes: {
-          '/[tenant]/[locale]': { fallbackSourceRoute: '/[tenant]/[locale]' },
-          '/a/en/[...path]': { fallbackSourceRoute: '/[tenant]/[locale]/[...path]' },
+          [home]: { fallbackSourceRoute: home },
+          '/a/en/[...path]': { fallbackSourceRoute: notFound },
         },
       }),
     );
-    write('.next/static/a.js', random(1000));
-    write('.next/static/a.css', random(1000));
-    write('.next/server/app/api/theme/a.css.body', random(1000));
+    for (const file of ['a.js', 'page.js', 'main.js', 'a.css']) {
+      write(`.next/static/${file}`, random(1000));
+    }
     write('.next/server/app/a/en.html', html('a'));
     write('.next/server/app/a/en/[...path].html', errorShell);
-    write('.next/server/app/[tenant]/[locale].html', '');
+    write(`.next/server/app${home}.html`, '');
     write('.next/server/app/_not-found.html', '<html><script src="/_next/static/a.js"></script>');
     write('.next/server/app/_global-error.html', errorShell);
+    // Stands in for `next start`, which has the stylesheets of the tenants.
+    write('theme.css', random(1000));
+    write('package.json', '{ "type": "module" }');
+    write('node_modules/next/package.json', '{ "type": "module" }');
+    write(
+      'node_modules/next/dist/bin/next',
+      `import { existsSync, readFileSync } from 'node:fs';
+      import { createServer } from 'node:http';
+      if (process.argv[2] !== 'start') process.exit(9);
+      const server = createServer(({ url }, response) => {
+        const found = url === '/api/theme/a.css' && existsSync('theme.css');
+        response.statusCode = found ? 200 : 404;
+        response.end(found ? readFileSync('theme.css') : '');
+      });
+      server.listen(0, '127.0.0.1', () => {
+        console.log('- Local: http://127.0.0.1:' + server.address().port);
+      });`,
+    );
   });
 
   it('passes and prints the sizes', () => {
-    expect(run('check-budgets.ts')).toMatchObject({
-      status: 0,
-      output: expect.stringMatching(/^\/a\/en: \d+ bytes js, \d+ bytes css$/m),
-    });
+    const { status, output } = run('check-budgets.ts');
+    expect(output).toMatch(/^\/a\/en: \d+ bytes js, \d+ bytes css \(html\)$/m);
+    expect(output).toMatch(/^\/\[tenant\].*\[\.\.\.path\]: \d+ bytes js, \d+ .* \(manifests\)$/m);
+    expect(status).toBe(0);
   });
 
   it.each([
-    ['a script', '.next/static/a.js', 300_000, 'js, budget'],
-    ['a stylesheet', '.next/static/a.css', 80_000, 'css, budget'],
-    ["a tenant's stylesheet", '.next/server/app/api/theme/a.css.body', 80_000, 'css, budget'],
-  ])('fails when %s is too large', (_name, file, bytes, message) => {
+    ['a script', '.next/static/a.js', 300_000, '/a/en: '],
+    ['a script that only the manifests have', '.next/static/page.js', 300_000, `${notFound}: `],
+    ['a stylesheet', '.next/static/a.css', 80_000, '/a/en: '],
+    ["a tenant's stylesheet", 'theme.css', 80_000, '/a/en: '],
+  ])('fails when %s is too large', (_name, file, bytes, page) => {
     write(file, random(bytes));
     const { status, output } = run('check-budgets.ts');
-    expect(output).toContain(message);
+    expect(output).toMatch(/ (?:js|css), budget /);
+    expect(output).toContain(page);
     expect(status).toBe(1);
   });
 
-  it.each(['.next/BUILD_ID', '.next/static/a.css', '.next/server/app/a/en.html'])(
-    'fails without %s',
-    (file) => {
-      rmSync(path.join(root, file));
-      expect(run('check-budgets.ts')).toMatchObject({ status: 1 });
-    },
-  );
+  it('fails for a static page without a budget', () => {
+    writePages(home, notFound, '/_not-found', '/_global-error', '/[tenant]/[locale]/static');
+    write('.next/server/app/[tenant]/[locale]/static.html', html('a'));
+    const { status, output } = run('check-budgets.ts');
+    expect(output).toContain('/[tenant]/[locale]/static: has no budget');
+    expect(status).toBe(1);
+  });
+
+  // Nothing but the list of pages mentions it: it has no HTML and is not in the prerender manifest.
+  it('fails for a page rendered on request without a budget', () => {
+    writePages(home, notFound, '/_not-found', '/_global-error', '/[tenant]/[locale]/dynamic');
+    const { status, output } = run('check-budgets.ts');
+    expect(output).toContain('/[tenant]/[locale]/dynamic: has no budget');
+    expect(status).toBe(1);
+  });
+
+  it.each([
+    ['.next/server/app-paths-manifest.json', '[]'],
+    ['.next/server/app-paths-manifest.json', '{"/a/route":"a.js"}'],
+    ['.next/app-path-routes-manifest.json', '{}'],
+    [`.next/server/app${notFound}/page/build-manifest.json`, '{}'],
+    [`.next/server/app${notFound}/page_client-reference-manifest.js`, ''],
+    [
+      `.next/server/app${notFound}/page_client-reference-manifest.js`,
+      'globalThis.__RSC_MANIFEST = { page: { clientModules: {} } }',
+    ],
+  ])('fails when %s contains %j', (file, content) => {
+    write(file, content);
+    const { status, output } = run('check-budgets.ts');
+    expect(output).toMatch(/needs an update|has no route/);
+    expect(status).toBe(1);
+  });
+
+  it.each([
+    '.next/BUILD_ID',
+    '.next/static/a.css',
+    '.next/server/app/a/en.html',
+    'theme.css',
+    'node_modules/next/dist/bin/next',
+  ])('fails without %s', (file) => {
+    rmSync(path.join(root, file));
+    expect(run('check-budgets.ts')).toMatchObject({ status: 1 });
+  });
 });
 
 // Starts the Astryx CLI ten times per test.
@@ -275,7 +349,8 @@ describe('check-themes', { timeout: 60_000 }, () => {
 describe('check-lint-fixtures', () => {
   const fixture = 'tooling/lint-fixtures/packages/contracts/src/types.ts';
   beforeEach(() => {
-    copy('tooling/check-lint-fixtures.ts', 'tooling/lint-fixtures', 'tooling/biome-plugins');
+    copy('tooling/check-lint-fixtures.ts', 'tooling/lib/temporary-folder.ts');
+    copy('tooling/lint-fixtures', 'tooling/biome-plugins');
     copy('biome.json', '.gitignore');
     symlinkSync(path.join(projectRoot, 'node_modules'), path.join(root, 'node_modules'));
   });

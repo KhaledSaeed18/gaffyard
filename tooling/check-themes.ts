@@ -4,18 +4,10 @@
  * from nothing, in a temporary copy of the app folder, and compares.
  */
 import { spawnSync } from 'node:child_process';
-import {
-  cpSync,
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { report } from './lib/repository-files.ts';
+import { temporaryFolder } from './lib/temporary-folder.ts';
 
 const app = path.join(import.meta.dirname, '../apps/web');
 const registry = 'src/astryx-themes.ts';
@@ -28,7 +20,7 @@ const sources = [
   `${brandFolder}/gaffyardTheme.doc.mjs`,
 ];
 
-const copy = mkdtempSync(path.join(tmpdir(), 'gaffyard-themes-'));
+const copy = temporaryFolder('themes');
 
 function astryx(...args: string[]) {
   const { status, stdout, stderr } = spawnSync(

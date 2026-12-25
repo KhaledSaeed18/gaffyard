@@ -121,6 +121,48 @@ export default {
       to: { pathNot: ['^packages/(domain|contracts)/src/', 'node_modules/(zod|vitest)/'] },
     },
     {
+      name: 'mock-api-allowed-imports',
+      comment:
+        'The server loads the mock API too, so it has no React, Next.js or browser package. A list of what is allowed, as for contracts and domain (rule A4).',
+      severity: 'error',
+      from: { path: '^packages/mock-api/src/', pathNot: '\\.test\\.ts$' },
+      to: { pathNot: ['^packages/(mock-api|domain|contracts)/src/', 'node_modules/zod/'] },
+    },
+    {
+      name: 'mock-api-tests-allowed-imports',
+      comment: 'Its tests may also use Vitest.',
+      severity: 'error',
+      from: { path: '^packages/mock-api/src/.*\\.test\\.ts$' },
+      to: { pathNot: ['^packages/(mock-api|domain|contracts)/src/', 'node_modules/(zod|vitest)/'] },
+    },
+    {
+      name: 'tenant-records-only-on-server',
+      comment:
+        'The records of all tenants must not reach a browser (DEC-36). tenants.server.ts is guarded by server-only; next.config.ts, which cannot load it, reads env.schema.ts.',
+      severity: 'error',
+      from: {
+        path: '^(apps|packages)/',
+        pathNot: [
+          `${web}/shared/tenant/tenants\\.server\\.ts$`,
+          `${web}/env\\.schema\\.ts$`,
+          '^apps/web/e2e/',
+          '^packages/mock-api/src/',
+          '\\.test\\.ts$',
+        ],
+      },
+      to: { path: '^packages/mock-api/src/tenants\\.ts$' },
+    },
+    {
+      name: 'preset-themes-only-on-server',
+      comment: 'Client code that imported the presets would load every theme (DEC-36).',
+      severity: 'error',
+      from: {
+        path: `${web}/`,
+        pathNot: [`${web}/shared/tenant/tenant-theme\\.ts$`, '\\.test\\.ts$'],
+      },
+      to: { path: `${web}/shared/theme/preset-themes\\.ts$` },
+    },
+    {
       name: 'no-dev-dependencies-in-source',
       comment: 'Shipped code must not need a package that is only installed for development.',
       severity: 'error',

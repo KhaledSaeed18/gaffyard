@@ -1,0 +1,11 @@
+// DEC-35. `noDocumentCookie` covers `document.cookie`; this covers the other way to write a cookie.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsReferenceIdentifier() as $name where { $name <: r"^cookieStore$" },
+  JsStaticMemberExpression(member=$name) where { $name <: r"^cookieStore$" },
+  JsComputedMemberExpression(member=$name) where { $name <: r"^[\"']cookieStore[\"']$" }
+} where {
+  register_diagnostic(span=$name, message="[no-cookie-store] Only shared/theme/color-mode-cookie.ts writes a cookie (DEC-35).", severity="error")
+}

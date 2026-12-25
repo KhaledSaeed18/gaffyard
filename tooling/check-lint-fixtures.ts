@@ -9,9 +9,9 @@
  * The fixtures sit at the paths the rules apply to, so `includes` and `overrides` are tested too.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, globSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { temporaryFolder } from './lib/temporary-folder.ts';
 
 const root = path.join(import.meta.dirname, '..');
 const fixtures = path.join(root, 'tooling/lint-fixtures');
@@ -30,7 +30,7 @@ function ruleOf({ category, message }: Diagnostic): string {
 
 function lintFixtures(): Diagnostic[] {
   // Linted in a folder of their own, because the project's biome.json excludes them.
-  const workspace = mkdtempSync(path.join(tmpdir(), 'gaffyard-lint-fixtures-'));
+  const workspace = temporaryFolder('lint-fixtures');
   try {
     cpSync(fixtures, workspace, { recursive: true });
     for (const file of ['biome.json', '.gitignore', 'tooling/biome-plugins']) {

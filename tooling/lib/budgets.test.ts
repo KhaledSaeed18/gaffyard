@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { budgetProblems, firstLoadAssets } from './budgets.ts';
+import { budgetProblems, firstLoadAssets, manifestAssets, pageEntries } from './budgets.ts';
 
 describe('firstLoadAssets', () => {
   it('finds scripts and stylesheets once each, and nothing else', () => {
@@ -21,37 +21,102 @@ describe('firstLoadAssets', () => {
   });
 });
 
-describe('budgetProblems', () => {
-  const page = (weight: { js: number; css: number }, html = '<html lang="en">') => [
-    { route: '/[tenant]', name: '/a', html, weight },
-  ];
-  const budgets = { '/[tenant]': { js: 200, css: 100 } };
-  const errorShell = '<html id="__next_error__">';
+describe('pageEntries', () => {
+  it('lists every page with its route, and no route handler', () => {
+    const paths = { '/(shop)/[tenant]/page': 'a.js', '/api/x/route': 'b.js' };
+    const routes = { '/(shop)/[tenant]/page': '/[tenant]', '/api/x/route': '/api/x' };
+    expect(pageEntries(paths, routes)).toEqual([
+      { entry: '/(shop)/[tenant]/page', route: '/[tenant]' },
+    ]);
+  });
 
-  it('accepts a page up to its budget', () => {
-    expect(budgetProblems(page({ js: 200, css: 100 }), budgets)).toEqual([]);
+  it.each([[[]], [{}], [{ pages: ['/a'] }], [null]])('rejects the manifest %j', (paths) => {
+    expect(() => pageEntries(paths, {})).toThrow('needs an update');
+  });
+});
+
+describe('manifestAssets', () => {
+  const css = { path: 'a.css', inlined: false };
+  const references = {
+    page: {
+      entryJSFiles: { layout: ['a.js'], page: ['a.js', 'b.js'] },
+      entryCSSFiles: { layout: [css], page: [css] },
+    },
+  };
+
+  it('finds the scripts and stylesheets of the page and of Next.js once each', () => {
+    expect(manifestAssets({ rootMainFiles: ['main.js'] }, references)).toEqual({
+      js: ['main.js', 'a.js', 'b.js'],
+      css: ['a.css'],
+    });
   });
 
   it.each([
-    ['JavaScript over the budget', page({ js: 201, css: 100 }), budgets, 'js, budget'],
-    ['CSS over the budget', page({ js: 200, css: 101 }), budgets, 'css, budget'],
-    ['a page without scripts', page({ js: 0, css: 100 }), budgets, 'no js found'],
-    ['a page without stylesheets', page({ js: 200, css: 0 }), budgets, 'no css found'],
-    ['a route without a budget', page({ js: 1, css: 1 }), {}, 'no budget'],
-    ['a budget without a page', [], budgets, 'no page'],
-    ['an error shell', page({ js: 1, css: 1 }, errorShell), budgets, 'is an error shell'],
+    [{}, references],
+    [{ rootMainFiles: ['main.js'] }, {}],
+    [{ rootMainFiles: ['main.js'] }, { page: { entryJSFiles: {} } }],
+    [{ rootMainFiles: ['main.js'] }, { page: { entryJSFiles: { a: [{}] }, entryCSSFiles: {} } }],
+  ])('rejects the manifests %j and %j', (build, clientReferences) => {
+    expect(() => manifestAssets(build, clientReferences)).toThrow('needs an update');
+  });
+});
+
+describe('budgetProblems', () => {
+  const route = '/[tenant]';
+  const measured = (js: number, css: number, source: 'html' | 'error shell' | 'manifests') => [
+    { route, name: '/a', source, weight: { js, css } },
+  ];
+  const budget = { js: 200, css: 100 };
+  const fromManifests = { ...budget, from: 'manifests' as const };
+
+  it.each([
+    [measured(200, 100, 'html'), budget],
+    [measured(200, 100, 'manifests'), fromManifests],
+    [[...measured(9, 0, 'error shell'), ...measured(200, 100, 'manifests')], fromManifests],
     [
-      'a page that is no longer an error shell',
-      page({ js: 1, css: 1 }),
-      { '/[tenant]': 'error shell' as const },
-      'needs a budget',
+      [...measured(999, 0, 'error shell'), ...measured(999, 0, 'manifests')],
+      'error shell' as const,
     ],
-  ])('rejects %s', (_name, pages, limits, message) => {
-    expect(budgetProblems(pages, limits)).toEqual([expect.stringContaining(message)]);
+  ])('accepts %j for %j', (measurements, limit) => {
+    expect(budgetProblems([route], measurements, { [route]: limit })).toEqual([]);
   });
 
-  it('expects no size of an error shell', () => {
-    const pages = page({ js: 9_999, css: 0 }, errorShell);
-    expect(budgetProblems(pages, { '/[tenant]': 'error shell' })).toEqual([]);
+  it.each([
+    ['JavaScript over the budget', measured(201, 100, 'html'), budget, 'js, budget'],
+    ['CSS over the budget', measured(200, 101, 'html'), budget, 'css, budget'],
+    ['a page without scripts', measured(0, 100, 'html'), budget, 'no js found'],
+    ['a page without stylesheets', measured(200, 0, 'html'), budget, 'no css found'],
+    ['too much in the manifests', measured(201, 1, 'manifests'), fromManifests, 'js, budget'],
+    ['HTML where none was expected', measured(1, 1, 'html'), fromManifests, 'now has HTML'],
+    ['HTML instead of an error shell', measured(1, 1, 'html'), 'error shell' as const, 'no longer'],
+    [
+      'a page rendered on request instead of an error shell',
+      measured(1, 1, 'manifests'),
+      'error shell' as const,
+      'no longer',
+    ],
+    [
+      'a page rendered on request without the marker',
+      measured(1, 1, 'manifests'),
+      budget,
+      'needs "from: \'manifests\'"',
+    ],
+    [
+      'an error shell next to a page',
+      [...measured(1, 1, 'html'), ...measured(1, 1, 'error shell')],
+      budget,
+      'is an error shell',
+    ],
+  ])('rejects %s', (_name, measurements, limit, message) => {
+    expect(budgetProblems([route], measurements, { [route]: limit })).toEqual([
+      expect.stringContaining(message),
+    ]);
+  });
+
+  it('rejects a route without a budget and a budget without a route', () => {
+    expect(budgetProblems(['/new'], [], { [route]: budget })).toEqual([
+      expect.stringContaining('/new: has no budget'),
+      expect.stringContaining('/[tenant]: has a budget, but the build has no page'),
+    ]);
   });
 });

@@ -71,6 +71,14 @@
       "includes": ["apps/web/src/**", "!apps/web/src/shared/i18n/**", "packages/**"]
     },
     {
+      "path": "./tooling/biome-plugins/no-raw-html.grit",
+      "includes": ["apps/web/src/**", "packages/**"]
+    },
+    {
+      "path": "./tooling/biome-plugins/no-cookie-store.grit",
+      "includes": ["apps/web/src/**", "packages/**"]
+    },
+    {
       "path": "./tooling/biome-plugins/no-disabled-tests.grit",
       "includes": ["**/*.test.ts", "**/*.test.tsx", "apps/web/e2e/**"]
     }
@@ -105,7 +113,8 @@
           "level": "error",
           "options": {
             "paths": {
-              "@astryxdesign/core": "Import from the component entry, for example @astryxdesign/core/Button (rule U7)."
+              "@astryxdesign/core": "Import from the component entry, for example @astryxdesign/core/Button (rule U7).",
+              "next/script": "The one inline script is in shared/theme/inline-script.tsx; another script needs a decision (DEC-35)."
             }
           }
         }
@@ -192,6 +201,7 @@
                   "small": "Use Text with type=\"supporting\" (rule U3).",
                   "s": "Use Text with hasStrikethrough (rule U3).",
                   "style": "Use component props or StyleX with tokens (rule U5).",
+                  "script": "The one inline script is in shared/theme/inline-script.tsx; another script needs a decision (DEC-35).",
                   "link": "globals.css is the only stylesheet (rule U5); other links go into the metadata export."
                 }
               }
@@ -262,6 +272,9 @@
       "includes": ["apps/web/src/shared/theme/inline-script.tsx"],
       "linter": {
         "rules": {
+          "correctness": {
+            "noRestrictedElements": "off"
+          },
           "security": {
             "noDangerouslySetInnerHtml": "off"
           }
