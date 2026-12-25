@@ -26,6 +26,7 @@ describe('stylesheetProblems', () => {
     'packages/ui/src/money.sass',
     'packages/ui/src/money.less',
     'packages/ui/src/money.pcss',
+    'packages/ui/src/money.styl',
   ])('rejects the file %s', (file) => {
     expect(stylesheetProblems([globalStylesheet, file], valid)).toEqual([
       expect.stringContaining(file),

@@ -190,7 +190,8 @@
                   "b": "Use Text with weight (rule U3).",
                   "small": "Use Text with type=\"supporting\" (rule U3).",
                   "s": "Use Text with hasStrikethrough (rule U3).",
-                  "style": "Use component props or StyleX with tokens (rule U5)."
+                  "style": "Use component props or StyleX with tokens (rule U5).",
+                  "link": "globals.css is the only stylesheet (rule U5); other links go into the metadata export."
                 }
               }
             }

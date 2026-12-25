@@ -40,6 +40,15 @@ What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
 
 PR 1 is a one-time exception to the size target of rule G3. The gates depend on each other, and each one is proven against real code, so a smaller PR would have merged gates that nothing had tested.
 
+Risks for the next PRs:
+
+- **PR 2, root files of `src`:** the rule `known-layers-only` allows only `env.ts` and `astryx-themes.ts` from the root of `src`. `env.server.ts` or an import from `src/themes/` needs a change of the rule.
+- **PR 2, theme studio and tenant assets:** `X-Frame-Options: DENY` blocks an iframe preview in the theme studio. Fonts, logos and stylesheets of a tenant on another origin will violate the Content-Security-Policy once it is enforced.
+- **PR 3, root layout:** when it moves to `[tenant]/[locale]`, the exception path of `no-css-import` moves with it, together with its fixtures and the list in `tooling/lib/biome-config.ts`.
+- **PR 3, Arabic digits:** pin the numbering system. If the locale data of Node.js and the browser differ, hydration can fail.
+- **PR 4, mock API:** MSW under the Content-Security-Policy is untested, and the policy has no report endpoint.
+- **Vercel previews:** the project must expose the system environment variables, and `VERCEL_URL` does not work with standard deployment protection.
+
 The Locations slice is complete only after PR 5, which adds the back-office shell it lives in and the signed-in roles its permissions are checked against.
 
 Exit criteria: every CI gate is green on the reference slice; spike results recorded; bundle and Lighthouse baselines stored as budgets; a new contributor (or agent) can build a second CRUD slice by following the docs alone.

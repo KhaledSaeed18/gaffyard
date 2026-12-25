@@ -16,9 +16,9 @@ or {
         `XMLHttpRequest`
       } as $name
     },
-    $source <: contains r"^(?:globalThis|window|self)$" as $global
+    $source <: contains r"^(?:globalThis|window|self|global)$" as $global
   }
 } where {
-  $global <: r"^(?:globalThis|window|self)$",
+  $global <: r"^(?:globalThis|window|self|global)$",
   register_diagnostic(span=$name, message="[no-global-fetch] Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).", severity="error")
 }

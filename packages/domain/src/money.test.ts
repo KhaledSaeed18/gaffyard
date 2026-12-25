@@ -184,7 +184,7 @@ describe('allocateMoney', () => {
     expect(allocateMoney(usd(amount), weights).reduce(addMoney)).toEqual(usd(amount));
   });
 
-  it('adds up for 2,000 random amounts and weights, the same ones on every run', () => {
+  it('adds up and stays within one unit of each exact share for 2,000 random cases, the same on every run', () => {
     const random = seededRandom(20_261_225);
     for (let run = 0; run < 2_000; run += 1) {
       const scale = random() < 0.5 ? 1_000 : max;
@@ -192,12 +192,18 @@ describe('allocateMoney', () => {
       const weights = Array.from({ length: 1 + Math.trunc(random() * 12) }, () =>
         random() < 0.2 ? 0 : Math.trunc(random() * scale),
       );
-      const parts = allocateMoney(usd(amount), [...weights, 1]);
+      weights.push(1);
+      const total = weights.reduce((sum, weight) => sum + BigInt(weight), 0n);
+      const parts = allocateMoney(usd(amount), weights);
       expect(parts.reduce(addMoney), `${amount} by ${weights}`).toEqual(usd(amount));
       for (const [index, weight] of weights.entries()) {
+        const share = parts[index]?.amount ?? Number.NaN;
         if (weight === 0) {
-          expect(parts[index]?.amount).toBe(0);
+          expect(share).toBe(0);
         }
+        // Less than one unit away from the exact share, compared without dividing.
+        const difference = BigInt(share) * total - BigInt(amount) * BigInt(weight);
+        expect(difference < total && -difference < total, `${amount} by ${weights}`).toBe(true);
       }
     }
   });

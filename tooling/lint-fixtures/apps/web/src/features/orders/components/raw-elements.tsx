@@ -58,6 +58,7 @@ export function RawElements() {
       <small>text</small> {/* expect: noRestrictedElements */}
       <s>text</s> {/* expect: noRestrictedElements */}
       <style>{"a { color: red }"}</style> {/* expect: noRestrictedElements */}
+      <link rel="stylesheet" href="/extra.css" /> {/* expect: noRestrictedElements */}
       <svg aria-hidden="true" /> {/* expect: noRestrictedElements */}
       <img src="/gear.png" alt="Gear" /> {/* expect: noImgElement */}
       {/* Allowed: Astryx has no component for these (doc 05). */}

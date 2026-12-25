@@ -6,15 +6,18 @@ const repositoryRoot = path.join(import.meta.dirname, '../..');
 
 /** Tracked files and new ones that are not ignored, with paths relative to the root. */
 export function repositoryFiles(): string[] {
-  return (
-    execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-      cwd: repositoryRoot,
-      encoding: 'utf8',
-    })
-      .split('\0')
-      // A deleted file stays in the index until it is staged.
-      .filter((file) => file !== '' && existsSync(path.join(repositoryRoot, file)))
-  );
+  const files = execFileSync(
+    'git',
+    ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+    { cwd: repositoryRoot, encoding: 'utf8' },
+  )
+    .split('\0')
+    // A deleted file stays in the index until it is staged.
+    .filter((file) => file !== '' && existsSync(path.join(repositoryRoot, file)));
+  if (files.length === 0) {
+    throw new Error('git lists no files, so there is nothing to check');
+  }
+  return files;
 }
 
 export function readRepositoryFile(file: string): string {

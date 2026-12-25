@@ -9,8 +9,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # Each commit on main gets a result; only a pull request drops its outdated runs.
+  # A pull request drops its outdated runs. On main each commit has a group of its own: in a shared
+  # group GitHub keeps only the newest waiting run, so a commit in between would get no result.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

@@ -21,8 +21,8 @@ const contentSecurityPolicy = {
 };
 
 /**
- * Sent with every response. `Strict-Transport-Security` is left to the host: it would also bind each
- * tenant's subdomains and custom domain to HTTPS, which only the owner of a domain can decide.
+ * Sent with every response. `Strict-Transport-Security` is left to the host: Vercel sends it for each
+ * custom domain, without `includeSubDomains`. Another host must be configured to do the same.
  */
 export const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },

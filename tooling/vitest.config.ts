@@ -4,6 +4,6 @@ export default defineConfig({
   test: {
     name: 'unit:tooling',
     environment: 'node',
-    include: ['lib/**/*.test.ts'],
+    include: ['*.test.ts', 'lib/*.test.ts'],
   },
 });

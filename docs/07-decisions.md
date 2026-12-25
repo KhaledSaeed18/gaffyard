@@ -283,7 +283,7 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 **Decision.**
 
-- `Field` is used only around controls that have no `label` and `status` of their own. The others are bound through the project's form hook without an extra `Field`. Rule F2 is reworded.
+- `Field` is used only around controls that show no label and have no `status` of their own. `SegmentedControl` is one: its required `label` is used only as `aria-label`. The others are bound through the project's form hook without an extra `Field`. Rule F2 is reworded.
 - `astryx component <Name>` is checked before wrapping. In 0.7.35, `SegmentedControl` and `Calendar` do not contain a `Field`.
 - One Zod schema serves the form and the contract.
 - Server field errors from problem details are mapped onto the fields.
@@ -467,16 +467,18 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 **Decision.**
 
-- `app`, `features` and `shared` are the only layers in `apps/web/src`. A file outside them cannot import `app` or `features`, and the layers import only listed files from the root of `src` (rule A1).
+- `app`, `features` and `shared` are the only layers in `apps/web/src`. A file outside them, anywhere in the repository, cannot import `app` or `features`. The layers import each other, packages, and listed files from the root of `src`, and nothing else (rule A1).
 - Rule U3 covers every element with an Astryx equivalent. The elements that stay allowed are listed in doc 05 section 11.
 - Only `shared/api/api-client.ts` may call `fetch` (rule D2).
-- Every gate has a committed test of itself: fixtures for lint and for the boundaries, unit tests for the suppression check, the stylesheet check, the version check and the doctor gate.
-- Versions are exact everywhere, and a check enforces it. pnpm's release age is stated in `pnpm-workspace.yaml` as one day.
+- The project's own gates have a committed test of themselves: the lint rules, the boundary rules, the suppression check, the repository check, the plain-Node check and the doctor gate. Doc 05 section 11 lists them, and the gates without one.
+- The exceptions in `biome.json` are compared with a fixed list, so a new one changes two files.
+- Versions are exact everywhere, and a check enforces it, also for `overrides`, `packageExtensions` and `resolutions`. pnpm's release age is stated in `pnpm-workspace.yaml` as one day, and exceptions to it name one exact version.
 - `contracts` and `domain` import with the `.ts` extension, and a gate runs them in plain Node.js (rule A4).
 - `NEXT_PUBLIC_SITE_URL` has no default in a production build.
 - Shared settings and gate scripts are in `tooling/`. There is no `packages/config`.
-- The pre-commit hook planned in doc 03 is dropped. `pnpm check` takes seconds and is cached, and a hook with fewer checks would suggest more than it proves.
 - The limits of the gates are written down in doc 05 section 11 instead of being implied.
+
+Author's calls, accepted by the tech lead, not review rulings: the pre-commit hook is dropped (the full check is fast when cached and runs in CI); bundle budgets land in M0 PR 2, visual regression in PR 4, Lighthouse in PR 5.
 
 **Consequences.**
 

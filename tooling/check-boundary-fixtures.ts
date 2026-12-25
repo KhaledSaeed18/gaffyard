@@ -46,7 +46,7 @@ function brokenRules(): Map<string, Set<string>> {
 const list = (rules: Iterable<string>) => [...rules].toSorted().join(', ') || 'nothing';
 
 const broken = brokenRules();
-const files = globSync('{apps,packages}/**/*.ts', { cwd: fixtures });
+const files = globSync('**/*.ts', { cwd: fixtures });
 const problems = files.flatMap((file) => {
   const [firstLine = ''] = readFileSync(path.join(fixtures, file), 'utf8').split('\n');
   const expected = list(/^\/\/ expect: (.+)$/.exec(firstLine)?.[1]?.split(', ') ?? []);

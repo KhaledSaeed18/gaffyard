@@ -9,7 +9,7 @@ const unset = {
   VERCEL_BRANCH_URL: undefined,
   VERCEL_URL: undefined,
 };
-const siteUrl = (change: Partial<typeof unset | Record<keyof typeof unset, string>>) =>
+const siteUrl = (change: Partial<Record<keyof typeof unset, string | undefined>>) =>
   parseEnv({ ...unset, ...change }).NEXT_PUBLIC_SITE_URL;
 
 describe('NEXT_PUBLIC_SITE_URL', () => {
@@ -39,7 +39,11 @@ describe('NEXT_PUBLIC_SITE_URL', () => {
     };
     expect(siteUrl({ ...vercel, VERCEL_ENV: 'production' })).toBe('https://gaffyard.example');
     expect(siteUrl({ ...vercel, VERCEL_ENV: 'preview' })).toBe('https://gaffyard-git-x.vercel.app');
-    expect(siteUrl({ VERCEL_ENV: 'preview', VERCEL_URL: vercel.VERCEL_URL })).toBe(
+  });
+
+  it.each([undefined, ''])('comes from VERCEL_URL when the branch URL is %j', (branchUrl) => {
+    const preview = { VERCEL_ENV: 'preview', VERCEL_URL: 'gaffyard-abc.vercel.app' };
+    expect(siteUrl({ ...preview, VERCEL_BRANCH_URL: branchUrl })).toBe(
       'https://gaffyard-abc.vercel.app',
     );
   });

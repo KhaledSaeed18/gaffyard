@@ -75,14 +75,15 @@ interface RestrictionRule {
 interface BiomeConfig {
   readonly plugins: readonly (string | { readonly path: string })[];
   readonly linter: { readonly rules: Record<string, Record<string, RestrictionRule>> };
-  readonly overrides: readonly Pick<BiomeConfig, 'linter'>[];
+  readonly overrides: readonly { readonly linter?: Partial<BiomeConfig['linter']> }[];
 }
+
+const config: BiomeConfig = JSON.parse(readFileSync(path.join(root, 'biome.json'), 'utf8'));
 
 /** What must show up in the report: the name of each plugin, and a text for each restriction. */
 function configuredRestrictions(): { plugins: string[]; texts: Set<string> } {
-  const config: BiomeConfig = JSON.parse(readFileSync(path.join(root, 'biome.json'), 'utf8'));
   const options = [config, ...config.overrides]
-    .flatMap(({ linter }) => Object.values(linter.rules))
+    .flatMap(({ linter }) => Object.values(linter?.rules ?? {}))
     .flatMap((group) => Object.values(group))
     .flatMap((rule) => rule.options ?? []);
   return {
@@ -115,6 +116,14 @@ for (const line of new Set([...expected.keys(), ...reported.keys()])) {
   const got = reported.get(line)?.join(', ') ?? 'nothing';
   if (want !== got) {
     problems.push(`${line}: expected ${want}, Biome reported ${got}`);
+  }
+}
+
+for (const [index, { linter }] of config.overrides.entries()) {
+  if (!linter?.rules) {
+    problems.push(
+      `biome.json: overrides[${index}] has no linter.rules, so no fixture can cover it`,
+    );
   }
 }
 

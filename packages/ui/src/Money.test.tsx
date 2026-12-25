@@ -60,6 +60,7 @@ describe('Money', () => {
     ['en', { amount: -12_345, currency: 'KWD' }, '-KWD 12.345'],
     ['en', { amount: 1_200, currency: 'JPY' }, '¥1,200'],
     ['ar', { amount: 48_500, currency: 'USD' }, 'US$ 485.00'],
+    ['ar', { amount: 0, currency: 'USD' }, 'US$ 0.00'],
     ['ar', { amount: -48_500, currency: 'USD' }, 'US$ -485.00'],
     ['ar-EG', { amount: 48_500, currency: 'CAD' }, 'CA$ ٤٨٥٫٠٠'],
     ['ar', { amount: 48_500, currency: 'AED' }, '.إ.د 485.00'],

@@ -29,7 +29,7 @@ function knownSiteUrl(source: Source): string | undefined {
   const host =
     source.VERCEL_ENV === 'production'
       ? source.VERCEL_PROJECT_PRODUCTION_URL
-      : (source.VERCEL_BRANCH_URL ?? source.VERCEL_URL);
+      : source.VERCEL_BRANCH_URL || source.VERCEL_URL;
   return host && `https://${host}`;
 }
 
@@ -39,7 +39,11 @@ export function parseEnv(source: Source) {
   });
 }
 
-/** Imported by `next.config.ts`, so an invalid value stops `next dev`, `next build` and `next start`. */
+/**
+ * Imported by `next.config.ts`, so an invalid value stops `next dev`, `next build` and `next start`.
+ * For server code only until M0 PR 2 splits it into a public and a server module: the browser does not
+ * have the `VERCEL_*` variables.
+ */
 export const env = parseEnv({
   // Next.js inlines variables only where they are written out in full.
   NODE_ENV: process.env.NODE_ENV,

@@ -13,7 +13,7 @@ const allowedStatements = [
 /** Rule U5: there is one stylesheet, and it only loads Astryx and StyleX. */
 export function stylesheetProblems(files: readonly string[], globalCss: string): string[] {
   const problems = files
-    .filter((file) => /\.(?:css|scss|sass|less|pcss)$/i.test(file))
+    .filter((file) => /\.(?:css|scss|sass|less|pcss|styl)$/i.test(file))
     .filter((file) => file !== globalStylesheet && !otherStylesheets.test(file))
     .map((file) => `${file}: no stylesheet besides ${globalStylesheet} (rule U5)`);
   const statements = globalCss

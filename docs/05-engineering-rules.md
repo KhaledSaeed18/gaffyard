@@ -1,6 +1,6 @@
 # 05 — Engineering rules
 
-These rules are binding for people and agents alike. "MUST" and "NEVER" rules are enforced by tooling wherever a tool can check them; the last column of each table says how. A rule changes only through a recorded decision in doc 07.
+These rules are binding for people and agents alike. "MUST" and "NEVER" rules are enforced by tooling wherever a tool can check them; the last column of each table says how. The rule tables give the intended enforcement; section 11 gives today's actual state. A rule changes only through a recorded decision in doc 07.
 
 ## 1. TypeScript
 
@@ -20,7 +20,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 
 | # | Rule | Enforced by |
 |---|---|---|
-| A1 | Dependency direction is one way: `app` → `features` → `shared` → workspace packages. Nothing imports upward, and there is no other layer: a file elsewhere in `src` cannot connect them (DEC-33). | boundaries check in CI |
+| A1 | Dependency direction is one way: `app` → `features` → `shared` → workspace packages. Nothing imports upward, and there is no other layer: a file elsewhere in the repository cannot connect them (DEC-33). | boundaries check in CI |
 | A2 | A feature is imported only through its `index.ts`. Deep imports into another feature are forbidden. | boundaries check |
 | A3 | A feature NEVER imports another feature. Screens that combine features are composed in `app/` or in a named composition under `shared/compositions`. | boundaries check |
 | A4 | `packages/domain` and `packages/contracts` have no React, no DOM, no Next.js, no fetch. They must run unchanged on a server. | package dependency lint |
@@ -71,7 +71,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 | # | Rule | Enforced by |
 |---|---|---|
 | F1 | One form library and one schema per form. The same Zod schema validates in the form and in the API contract. | review |
-| F2 | Every input has a visible label and shows its error next to it. `TextInput` and most other Astryx inputs contain their own `Field`: they are bound through the project's form hook and use their own `label` and `status`, with no extra `Field`. `Field` is used only around controls that have no `label` and `status` of their own (in 0.7.35, for example, `SegmentedControl` and `Calendar`; `Switch` and `CheckboxInput` have their own); check `astryx component <Name>` before wrapping. Field errors in a problem-details response are mapped onto the fields (DEC-25). | a11y tests |
+| F2 | Every input has a visible label and shows its error next to it. `TextInput` and most other Astryx inputs contain their own `Field`: they are bound through the project's form hook and use their own `label` and `status`, with no extra `Field`. `Field` is used only around controls that show no label and have no `status` of their own (in 0.7.35, for example, `SegmentedControl`, whose required `label` is only its `aria-label`, and `Calendar`; `Switch` and `CheckboxInput` have their own); check `astryx component <Name>` before wrapping. Field errors in a problem-details response are mapped onto the fields (DEC-25). | a11y tests |
 | F3 | Submit buttons show pending state and block double submission. Destructive actions confirm through `AlertDialog`. | tests |
 | F4 | Unsaved changes prompt before navigation on long forms and wizards. Wizard progress survives reload. | tests |
 
@@ -138,7 +138,15 @@ Tests assert behaviour through roles and labels, not implementation details or t
 
 ## 11. Mechanical enforcement and its limits
 
-What `pnpm check` enforces, as of M0 PR 1. "Partly" means that a tool catches the usual form and the rest is left to review. Each gate has committed fixtures or tests that fail when the gate stops working (DEC-33).
+What `pnpm check` enforces, as of M0 PR 1. "Partly" means that a tool catches the usual form and the rest is left to review.
+
+These gates have a committed test of themselves, which fails when the gate stops working (DEC-33):
+
+- **Lint rules and boundary rules:** fixtures that must be rejected (`lint:fixtures`, `depcruise:fixtures`). The script behind `lint:fixtures` has a test too.
+- **Suppression check, repository check, plain-Node check and doctor gate:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
+- **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
+
+These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, the coverage threshold, the script behind `depcruise:fixtures`, and the tests themselves. They were proven by hand in PR #3.
 
 | Rule | Enforced | By |
 |---|---|---|
@@ -150,7 +158,7 @@ What `pnpm check` enforces, as of M0 PR 1. "Partly" means that a tool catches th
 | T6 | Partly | Biome, where it can infer the union |
 | T7 | Partly | Types, a GritQL plugin on arithmetic with `.amount`, 100 % coverage of the helpers |
 | T8 | Partly | `utcTimestampSchema`; periods and display are left to review |
-| T9 | Yes | Suppression check |
+| T9 | Yes | Suppression check; the exceptions in `biome.json` are compared with a fixed list |
 | A1, A2, A3 | Yes | dependency-cruiser, except for the import forms listed below |
 | A4 | Yes | dependency-cruiser with a list of allowed imports; both packages run in plain Node.js |
 | A5, A6, A7 | Review | — |
@@ -160,7 +168,7 @@ What `pnpm check` enforces, as of M0 PR 1. "Partly" means that a tool catches th
 | U1, U2, U6, U9 to U12 | Review | — |
 | U3, U13 | Partly | Biome in the app and `packages/ui`, doctor gate in the app |
 | U4 | Partly | A GritQL plugin on hex, colour functions, lengths and durations inside `stylex.create` and `stylex.keyframes` |
-| U5 | Partly | Biome, two GritQL plugins, the check of stylesheets and of `globals.css` |
+| U5 | Partly | Biome (also `<style>` and `<link>`), two GritQL plugins, the check of stylesheets and of `globals.css` |
 | U7 | Yes | Biome |
 | U8 | Partly | `astryx integration check` and `verify`, for a component that has a doc |
 | U14 | Partly | A GritQL plugin on imports |
@@ -180,8 +188,8 @@ What `pnpm check` enforces, as of M0 PR 1. "Partly" means that a tool catches th
 | P5 | Partly | Biome rejects `<img>`; dimensions are left to review |
 | G1, G3, G4 | Review | — |
 | G2 | Review | — |
-| G5 | Partly | Biome and a GritQL plugin on tests that do not run. That CI must pass before a merge needs branch protection, which only the owner can turn on; until then it is a convention |
-| G6 | Partly | Check of exact versions; pnpm's release age; the reason is left to review |
+| G5 | Partly | Biome and a GritQL plugin on tests that do not run; the check that a runner collects each test file. That CI must pass before a merge needs branch protection, which only the owner can turn on; until then it is a convention |
+| G6 | Partly | Check of exact versions, of settings that replace them, and of pnpm's release age; the reason is left to review |
 | G7 | Partly | `env.ts`; `.gitignore`. There is no secret scan |
 
 ### Elements without an Astryx equivalent
@@ -200,9 +208,13 @@ Checked with `astryx component` and `astryx search` in 0.7.35. These stay allowe
 Confirmed in review and accepted for now. A reviewer looks for them:
 
 - **Elements and props:** a tag name in a variable, `createElement`, and `style` or `className` passed through a spread.
-- **Style values:** a raw value in a local `const`, in `defineVars` or in `createTheme`; named colours, `color-mix()` and viewport units in `stylex.create`; computed style keys.
+- **Style values:** a raw value in a local `const`, in `defineVars` or in `createTheme`; named colours, `color-mix()` and viewport units in `stylex.create`; the units `ch` and `in`; computed values such as `6 + 7`; computed style keys.
+- **Stylesheets:** `CSSStyleSheet.insertRule`.
 - **StyleX import:** `require`, and StyleX destructured or assigned to another name.
-- **Network:** `const g = globalThis; g.fetch(…)`. `sendBeacon`, `EventSource` and `WebSocket` are not covered, because rule D2 names `fetch`; the first use of one needs a decision.
+- **Network:** `const g = globalThis; g.fetch(…)`, `Reflect.get(globalThis, 'fetch')`, `document.defaultView?.fetch`, `globalThis.window.fetch`, and `fetch` destructured in a parameter; `declare const fetch` in `domain`. `sendBeacon`, `EventSource` and `WebSocket` are not covered, because rule D2 names `fetch`; the first use of one needs a decision.
+- **Formatting:** `toLocaleDateString` that was destructured first, and `global.Intl`.
+- **Tests:** a skip from inside a test, such as `({ skip }) => skip()`, `const t = it.skip` or `describe.configure({ mode: 'skip' })`.
+- **Biome configuration:** a nested one that git ignores. It affects only the machine it is on, because it cannot reach CI.
 - **Imports:** a dynamic import with a template literal is not resolved by dependency-cruiser.
 - **Types:** the `any` that `JSON.parse` returns, and the `!` of a definite assignment.
 - **Money:** arithmetic on an amount that was destructured or copied to a variable first.
@@ -212,7 +224,8 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 
 | Path | Left out of | Reason |
 |---|---|---|
-| `tooling/lint-fixtures`, `tooling/boundary-fixtures` | Biome | Break the rules on purpose |
+| `tooling/lint-fixtures`, `tooling/boundary-fixtures` | Biome, the root `tsconfig.json`, knip, the check of versions and of test files | Break the rules on purpose |
+| `tooling/lint-fixtures` | Suppression check, stylesheet check | Breaks the rules on purpose |
 | `apps/web/src/astryx-themes.ts` | Biome, unused types in knip | Generated |
 | `*.md`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` | Biome | Not formatted by it |
 | `apps/web/src/shared/api/api-client.ts` | `fetch` restrictions | The one place that calls it (D2) |

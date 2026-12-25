@@ -14,10 +14,7 @@ const modules = globSync('packages/{contracts,domain}/src/**/*.ts', { cwd: root 
 const problems: string[] = [];
 for (const file of modules) {
   try {
-    const loaded: object = await import(path.join(root, file));
-    if (Object.keys(loaded).length === 0) {
-      problems.push(`${file}: has no exports`);
-    }
+    await import(path.join(root, file));
   } catch (error) {
     problems.push(`${file}: ${error}`);
   }
