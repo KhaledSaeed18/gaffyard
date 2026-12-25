@@ -21,7 +21,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "pictures:update": "vitest run test/showcases.test.tsx --update",
+    "pictures:update": "UPDATE_PICTURES=1 vitest run test/showcases.test.tsx --update",
     "integration": "astryx integration check --strict --next && astryx integration verify"
   },
   "dependencies": {

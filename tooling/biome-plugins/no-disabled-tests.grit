@@ -1,5 +1,6 @@
 // Rule G5. Biome's `noSkippedTests` and `noFocusedTests` cover `.skip`, `.only` and `.fixme`; this
-// covers the other ways of Vitest and Playwright to not run a test, or to accept that it fails.
+// covers the other ways of Vitest and Playwright to not run a test, or to accept that it fails. Biome
+// does not see `.skip.each` either.
 engine biome(1.0)
 language js(typescript, jsx)
 
@@ -7,6 +8,11 @@ or {
   `$runner.$name` where {
     $runner <: r"^(?:it|test|describe|suite)(?:\.[a-zA-Z.]+)?$",
     $name <: r"^(?:todo|skipIf|runIf|fails?)$"
+  },
+  `$runner.$name.$then` where {
+    $runner <: r"^(?:it|test|describe|suite)(?:\.[a-zA-Z.]+)?$",
+    $name <: r"^(?:skip|fixme)$",
+    $then <: r"^(?:each|for)$"
   },
   `$context.$name($...)` where {
     $context <: not r"^(?:it|test|describe|suite)(?:\.[a-zA-Z.]+)?$",

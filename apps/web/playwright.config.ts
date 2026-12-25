@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: './e2e',
   forbidOnly: true,
   retries: 0,
-  reporter: 'list',
+  reporter: [['list'], ['./e2e/count-reporter.ts']],
   ...playwrightPictures,
   snapshotPathTemplate: '{testDir}/pictures/{platform}/{arg}{ext}',
   projects: [

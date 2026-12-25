@@ -212,7 +212,7 @@ CI on every PR. Step 6, Lighthouse in step 12 and the locale parts of step 10 ar
 8. Production build.
 9. The Astryx doctor gate script (DEC-22), `astryx integration check --strict --next` and `astryx integration verify` (DEC-27).
 10. End-to-end tests with accessibility checks, in both locales. They include the theme-mode flash test (DEC-20), the test that unknown paths fill no cache (DEC-34), the search for tenant data in the scripts (DEC-36), the check that a `packages/ui` component keeps its styles in a production build (DEC-19) and the two-tab mock store test (DEC-23).
-11. Visual regression (DEC-49): each page of the list in `apps/web/e2e/visual.spec.ts` and each template of `packages/ui`, compared with a picture in the repository, in light and dark and in both directions. The pages run with step 10, the templates with step 7.
+11. Visual regression (DEC-49): each page and each template of `packages/ui` in the list in `tooling/visual/settings.ts`, compared with a picture in the repository, in light and dark and in both directions. The pages run with step 10, the templates with step 7.
 12. Size budgets for JavaScript, CSS and fonts (`budgets`, DEC-37, DEC-42): for every page of the build, a script adds up, after gzip, what the browser loads first. The home page has a budget for each language. Later also Lighthouse budgets.
 
 Lint, enforcement and toolchain details are in DEC-24 and DEC-27; what the gates cannot see is in doc 05 section 11. A second workflow runs `pnpm audit --prod` every week and does not block PRs. A preview deployment for each PR needs the owner's Vercel authorisation and is not set up yet (doc 06).

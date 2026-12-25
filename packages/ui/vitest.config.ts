@@ -6,6 +6,7 @@ import { playwright } from '@vitest/browser-playwright';
 import reactCompiler from 'babel-plugin-react-compiler';
 import { defineConfig, type Plugin } from 'vitest/config';
 import { stylexBabelOptions } from '../../tooling/stylex/options.mjs';
+import { guardPictures } from '../../tooling/visual/guards.ts';
 import { pictureBrowser, vitestComparison, vitestPictures } from '../../tooling/visual/settings.ts';
 
 const packageRoot = import.meta.dirname;
@@ -36,7 +37,7 @@ function compileAsApp(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [compileAsApp(), react()],
+  plugins: [compileAsApp(), react(), guardPictures()],
   optimizeDeps: {
     // The compiler adds this import, so the search for dependencies in the source does not find it.
     include: ['react/compiler-runtime'],

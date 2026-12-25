@@ -119,15 +119,15 @@ Tests assert behaviour through roles and labels, not implementation details or t
 
 `pnpm check` compares pages and components with the pictures in `apps/web/e2e/pictures` and `packages/ui/test/pictures`, one folder for each system (DEC-49).
 
-**To add a page:** one line in `pages` at the top of `apps/web/e2e/visual.spec.ts`. It must look the same on every run: no clock, no random data. **To add a component:** its template is enough.
+**To add a page or a component:** a line in `picturePages` or `showcaseWidths` in `tooling/visual/settings.ts`, and the same in the second list in `tooling/lib/pictures.ts`. `pnpm repository` says what is missing. The picture must be the same on every run, so give the page a fixed clock and a fixed seed.
 
 **After a change that can be seen:**
 
 1. On a Mac, run `pnpm pictures:update`. Look at every changed picture and commit those that are right. Delete the pictures of a page or template that is gone, in both folders.
 2. Push. The check in CI fails, because the pictures for Linux are still the old ones, and offers new ones.
-3. `gh run download <run id> -n pictures-linux -D .` in the root puts them in their place. Look at them and commit them.
+3. `pnpm pictures:download <run id>` puts them in their place. It copies only pictures of the list, and fails if the download has anything else or if one is missing. Look at the pictures and commit them.
 
-Never raise a threshold to get a picture through (DEC-50). When a check fails, the difference is in `apps/web/test-results` and `packages/ui/.vitest/attachments`.
+Never raise a threshold to get a picture through (DEC-50). When a check fails, the difference is in `apps/web/test-results` and `packages/ui/.vitest/attachments`, and for CI in the artifact `picture-differences`. For a page that differs only at the edges of shapes there is no picture of the difference: compare the file `…-exact.png` with the one in the repository.
 
 ## 9. Git and review
 
@@ -158,7 +158,7 @@ These gates have a committed test of themselves, which fails when the gate stops
 
 - **Lint rules and boundary rules:** fixtures that must be rejected (`lint:fixtures`, `depcruise:fixtures`). The script behind `lint:fixtures` has a test too.
 - **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `outputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json`. A `package.json` with settings of knip is rejected, and so is a second `turbo.json` in a package.
-- **The settings of the picture comparison:** compared with a fixed list too (DEC-50).
+- **The settings of the picture comparison and the list of the pictures:** compared with a fixed list too (DEC-50).
 - **Suppression check, repository check, plain-Node check, doctor gate, budgets and check of the generated themes:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
 - **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
 
@@ -182,7 +182,7 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | A9 | Yes | dependency-cruiser, knip |
 | A10 | Partly | Types, for a path from the route helper. That a `Link` gets no other path is left to review |
 | U1, U2, U6, U9 to U11 | Review | — |
-| U12 | Partly | Pictures of the pages in `visual.spec.ts` at the three widths, in both modes and directions (DEC-49). That a new page is added to the list is left to review |
+| U12 | Partly | Pictures of the pages in `tooling/visual/settings.ts` at the three widths, in both modes and directions (DEC-49). That a new page is added to the list is left to review |
 | U3, U13 | Partly | Biome in the app and `packages/ui`, doctor gate in the app |
 | U4 | Partly | A GritQL plugin on hex, colour functions, lengths and durations inside `stylex.create` and `stylex.keyframes` |
 | U5 | Partly | Biome (also `<style>` and `<link>`), two GritQL plugins, the check of stylesheets and of `globals.css`, dependency-cruiser (`astryx-themes.ts`). A stylesheet that `preinit` from `react-dom` loads is left to review |
@@ -206,7 +206,7 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | P5 | Partly | Biome rejects `<img>`; dimensions are left to review |
 | G1, G3, G4 | Review | — |
 | G2 | Review | — |
-| G5 | Partly | Biome and a GritQL plugin on tests that do not run; the check that a runner collects each test file. That CI must pass before a merge needs branch protection, which only the owner can turn on; until then it is a convention |
+| G5 | Partly | Biome and a GritQL plugin on tests that do not run; the check that a runner collects each test file. The protection of `main` requires the check `Check` before a merge |
 | G6 | Partly | Check of exact versions, of settings that replace them, and of pnpm's release age; the reason is left to review |
 | G7 | Partly | `env.ts` and `env.server.ts`; the build fails when client code imports the second; tenant records are kept out of the browser by dependency-cruiser and a test of the built scripts; `.gitignore`. There is no secret scan |
 
@@ -238,7 +238,13 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 - **Budgets:** `next/dynamic` with `ssr: false` and other scripts that load later, and a number raised without a decision. Of fonts, only those for body text and headings count: not the code font, nor a font in the rules of a component or in `stylex.create`.
 - **Data in the scripts:** `client-bundle.spec.ts` looks for the values of the seed and for samples of the catalogues, not for all of their texts.
 - **Gates:** the command of a gate in a `package.json`, such as `budgets` or `test:e2e`, can be changed to something that always passes. Only the list of gates in `pnpm check`, the settings of `turbo.json` named above, `test:e2e` of the app and `test` of `packages/ui` are fixed.
-- **Pictures:** an option that hides a difference, passed through a variable (`{ mask }`) or from a file outside the two test folders; a page that hides its own content; and a changed picture that nobody looked at.
+- **Pictures:**
+  - An option that hides a difference, passed through a variable (`{ mask }`) or from a file outside the folders of the two suites.
+  - A test that is different while the lines that `repository` looks for stay, such as a list of pictures that is replaced before the loop, or a page that is emptied before the comparison.
+  - In Vitest, a filter that arrives in the configuration through a spread or from another file: the last test counts only if its file runs. In Playwright the reporter counts.
+  - The reporter counts for the command `playwright test` only, so that a part of the suite can run alone. `repository` fixes that command.
+  - A page that hides its own content, and a change of both lists or of a picture that nobody looked at.
+  - An old set for macOS (DEC-49).
 - **StyleX import:** `require`, and StyleX destructured or assigned to another name.
 - **Network:** `const g = globalThis; g.fetch(…)`, `Reflect.get(globalThis, 'fetch')`, `document.defaultView?.fetch`, `globalThis.window.fetch`, and `fetch` destructured in a parameter; `declare const fetch` in `domain`. `sendBeacon`, `EventSource` and `WebSocket` are not covered, because rule D2 names `fetch`; the first use of one needs a decision.
 - **Formatting:** `toLocaleDateString` that was destructured first, and `global.Intl`.
