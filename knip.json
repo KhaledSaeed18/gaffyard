@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "ignoreIssues": {
+    "apps/web/src/astryx-themes.ts": ["types"]
+  },
+  "workspaces": {
+    ".": {
+      "entry": ["tooling/*.ts"],
+      "project": ["*.{ts,mjs}", "tooling/**/*.{ts,mjs}", "!tooling/lint-fixtures/**"]
+    },
+    "apps/web": {},
+    "packages/contracts": {
+      "includeEntryExports": true
+    },
+    "packages/domain": {
+      "includeEntryExports": true
+    },
+    "packages/ui": {
+      "entry": ["astryx.integration.mjs", "src/*.doc.mjs", "templates/*.doc.mjs"],
+      "postcss": true
+    }
+  }
+}

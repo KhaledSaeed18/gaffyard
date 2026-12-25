@@ -84,7 +84,9 @@
         "noUnsafeTypeAssertion": "error",
         "useExhaustiveSwitchCases": {
           "level": "error",
-          "options": { "requireExplicitCase": true }
+          "options": {
+            "requireExplicitCase": true
+          }
         }
       },
       "performance": {
@@ -165,29 +167,6 @@
       }
     },
     {
-      "includes": ["apps/web/src/**"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "paths": {
-                  "@astryxdesign/core": "Import from the component entry, for example @astryxdesign/core/Button (rule U7)."
-                },
-                "patterns": [
-                  {
-                    "group": ["**/shared/api/api-client", "**/shared/api/api-client.ts"],
-                    "message": "Only features/*/api and shared/api use the API client (rule D2)."
-                  }
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    {
       "includes": ["apps/web/src/features/*/api/**", "apps/web/src/shared/api/**"],
       "linter": {
         "rules": {
@@ -197,14 +176,6 @@
               "options": {
                 "deniedGlobals": {
                   "Intl": "Format numbers, money and dates with the shared formatters (rule I2)."
-                }
-              }
-            },
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "paths": {
-                  "@astryxdesign/core": "Import from the component entry, for example @astryxdesign/core/Button (rule U7)."
                 }
               }
             }

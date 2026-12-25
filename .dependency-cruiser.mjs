@@ -69,7 +69,7 @@ export default {
     {
       name: 'api-client-only-from-api',
       comment:
-        'Rule D2: only features/*/api and shared/api use the API client. By resolved path, so that an alias or a re-export path cannot get around the lint rule.',
+        'Rule D2: only features/*/api and shared/api use the API client. Checked here and not in Biome, because a relative import gets around a lint pattern (DEC-24).',
       severity: 'error',
       from: { path: `${web}/`, pathNot: `${web}/(features/[^/]+|shared)/api/` },
       to: { path: `${web}/shared/api/api-client(\\.ts$|/)` },

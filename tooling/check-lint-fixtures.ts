@@ -67,7 +67,6 @@ function expectedRules(): Map<string, string[]> {
 interface RestrictionRule {
   readonly options?: {
     readonly paths?: Record<string, string>;
-    readonly patterns?: readonly { readonly message: string }[];
     readonly deniedGlobals?: Record<string, string>;
     readonly elements?: Record<string, string>;
   };
@@ -91,9 +90,8 @@ function configuredRestrictions(): { plugins: string[]; texts: Set<string> } {
       path.basename(typeof plugin === 'string' ? plugin : plugin.path, '.grit'),
     ),
     texts: new Set(
-      options.flatMap(({ paths = {}, patterns = [], deniedGlobals = {}, elements = {} }) => [
+      options.flatMap(({ paths = {}, deniedGlobals = {}, elements = {} }) => [
         ...Object.values(paths),
-        ...patterns.map(({ message }) => message),
         ...Object.values(deniedGlobals),
         // Biome leaves the custom text of an element out of its JSON report.
         ...Object.keys(elements).map((element) => `The ${element} element is restricted`),
