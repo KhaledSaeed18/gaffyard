@@ -1,7 +1,8 @@
 {
   "$schema": "./node_modules/knip/schema.json",
   "ignoreIssues": {
-    "apps/web/src/astryx-themes.ts": ["types"]
+    "apps/web/src/astryx-themes.ts": ["exports", "types"],
+    "apps/web/src/themes/gaffyard/gaffyard.js": ["exports"]
   },
   "workspaces": {
     ".": {
@@ -9,11 +10,16 @@
       "ignore": ["tooling/lint-fixtures/**"],
       "project": ["*.{ts,mjs}", "tooling/**/*.{ts,mjs}", "!tooling/{lint,boundary}-fixtures/**"]
     },
-    "apps/web": {},
+    "apps/web": {
+      "entry": ["src/themes/gaffyard/gaffyardTheme{,.doc}.{ts,mjs}"]
+    },
     "packages/contracts": {
       "includeEntryExports": true
     },
     "packages/domain": {
+      "includeEntryExports": true
+    },
+    "packages/mock-api": {
       "includeEntryExports": true
     },
     "packages/ui": {

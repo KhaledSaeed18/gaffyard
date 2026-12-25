@@ -4,14 +4,22 @@ import { globalStylesheet, stylesheetProblems } from './stylesheets.ts';
 const valid = `/* Why. */
 @import "@astryxdesign/core/reset.css";
 @import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-butter/fonts.css";
+@import "@astryxdesign/theme-chocolate/fonts.css";
+@import "@astryxdesign/theme-gothic/fonts.css";
+@import "@astryxdesign/theme-matcha/fonts.css";
+@import "@astryxdesign/theme-neutral/fonts.css";
+@import "@astryxdesign/theme-stone/fonts.css";
+@import "@astryxdesign/theme-y2k/fonts.css";
 
 @stylex;
 `;
 
 describe('stylesheetProblems', () => {
-  it('accepts the one stylesheet and those of the tests', () => {
+  it('accepts the one stylesheet, the generated one and those of the tests', () => {
     const files = [
       globalStylesheet,
+      'apps/web/src/themes/gaffyard/gaffyard.css',
       'packages/ui/test/stylex.css',
       'tooling/lint-fixtures/apps/web/src/app/colors.css',
       'apps/web/src/app/page.tsx',
@@ -21,6 +29,8 @@ describe('stylesheetProblems', () => {
 
   it.each([
     'apps/web/src/app/other.css',
+    'apps/web/src/themes/gaffyard/extra.css',
+    'apps/web/src/themes/gaffyard/gaffyard.scss',
     'apps/web/src/features/orders/orders.module.css',
     'packages/ui/src/money.SCSS',
     'packages/ui/src/money.sass',
@@ -38,6 +48,7 @@ describe('stylesheetProblems', () => {
     ['a custom property', `${valid}:root { --color-accent: red; }`],
     ['a second import', `@import "./other.css";\n${valid}`],
     ['a layer on an import', valid.replace('reset.css"', 'reset.css" layer(a)')],
+    ['the CSS of a theme', valid.replace('stone/fonts.css', 'stone/theme.css')],
     ['a missing import', valid.replace('@import "@astryxdesign/core/astryx.css";', '')],
     ['no StyleX directive', valid.replace('@stylex;', '')],
     ['the wrong order', valid.replace('reset', 'x').replace('astryx.css', 'reset.css')],

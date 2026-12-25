@@ -4,6 +4,7 @@
  * problem ends in a failing exit code.
  */
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
   cpSync,
   mkdirSync,
@@ -167,6 +168,107 @@ describe('doctor-gate', () => {
 
   it('fails without a build', () => {
     expect(runWithDoctorExit(0)).toMatchObject({ status: 1 });
+  });
+});
+
+describe('check-budgets', () => {
+  const html = (id: string) =>
+    `<html lang="en"><link rel="stylesheet" href="/_next/static/${id}.css"/><link rel="stylesheet" href="/api/theme/${id}.css"/><script src="/_next/static/${id}.js"></script>`;
+  const errorShell = '<html id="__next_error__"><script src="/_next/static/a.js"></script>';
+  /** Random text, because gzip makes nothing of a repeated letter. */
+  const random = (bytes: number) => randomBytes(bytes).toString('base64');
+  beforeEach(() => {
+    copy('tooling/check-budgets.ts', 'tooling/lib');
+    write('.next/BUILD_ID', 'id');
+    write(
+      '.next/prerender-manifest.json',
+      JSON.stringify({
+        routes: {
+          '/a/en': { srcRoute: '/[tenant]/[locale]' },
+          '/_not-found': { srcRoute: '/_not-found' },
+          '/_global-error': { srcRoute: '/_global-error' },
+          '/api/theme/a.css': { srcRoute: '/api/theme/[file]' },
+        },
+        dynamicRoutes: {
+          '/[tenant]/[locale]': { fallbackSourceRoute: '/[tenant]/[locale]' },
+          '/a/en/[...path]': { fallbackSourceRoute: '/[tenant]/[locale]/[...path]' },
+        },
+      }),
+    );
+    write('.next/static/a.js', random(1000));
+    write('.next/static/a.css', random(1000));
+    write('.next/server/app/api/theme/a.css.body', random(1000));
+    write('.next/server/app/a/en.html', html('a'));
+    write('.next/server/app/a/en/[...path].html', errorShell);
+    write('.next/server/app/[tenant]/[locale].html', '');
+    write('.next/server/app/_not-found.html', '<html><script src="/_next/static/a.js"></script>');
+    write('.next/server/app/_global-error.html', errorShell);
+  });
+
+  it('passes and prints the sizes', () => {
+    expect(run('check-budgets.ts')).toMatchObject({
+      status: 0,
+      output: expect.stringMatching(/^\/a\/en: \d+ bytes js, \d+ bytes css$/m),
+    });
+  });
+
+  it.each([
+    ['a script', '.next/static/a.js', 300_000, 'js, budget'],
+    ['a stylesheet', '.next/static/a.css', 80_000, 'css, budget'],
+    ["a tenant's stylesheet", '.next/server/app/api/theme/a.css.body', 80_000, 'css, budget'],
+  ])('fails when %s is too large', (_name, file, bytes, message) => {
+    write(file, random(bytes));
+    const { status, output } = run('check-budgets.ts');
+    expect(output).toContain(message);
+    expect(status).toBe(1);
+  });
+
+  it.each(['.next/BUILD_ID', '.next/static/a.css', '.next/server/app/a/en.html'])(
+    'fails without %s',
+    (file) => {
+      rmSync(path.join(root, file));
+      expect(run('check-budgets.ts')).toMatchObject({ status: 1 });
+    },
+  );
+});
+
+// Starts the Astryx CLI ten times per test.
+describe('check-themes', { timeout: 60_000 }, () => {
+  const app = 'apps/web';
+  const brand = `${app}/src/themes/gaffyard`;
+  beforeEach(() => {
+    copy('tooling/check-themes.ts', 'tooling/lib', brand);
+    copy(`${app}/package.json`, `${app}/tsconfig.json`, `${app}/src/astryx-themes.ts`);
+    symlinkSync(path.join(projectRoot, app, 'node_modules'), path.join(root, app, 'node_modules'));
+  });
+  const change = (file: string, from: string, to: string) => {
+    const text = readFileSync(path.join(root, file), 'utf8');
+    expect(text).toContain(from);
+    write(file, text.replace(from, to));
+  };
+
+  it('passes for the files of the project', () => {
+    expect(run('check-themes.ts')).toMatchObject({ status: 0 });
+  });
+
+  it('fails for a changed theme source', () => {
+    change(`${brand}/gaffyardTheme.ts`, '#b45309', '#b45308');
+    const { status, output } = run('check-themes.ts');
+    expect(output).toContain('gaffyard.css: out of date');
+    expect(status).toBe(1);
+  });
+
+  it('fails for files that are edited, missing or not generated', () => {
+    change(`${brand}/gaffyard.css`, '--color-accent', '--x');
+    change(`${app}/src/astryx-themes.ts`, 'stone/fonts', 'x/fonts');
+    rmSync(path.join(root, brand, 'gaffyard.js'));
+    write(`${brand}/extra.js`, '');
+    const { status, output } = run('check-themes.ts');
+    expect(output).toContain('gaffyard.css: out of date');
+    expect(output).toContain('astryx-themes.ts: out of date');
+    expect(output).toContain('gaffyard.js: missing');
+    expect(output).toContain('extra.js: not generated');
+    expect(status).toBe(1);
   });
 });
 

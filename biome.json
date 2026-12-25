@@ -11,6 +11,7 @@
       "!tooling/lint-fixtures",
       "!tooling/boundary-fixtures",
       "!apps/web/src/astryx-themes.ts",
+      "!apps/web/src/themes/gaffyard/gaffyard.*",
       "!**/*.md",
       "!pnpm-lock.yaml",
       "!pnpm-workspace.yaml"
@@ -46,7 +47,7 @@
       "path": "./tooling/biome-plugins/no-css-import.grit",
       "includes": [
         "apps/web/src/**",
-        "!apps/web/src/app/layout.tsx",
+        "!apps/web/src/app/\\[tenant\\]/\\[locale\\]/layout.tsx",
         "packages/ui/src/**",
         "packages/ui/templates/**"
       ]
@@ -253,6 +254,26 @@
         "rules": {
           "performance": {
             "noBarrelFile": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/shared/theme/inline-script.tsx"],
+      "linter": {
+        "rules": {
+          "security": {
+            "noDangerouslySetInnerHtml": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/shared/theme/color-mode-cookie.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noDocumentCookie": "off"
           }
         }
       }

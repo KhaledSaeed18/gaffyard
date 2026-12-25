@@ -63,7 +63,8 @@ export default {
         // Node.js built-ins have no file extension.
         path: '\\.\\w+$',
         pathNot: [
-          `${web}/((app|features|shared)/|(env|astryx-themes)\\.ts$)`,
+          `${web}/((app|features|shared)/|(env|env\\.server)\\.ts$)`,
+          `${web}/themes/gaffyard/gaffyard\\.js$`,
           '^packages/',
           '(^|/)node_modules/',
         ],
