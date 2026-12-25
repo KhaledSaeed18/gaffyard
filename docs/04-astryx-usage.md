@@ -16,7 +16,7 @@ How this project uses Astryx, feature by feature. Facts here were read from `met
 
 Rules:
 
-- Every `@astryxdesign/*` package is pinned to one exact version and upgraded together in one PR, followed by `astryx upgrade --from <old> --apply`.
+- Every `@astryxdesign/*` package is pinned to one exact version and upgraded together in one PR, followed by `astryx upgrade --from <old> --apply`. The upgrade happens at the start of every milestone and only then, security fixes excepted (DEC-31).
 - pnpm's release-age delay exempts the whole `@astryxdesign/*` scope (Astryx's own guidance), so packages from different releases never mix.
 - The CLI is always invoked as `pnpm exec astryx …` (DEC-27), from a package that depends on Astryx, such as `apps/web`; from the workspace root it does not find the project's components. The unscoped `astryx` npm name is an unrelated package.
 
@@ -52,7 +52,7 @@ Rules:
 
 - Astryx component strings: `InternationalizationProvider` from `@astryxdesign/core/i18n` with the shipped locale catalogs. The Arabic catalog ships as `ar-SA` and is registered under the project's locale key, `messages={{ ar: arSA }}`; registered as `ar-SA` with locale `ar`, it silently falls back to English (DEC-28).
 - Direction: Astryx derives `rtl` from the locale and mirrors layout, icons, arrow keys and overlay sides once `<html dir>` matches. `lang` and `dir` are set on `<html>` on the server.
-- Two things do not follow the locale by themselves (DEC-28): the theme fonts have no Arabic glyphs, so a self-hosted Arabic font is added, which Latin-only pages do not download, and Recharts does not mirror, so the chart wrapper owns right-to-left.
+- Two things do not follow the locale by themselves (DEC-28): the theme fonts examined (`neutral` and `stone`) have no Arabic glyphs, so a self-hosted Arabic font is added, which Latin-only pages do not download, and Recharts does not mirror, so the chart wrapper owns right-to-left.
 - Product copy uses the project's own i18n library (doc 03); the two systems share one locale value.
 - Launch locales: English and Arabic. A pseudo-locale is used in tests to catch hardcoded strings and truncation.
 
@@ -189,7 +189,7 @@ Astryx lets any package contribute components, templates, themes, docs and agent
 
 Set up once:
 
-1. Create `CLAUDE.md`, then run `pnpm exec astryx init --all`, which writes the managed Astryx block into `AGENTS.md` and `CLAUDE.md`. If `CLAUDE.md` does not exist first, it is not written. The command also creates `GEMINI.md`.
+1. Create `CLAUDE.md`, then run `pnpm exec astryx init --all`, which writes the managed Astryx block into `AGENTS.md` and `CLAUDE.md`. The block is written where the CLI runs, in the app; a root file points to it, and the exact layout is confirmed in M0 PR 1. If `CLAUDE.md` does not exist first, it is not written. The command also creates `GEMINI.md`.
 2. Claude Code plugin: `claude plugin marketplace add meta/astryx`, then `claude plugin install astryx@astryx`.
 3. Turn off Next.js's own agent-rules writing with `agentRules: false` in `next.config`; otherwise `next dev` adds a second block to `AGENTS.md`.
 

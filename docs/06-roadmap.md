@@ -22,10 +22,10 @@ The work after the spikes is delivered as five PRs, in this order:
 
 | PR | Content | Items above |
 |---|---|---|
-| 1 | Workspace foundation and gates | 2, 3, 10, and the `packages/ui` integration of 9 |
-| 2 | Themes, mode and tenant theming | 4 |
+| 1 | Workspace foundation and gates | 2, 3, 10, and from 9 the `packages/ui` integration skeleton and `Money` |
+| 2 | Themes, mode and tenant theming; the CSS budget re-measured with all stock presets (DEC-29) | 4, and the minimal tenant seed module it needs |
 | 3 | Internationalisation and right-to-left | 6 |
-| 4 | Mock API, data layer and the Locations reference slice | 8, 11, and the components of 9 the slice needs |
+| 4 | Mock API, data layer and the Locations reference slice | 8 (the full mock API), 11, and the other components of 9 |
 | 5 | App shells and mock sign-in | 5, 7 |
 
 The Locations slice is complete only after PR 5, which adds the back-office shell it lives in and the signed-in roles its permissions are checked against.
@@ -86,11 +86,11 @@ Exit criteria: every figure on a dashboard reconciles with the seeded data in a 
 
 ## M7 — Cross-cutting and hardening (M)
 
-The milestone starts with the upgrade of Astryx to the then-current release, with codemods, as a rehearsal; everything after it is audited on the upgraded version. The Content-Security-Policy decision (DEC-30) is made before the milestone starts.
+The milestone starts with the upgrade of Astryx to the then-current release, with codemods, as a rehearsal (DEC-31); everything after it is audited on the upgraded version. The Content-Security-Policy decision (DEC-30) is made before the milestone starts.
 
 Gear advisor with the mock model adapter, notifications, command palette actions, keyboard shortcuts; then a full accessibility audit with screen readers, a right-to-left audit, performance pass, error-path review with failure injection, visual baseline review, documentation pass, and a polished demo for both tenants.
 
-Exit criteria: no open accessibility or right-to-left defects above minor; budgets met on every route group; the Astryx doctor gate green.
+Exit criteria: no open accessibility or right-to-left defects above minor; budgets met on every route group; the Astryx doctor gate green; the project runs the latest stable Astryx as of the start of M7.
 
 ## M8 — Server phase (outline only; planned in detail when M2 is done)
 
@@ -104,4 +104,5 @@ Exit criterion fixed so far: an edited tenant accent renders without a flash (DE
 
 - M3 to M6 can overlap once M2 is done, because features do not import each other (rule A3) and the contract is frozen.
 - The availability timeline (5c) is the largest custom component; a design spike for it runs during M1 so the engine and the view are shaped together.
-- Astryx is upgraded only at the start of a milestone, never in the middle or at the end of one. M7 always starts with an upgrade.
+- Astryx is upgraded at the start of every milestone and only then, security fixes excepted (DEC-31).
+- The React Compiler skip check runs at each milestone exit (rule P7).

@@ -44,7 +44,8 @@ gaffyard/
 │  ├─ ui/                       Product components on Astryx, registered as an Astryx integration
 │  └─ config/                   Shared tsconfig, Biome, Vitest and Playwright presets
 ├─ docs/                        These documents, decision records
-├─ AGENTS.md / CLAUDE.md        Project rules + managed Astryx block
+├─ AGENTS.md / CLAUDE.md        Project rules; point to the managed Astryx block, which is written
+│                               where the CLI runs (apps/web); exact layout confirmed in M0 PR 1
 └─ turbo.json, pnpm-workspace.yaml, biome.json
 ```
 
@@ -166,8 +167,9 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 
 - **Errors:** an error boundary per route segment; typed `ApiError` drives inline `Banner`, field errors or `Toast`; unknown errors go to the reporting port with a correlation id.
 - **Ports for outside services:** no vendor SDK is imported outside its adapter.
-  - Now, as interfaces with mock adapters: auth, payments, file storage, error reporting, analytics, feature flags and the advisor model.
-  - Deferred, also as interfaces with mock adapters, each added when the first screen needs it: identity verification, email and SMS delivery, accounting sync, and crew and vehicle scheduling.
+  - Each port is named here; its interface and mock adapter are written when the first screen needs it, not before (DEC-32).
+  - Used by screens planned for the client-first phase: auth, payments, file storage, error reporting, analytics, feature flags and the advisor model.
+  - Deferred until a screen needs them: identity verification, email and SMS delivery, accounting sync, and crew and vehicle scheduling.
 - **Security now:** security headers, with the Content-Security-Policy in Report-Only mode; sanitised rich text; schema-validated environment; no secrets in the client. A strict `script-src` conflicts with static rendering in Next.js 16; the choice is open and is made before M7 (DEC-30). With the server: session cookies, CSRF protection, rate limits, audit trail.
 - **Observability:** web-vitals and client errors reported from `instrumentation-client.ts` through the reporting port.
 
@@ -201,16 +203,16 @@ Settled by reading the current official docs and by the M0 spikes (evidence and 
 | Bundler | Turbopack for `dev` and `build` (the Next.js 16 default). No custom `webpack` config, which would fail a default build. |
 | `next.config` flags | `cacheComponents: true` with `partialPrefetching: true`, `typedRoutes: true`, `reactCompiler: true`, `experimental.optimizePackageImports: ['@astryxdesign/core']`, `agentRules: false` (Next.js otherwise writes its own block into `AGENTS.md`, DEC-27). |
 | Typed routes | `typedRoutes` stays on but is not relied on: next-intl's and Astryx's `Link` accept any path. Internal links go through the project's route helper (rule A10, DEC-26). |
-| React Compiler | On. It skips components it cannot compile without reporting them, so a periodic check with `panicThreshold: 'all_errors'` lists them (DEC-29). |
+| React Compiler | On. It skips components it cannot compile without reporting them, so a check with `panicThreshold: 'all_errors'` at each milestone exit lists them (DEC-29, rule P7). |
 | Cache Components consequences | Anything reading cookies, headers, params or search params sits inside `<Suspense>`; caching is opt-in with `'use cache'`; segment exports such as `dynamic` and `revalidate` are not used. URL-state hooks are always under a Suspense boundary. |
 | Request interception | `src/proxy.ts` (Node runtime). It does locale routing, tenant resolution and an optimistic session check for redirects only. It is never the security boundary. |
 | TypeScript | 6.0.x. Next.js 16.5 supports TypeScript 7 only behind an experimental flag (`experimental.useTypeScriptCli`). The tsconfig avoids everything 7 removes (`baseUrl`, legacy `moduleResolution`) so the move is a version bump later. |
-| StyleX compile | The project's own small Turbopack loader plus `@stylexjs/postcss-plugin`, `@stylex;` in global CSS, and `useCSSLayers.before` listing Astryx's three layers (DEC-19). There is **no Babel config file**: Babel runs only on files that import StyleX. The StyleX-documented `withStylex` is not in any published release (latest 0.19.2) and replaces the loader once it is. Fallback: the setup in Astryx's `apps/example-nextjs-stylex`, a `babel.config.js` plus the PostCSS plugin. |
-| StyleX settings | `classNamePrefix: 'gy'`; `debug: false`; options passed as loader options so Turbopack's cache keys on them; alias paths built from `process.cwd()`, never `__dirname`; the PostCSS `include` lists `packages/ui/src`, otherwise that package's CSS is missing without an error. `transpilePackages` is not needed. |
+| StyleX compile | The project's own small Turbopack loader plus `@stylexjs/postcss-plugin`, `@stylex;` in global CSS, and `useCSSLayers.before` listing Astryx's three layers (DEC-19). There is **no Babel config file**: the loader runs Babel only on files that import StyleX, and Next.js runs its own React Compiler pass on client files. The StyleX-documented `withStylex` is not in any published release (latest 0.19.2) and replaces the loader once it is. Fallback: the setup in Astryx's `apps/example-nextjs-stylex`, a `babel.config.js` plus the PostCSS plugin. |
+| StyleX settings | `classNamePrefix: 'gy'`; `debug: false`; options passed as loader options so Turbopack's cache keys on them; alias paths built from `process.cwd()`, never `__dirname`; the PostCSS `include` lists `packages/ui/src`, and packaged components live only under that path, otherwise their CSS is missing without an error; `turbopack.root` is the workspace root. `transpilePackages` is not needed. |
 | Theme mode | A small blocking script in `<head>` sets `data-theme` on `<html>` from the mode cookie before the first paint; without an explicit choice it sets nothing and CSS follows the operating system. The theme provider then sets the real mode in `useLayoutEffect`. Pages stay static. The root layout never reads `cookies()`, which would make every page dynamic (DEC-20). |
 | Lint | `next lint` no longer exists. Biome runs directly; architecture rules that Biome cannot express run in dependency-cruiser. |
 | Query client | Per-request client on the server, singleton in the browser, default stale time above zero. Query definitions use `queryOptions` factories. Server prefetch uses the API current at install time (the docs have moved from `prefetchQuery` to `queryClient.query`). |
-| Forms | `createFormHook` binds Astryx's inputs once, giving a project `useAppForm`. Standard inputs such as `TextInput` already contain a `Field`; `Field` wraps only custom controls (rule F2, DEC-25). Zod schemas are passed directly (Standard Schema, no adapter). |
+| Forms | `createFormHook` binds Astryx's inputs once, giving a project `useAppForm`. `TextInput` and most other Astryx inputs contain their own `Field`; `Field` is used only around controls that do not contain one (rule F2, DEC-25). Zod schemas are passed directly (Standard Schema, no adapter). |
 | Locale routing | next-intl `defineRouting` + `createMiddleware` exported from `proxy.ts`; `<html lang dir>` set from the project's own locale-to-direction map; locale read through root params, which is the pattern compatible with Cache Components. Astryx's Arabic catalog is registered under `ar` (DEC-28). |
 | Tests | Async Server Components are not unit-testable in Vitest; they are covered end to end. |
 
