@@ -145,6 +145,23 @@
                   "select": "Use Selector (rule U3).",
                   "textarea": "Use TextArea (rule U3).",
                   "table": "Use Table (rule U3).",
+                  "section": "Use Section (rule U3).",
+                  "nav": "Use LayoutPanel or a navigation component (rule U3).",
+                  "aside": "Use LayoutPanel (rule U3).",
+                  "header": "Use LayoutHeader (rule U3).",
+                  "main": "Use LayoutContent (rule U3).",
+                  "details": "Use Collapsible (rule U3).",
+                  "summary": "Use Collapsible (rule U3).",
+                  "tr": "Use Table (rule U3).",
+                  "td": "Use Table (rule U3).",
+                  "th": "Use Table (rule U3).",
+                  "ul": "Use List (rule U3).",
+                  "ol": "Use List (rule U3).",
+                  "li": "Use ListItem (rule U3).",
+                  "hr": "Use Divider (rule U3).",
+                  "dialog": "Use Dialog or AlertDialog (rule U3).",
+                  "label": "Use the label of the input, or Field (rules U3 and F2).",
+                  "progress": "Use ProgressBar (rule U3).",
                   "svg": "Use Icon with the theme's icon set (rule U13)."
                 }
               }

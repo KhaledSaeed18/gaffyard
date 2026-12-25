@@ -6,8 +6,8 @@ export function RawElements() {
   return (
     <>
       <div /> {/* expect: noRestrictedElements */}
-      <main style={color} /> {/* expect: noInlineStyles, no-style-props */}
-      <main className="card" /> {/* expect: no-style-props */}
+      <main style={color} /> {/* expect: noInlineStyles, no-style-props, noRestrictedElements */}
+      <main className="card" /> {/* expect: no-style-props, noRestrictedElements */}
     </>
   );
 }

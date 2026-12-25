@@ -10,7 +10,7 @@ export function StyleProps() {
       <Card style={color}>text</Card> {/* expect: no-style-props */}
       <Card className="card">text</Card> {/* expect: no-style-props */}
       <Card className={name}>text</Card> {/* expect: no-style-props */}
-      <main style={color}>text</main> {/* expect: noInlineStyles, no-style-props */}
+      <main style={color}>text</main> {/* expect: noInlineStyles, no-style-props, noRestrictedElements */}
     </>
   );
 }
