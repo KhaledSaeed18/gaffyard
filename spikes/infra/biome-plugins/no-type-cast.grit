@@ -1,0 +1,4 @@
+`$value as $type` where {
+  $type <: not r"const",
+  register_diagnostic(span=$value, message="No type casts outside a parsing boundary: parse with a schema instead (rule T2).", severity="error")
+}

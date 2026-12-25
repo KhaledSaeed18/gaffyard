@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/turbo/schema.json",
+  "globalDependencies": ["tsconfig.base.json"],
+  "tasks": {
+    "transit": { "dependsOn": ["^transit"] },
+    "typecheck": { "dependsOn": ["transit"] },
+    "test": { "dependsOn": ["transit"] },
+    "integration": { "dependsOn": ["transit"] },
+    "build": {
+      "dependsOn": ["transit", "typecheck"],
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+    },
+    "//#lint": {},
+    "//#depcruise": {},
+    "//#knip": {}
+  }
+}

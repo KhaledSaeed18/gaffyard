@@ -1,0 +1,7 @@
+or {
+  `style={$value}`,
+  `className={$value}`,
+  `className="$value"`
+} as $attribute where {
+  register_diagnostic(span=$attribute, message="No style or className props: use component props or StyleX with tokens (rule U5).", severity="error")
+}

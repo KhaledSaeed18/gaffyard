@@ -1,0 +1,21 @@
+packages:
+  - apps/*
+  - packages/*
+catalog:
+  '@stylexjs/stylex': 0.19.2
+  '@astryxdesign/cli': 0.7.35
+  '@astryxdesign/core': 0.7.35
+  '@astryxdesign/theme-neutral': 0.7.35
+  '@types/node': 24.19.5
+  '@types/react': 19.3.4
+  '@types/react-dom': 19.3.0
+  '@vitest/coverage-v8': 5.1.2
+  react: 19.3.1
+  react-dom: 19.3.1
+  typescript: 6.0.3
+  vitest: 5.1.2
+  zod: 4.6.7
+minimumReleaseAgeExclude:
+  - '@astryxdesign/cli@0.7.35'
+  - '@astryxdesign/core@0.7.35'
+  - '@astryxdesign/theme-neutral@0.7.35'

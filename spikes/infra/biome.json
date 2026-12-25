@@ -1,0 +1,173 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "plugins": [
+    {
+      "path": "./biome-plugins/no-global-fetch.grit",
+      "includes": [
+        "apps/web/src/**",
+        "!apps/web/src/features/*/api/**",
+        "!apps/web/src/shared/api/**"
+      ]
+    },
+    {
+      "path": "./biome-plugins/no-type-cast.grit",
+      "includes": [
+        "apps/**/*.ts",
+        "apps/**/*.tsx",
+        "packages/**/*.ts",
+        "packages/**/*.tsx",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!apps/web/src/shared/api/api-client.ts"
+      ]
+    },
+    {
+      "path": "./biome-plugins/no-style-prop.grit",
+      "includes": ["apps/web/src/**", "packages/ui/**/*.tsx"]
+    }
+  ],
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true,
+    "root": "../.."
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!**/.next",
+      "!**/public/mockServiceWorker.js",
+      "!**/astryx-themes.ts",
+      "!**/next-env.d.ts",
+      "!**/*.md",
+      "!**/pnpm-lock.yaml",
+      "!**/pnpm-workspace.yaml"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "assist": {
+    "enabled": true,
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "linter": {
+    "domains": {
+      "next": "recommended",
+      "react": "recommended"
+    },
+    "rules": {
+      "preset": "recommended",
+      "performance": {
+        "noBarrelFile": "error",
+        "noImgElement": "error"
+      },
+      "style": {
+        "noEnum": "error",
+        "noNonNullAssertion": "error",
+        "noInlineStyles": "error",
+        "noHexColors": "error",
+        "useImportType": "error",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@astryxdesign/core": "Import from the per-component entry, for example @astryxdesign/core/Button (rule U7)."
+            }
+          }
+        }
+      },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noTsIgnore": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/web/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "fetch": "Call the API through a query or mutation in features/*/api (rule D2)."
+                }
+              }
+            },
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@astryxdesign/core": "Import from the per-component entry, for example @astryxdesign/core/Button (rule U7)."
+                },
+                "patterns": [
+                  {
+                    "group": ["**/shared/api/api-client"],
+                    "message": "Only features/*/api and shared/api may use the API client (rule D2)."
+                  }
+                ]
+              }
+            }
+          },
+          "correctness": {
+            "noRestrictedElements": {
+              "level": "error",
+              "options": {
+                "elements": {
+                  "div": "Use Stack, HStack, Grid or Section (rule U3).",
+                  "span": "Use Text (rule U3).",
+                  "button": "Use Button (rule U3).",
+                  "input": "Use TextInput or another Astryx input (rule U3).",
+                  "a": "Use Link (rule U3).",
+                  "table": "Use Table (rule U3)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/features/*/api/**", "apps/web/src/shared/api/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": "off",
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@astryxdesign/core": "Import from the per-component entry, for example @astryxdesign/core/Button (rule U7)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/features/*/index.ts"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noBarrelFile": "off"
+          }
+        }
+      }
+    }
+  ]
+}

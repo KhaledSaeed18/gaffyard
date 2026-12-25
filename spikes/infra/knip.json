@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "ignoreIssues": { "apps/web/src/astryx-themes.ts": ["types"] },
+  "workspaces": {
+    "apps/web": { "entry": ["e2e/*.mjs"] },
+    "packages/contracts": { "includeEntryExports": true },
+    "packages/domain": { "includeEntryExports": true },
+    "packages/mock-api": { "includeEntryExports": true },
+    "packages/ui": {
+      "entry": ["astryx.integration.mjs", "components/*.doc.mjs", "templates/*.doc.mjs"]
+    }
+  }
+}

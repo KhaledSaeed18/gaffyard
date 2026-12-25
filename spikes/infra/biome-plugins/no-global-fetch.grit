@@ -1,0 +1,9 @@
+or {
+  `globalThis.fetch`,
+  `window.fetch`,
+  `self.fetch`,
+  `globalThis["fetch"]`,
+  `window["fetch"]`
+} as $access where {
+  register_diagnostic(span=$access, message="Call the API through a query or mutation in features/*/api (rule D2).", severity="error")
+}
