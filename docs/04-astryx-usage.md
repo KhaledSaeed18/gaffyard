@@ -41,7 +41,7 @@ Rules:
 | Need | Astryx mechanism |
 |---|---|
 | Product brand theme | `defineTheme({extends: neutralTheme, …})` in `src/themes/gaffyard/`, built with `pnpm themes:build`, registered with `astryx theme add`. The built files are committed, and `pnpm check` fails when they are out of date |
-| Tenant picks a look | The brand theme and the seven stock themes are presets; `shared/theme/preset-themes.ts` maps preset → theme on the server. `gothic` has no light version, so a tenant that uses it needs a fixed dark mode first; that is not built |
+| Tenant picks a look | The brand theme and six of the seven stock themes are presets; `shared/theme/preset-themes.ts` maps preset → theme on the server. The seventh, `gothic`, has no light version and cannot be chosen until the mode of a tenant can be fixed (DEC-36) |
 | Tenant brand colour | `themePalette({accent, recipe: 'astryx-oklch-v2'})` from `@astryxdesign/core/palette`, applied to the preset on the server and linked in `<head>` as a stylesheet with a hashed URL (DEC-36); until M8, an accent edited in the theme studio is applied at runtime after hydration instead (DEC-21); the recipe is pinned so shades stay stable across upgrades |
 | Light / dark / system | `<Theme mode>`; the choice is stored in a cookie, a pre-paint script sets the attributes of `<html>` from it, and the provider sets the real mode in `useLayoutEffect` (DEC-20, DEC-35). The switch is a `RadioList` |
 | Dark sidebar inside a light app, storefront vs console | Nested `<Theme>` providers |

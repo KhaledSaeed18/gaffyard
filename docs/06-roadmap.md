@@ -44,8 +44,13 @@ Risks for the next PRs:
 
 - **Theme studio and tenant assets:** `X-Frame-Options: DENY` blocks an iframe preview in the theme studio. Fonts, logos and stylesheets of a tenant on another origin will violate the Content-Security-Policy once it is enforced.
 - **PR 3, locales:** `ar` joins the table in `shared/i18n/locales.ts`. Until then the Gulf tenant, whose default locale is `ar`, is shown in English. The proxy already adds a missing locale prefix; next-intl's middleware has to take that over without losing the tenant rewrite.
-- **PR 5, budgets:** an app shell adds to the JavaScript of every page, and 13 kB are left. `SegmentedControl` alone added 53 kB to the home page, because it brings Astryx's gesture and motion code.
+- **PR 3, links:** typed routes know the internal paths with the tenant and not the public ones. They reject `/en` and accept any path with two or more segments, so the route helper is the only check of a link. The 404 page still needs a link to the home page.
+- **PR 3, copy:** the texts to move into the catalogs are in the metadata of `[tenant]/[locale]/layout.tsx`, the home page, `not-found.tsx` and `color-mode-switch.tsx`.
+- **PR 5, budgets:** an app shell adds to the JavaScript of every page, and 13 kB are left. So the shells need a decision about the budget first. `SegmentedControl` alone added 53 kB to the home page, because it brings Astryx's gesture and motion code.
 - **PR 3, Arabic digits:** pin the numbering system. If the locale data of Node.js and the browser differ, hydration can fail.
+- **PR 5, pages:** there is no `error.tsx` yet, and the page titles need a template with the name of the tenant.
+- **PR 4, root files:** the proxy redirects `/mockServiceWorker.js` to `/en/mockServiceWorker.js`, so the worker will not start. Each file at the root must be left out of the matcher when it is added; the same holds for `robots.txt`, `sitemap.xml`, the web app manifest and `/.well-known/`. The API prefix is left out already.
+- **PR 4, tenant records:** the mock API in the browser may need some tenant data, but the records in `packages/mock-api/src/tenants.ts` must not reach the browser (DEC-36). Give it its own data, or make a decision.
 - **PR 4, mock API:** MSW under the Content-Security-Policy is untested, and the policy has no report endpoint.
 - **Vercel previews:** the project must expose the system environment variables, and `VERCEL_URL` does not work with standard deployment protection.
 
@@ -117,9 +122,19 @@ Exit criteria: no open accessibility or right-to-left defects above minor; budge
 
 Choose the backend stack; implement `contracts` with `domain`; database and migrations; real authentication and sessions; payments with provider-hosted card fields; file storage and virus scanning; email and SMS; realtime events; identity verification; the advisor on a real model; platform console and tenant billing; security review and penetration test; observability; data import from existing tools.
 
-The front end changes in four places only: the adapters behind the ports, server prefetch on storefront routes, the source of the tenant stylesheet's settings (from seed data to the server, DEC-21), and removal of the mock worker from production builds.
+The front end changes in these places only:
 
-Exit criterion fixed so far: an edited tenant accent renders without a flash (DEC-21).
+- the adapters behind the ports;
+- server prefetch on storefront routes;
+- the source of the tenant records, from seed data to the server (DEC-21): `shared/tenant/tenants.server.ts`, which supplies the host map, the prerendered tenants, the stylesheet settings and the site URL of a tenant, and `env.schema.ts`, which checks `DEFAULT_TENANT`;
+- removal of the mock worker from production builds.
+
+Exit criteria fixed so far:
+
+- An edited tenant accent renders without a flash (DEC-21).
+- In production, an unknown host gets a 404 and not the default tenant (DEC-34).
+
+To decide there: whether tenants are prerendered, because the build publishes the slugs of those that are (DEC-34).
 
 ## Sequencing notes
 

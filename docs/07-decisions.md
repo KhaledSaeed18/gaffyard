@@ -512,16 +512,34 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 - The demo-link override is not built. A cookie would give one URL two versions of its HTML, which DEC-21 rules out, and a tenant in the path would need a second form of every link. A preview shows `DEFAULT_TENANT`.
 - The environment is split: `env.ts` for the browser and `env.server.ts` for the server, guarded by the package `server-only`. The schema is a third file, because `next.config.ts` runs outside the server and cannot load a guarded one.
 - `DEFAULT_TENANT` has no default in a production build.
+- Next.js stores the page of `[tenant]/[locale]` for every path that reaches it, its 404 included. So a path that is not for a tenant must never get there:
+  - `app/api/[...path]` answers every unknown path below `/api/` with a plain 404 that no cache stores. M0 PR 4 gives it the error format of the API.
+  - The proxy leaves out only `/_next/static/`, `/_next/image`, `/api/` and `/favicon.ico`. Any other path below `/_next/` ends in the 404 of the tenant, for which one page is stored in all.
+  - A rewrite in `next.config.ts` sends unknown names below `/_next/static/` to the same plain 404.
+  - `api`, `_next`, `www` and the locales are reserved, so no tenant can have them as its slug.
+- A path that is no valid URL, such as `/en/%zz`, gets status 400 from the proxy. Next.js would answer with 500 as soon as an app has a route with a parameter; `main` had none and answered 404.
+
+**Rulings of the tech lead, for later.**
+
+- **Unknown hosts (exit criterion of M8).** In production, a host that belongs to no tenant gets a 404 and not the default tenant, and `DEFAULT_TENANT` becomes optional there. Otherwise a domain attached by mistake shows the shop of another company.
+- **Reverse proxies.** Whoever runs the app behind a proxy of their own must pass `Host` on unchanged. `X-Forwarded-Host` is ignored on purpose, because anyone can send it.
+- **Shared caches.** The HTML differs by host and carries no `Vary: Host`. Every shared cache in front of the app must have the host in its key.
+- **List of customers.** Next.js writes the slugs of all prerendered tenants into the public file `_ssgManifest.js`. That is harmless for demo tenants and a list of customers later. M8 decides whether tenants are prerendered at all.
 
 **Consequences.**
 
 - A Vercel project needs `DEFAULT_TENANT`, or its build fails.
 - `known-layers-only` allows `env.server.ts` and the built brand theme, and no longer `astryx-themes.ts` (DEC-36).
-- Next.js does not render a 404 page on the server: it sends an empty page with status 404, and the browser renders the rest. Until the scripts have run, the page is blank and white, also in dark mode, and it stays blank without JavaScript.
+- When a page inside `[tenant]/[locale]` calls `notFound()`, Next.js sends an empty page with status 404 in this setup, and the browser renders the rest. Until the scripts have run, the page is blank and white, also in dark mode, and it stays blank without JavaScript. Only then does the visitor see the 404 of the tenant.
+  - This will also apply to real pages that call `notFound()`, for example for a product that does not exist.
+  - It does not apply to `/_not-found`, the page of Next.js for paths outside a tenant, such as `/favicon.ico`. That one is prerendered and readable without scripts, but it has no tenant.
+- `next start --hostname 127.0.0.1` does not work with this proxy: every page redirects without end. Next.js 16.5.3 gives the proxy `localhost` as the host of the URL, compares the rewritten URL with `127.0.0.1`, and sends the request through the proxy a second time. Without the option, or with `0.0.0.0`, it works.
+- Below `/api/` and `/_next/static/`, where the proxy does not run, a malformed path still gets status 500 from Next.js. Nothing is stored for it.
 
 **Evidence.**
 
-- `apps/web/src/proxy.test.ts`, `apps/web/src/shared/tenant/tenants.test.ts`, `apps/web/src/env.schema.test.ts`, `apps/web/e2e/tenants.spec.ts`.
+- `apps/web/src/proxy.test.ts`, `apps/web/src/shared/tenant/tenants.server.test.ts`, `apps/web/src/env.schema.test.ts`, `apps/web/e2e/tenants.spec.ts`.
+- `apps/web/e2e/server-cache.spec.ts`: hundreds of unknown names below each kind of path add no file to the build folder and no line to the log, and no answer allows a shared cache to keep it. Without the API route, the rewrite, the matcher or the change of DEC-36 it fails. In the review of PR #4, 300 requests each to three kinds of path had left 2,785 files.
 - The pull request of M0 PR 2: a client component that imports `env.server.ts` fails the build.
 
 ### DEC-35 — The inline script and cookie of the colour mode
@@ -532,9 +550,11 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 **Decision.**
 
-- `dangerouslySetInnerHTML` is allowed in `shared/theme/inline-script.tsx` and nowhere else. It is the one inline script of the project. Its text is a constant without any data of a tenant or a visitor.
-- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
-- The cookie `gy-mode` holds `light`, `dark` or `system`. "System" is stored too, because the default mode of a tenant can be another one.
+- `dangerouslySetInnerHTML` is allowed in `shared/theme/inline-script.tsx` and nowhere else. It is the one inline script of the project. Its text is a constant in that file, without any data of a tenant or a visitor, and the component takes no props, so it cannot run other code.
+- The other usual ways to add a script or HTML are rejected by lint: the `script` element, `next/script`, an assignment to `innerHTML` or `outerHTML`, and `insertAdjacentHTML`. Doc 05 section 11 lists what stays possible.
+- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else, and `cookieStore` is not allowed at all. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
+- The cookie `gy-mode` holds `light`, `dark` or `system`. "System" is stored too, because the default mode of a tenant can be another one. The demo tenant Sahra has the default mode dark, so that the tests cover this.
+- Where a browser refuses access to cookies, as in a sandboxed frame, the page shows the default mode and a choice lasts until the page is left.
 - The script sets `data-theme` and also `data-astryx-scheme`. The second is private to Astryx, but the rules of a generated palette for coloured cards and secondary text depend on it. Without it, those parts follow the operating system until React starts.
 - The mode switch is a `RadioList`. A `SegmentedControl` makes the home page 53 kB larger and shows no label (rule F2).
 
@@ -545,7 +565,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 **Evidence.**
 
-- `apps/web/e2e/color-mode.spec.ts`: the six combinations of cookie and operating system, with every script held back and the processor slowed down six times. The four with a cookie fail with `useEffect`, without the script, and without the second attribute.
+- `apps/web/e2e/color-mode.spec.ts`: eleven combinations of tenant, cookie and operating system, with every script held back and the processor slowed down six times. The four of Northlight with a cookie fail with `useEffect`, without the script, and without the second attribute. The two of Sahra without a cookie fail when the static HTML lacks the attributes of the default mode.
 
 ### DEC-36 — A page loads only the theme of its tenant
 
@@ -562,15 +582,22 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 - A page loads Astryx's core CSS, the font declarations of the stock themes and the stylesheet of its tenant. This changes rule U5 and the part of DEC-18 about `astryx-themes.ts`: `globals.css` imports the `fonts.css` files, and app code does not import the generated module.
 - The themes are still registered with `astryx theme add`, for the CLI and doctor. A unit test keeps the register, the presets of the contract and `preset-themes.ts` the same.
-- The server gives the browser the theme object of the tenant, marked as built and without icons. The icons come from `neutral`; all eight themes have the same ones, and a unit test checks it.
-- The hash in the URL covers the generated CSS and the Astryx version. DEC-21 named the inputs (accent, Astryx version, brand theme version). The CSS follows from all of them, and also from the preset and the generator, and nobody has to remember to raise a version.
+- The server gives the browser the theme object of the tenant, marked as built and without icons. The icons come from `neutral`; all presets have the same ones, and a unit test checks it.
+- The hash in the URL covers the generated CSS and nothing else. DEC-21 named the inputs (accent, Astryx version, brand theme version). The CSS follows from all of them, and also from the preset and the generator, and nobody has to remember to raise a version.
 - The layout loads the stylesheet with `preinit` from `react-dom`, which puts a blocking `<link>` into the static HTML. A `<link>` element would need a lint exception.
-- The stylesheets of the seeded tenants are generated at build time. Only the current file name of a known tenant is served; every other one is a 404.
+- The route of the stylesheet runs on request, and the generated theme is remembered with `'use cache'`. It must not have `generateStaticParams`: with it, Next.js stores the answer for every name that anyone asks for, a 404 or a redirect included.
+  - The current file name of a tenant gets the CSS, which can be cached forever.
+  - An old file name of a known tenant is redirected (307, not cached) to the current one. HTML that is older than a change of the accent or than a deployment therefore keeps its styles, because the name of the theme in it stays the same.
+  - Any other name is a 404 that no cache stores.
+- The preset `gothic` cannot be chosen for a tenant, because it has no light version and there is no way yet to fix the mode of a tenant. With another mode, its dark surfaces would get the accent colours for light ones. It stays registered with the CLI.
+- The records of all tenants stay on the server. `shared/tenant/tenants.server.ts`, guarded by `server-only`, is the one source for server code; a client component gets the few values it shows as props. dependency-cruiser rejects any other import of the records or of `preset-themes.ts`, and an end-to-end test looks for the ids, names, hosts and accents of the tenants in the scripts of the build. `env.schema.ts` reads the records as well, because `next.config.ts` cannot load a guarded module.
+- The absolute URLs in the metadata of a page start with the primary host of its tenant, the first one in its record. The home page names it as the canonical address.
 - The generated theme files are committed, and the gate `themes` generates them again and compares.
 
 **Consequences.**
 
-- A new preset costs a page nothing but its font declarations.
+- A new preset costs a page nothing but its font declarations. Those of `gothic` are still loaded, although no tenant can have it.
+- After a start of the server, the first request for the stylesheet of a tenant waits until the theme is generated: 14 to 32 ms, measured in the review of PR #4.
 - `useTheme` reads the tenant's values, not those of the brand theme as DEC-21 says.
 - The HTML grows by about 5 kB, gzip, because it contains the theme object.
 - The icons are imported from the main entry of `@astryxdesign/theme-neutral`, which adds 9 kB of JavaScript for a theme that is not used. The smaller entry `/built` is only accepted by doctor together with the theme's CSS (DEC-22).
@@ -578,7 +605,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 **Evidence.**
 
-- `apps/web/src/astryx-themes.test.ts`, `apps/web/src/shared/tenant/tenant-theme.test.ts`, `apps/web/e2e/tenants.spec.ts` (cache headers; nothing is painted before the stylesheet is there).
+- `apps/web/src/astryx-themes.test.ts`, `apps/web/src/shared/tenant/tenant-theme.test.ts`, `apps/web/e2e/tenants.spec.ts` (cache headers and the redirect; nothing is painted before the stylesheet is there), `apps/web/e2e/client-bundle.spec.ts`.
 
 ### DEC-37 — Size budgets
 
@@ -586,20 +613,28 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 **Context.** DEC-29 took initial figures from the spike and left the CSS figure to be fixed once all presets are registered.
 
-**Decision.** The gate `budgets` reads the HTML of every prerendered page and adds up its scripts and stylesheets after gzip (level 9; 1 kB is 1,000 bytes). The stylesheet of the tenant counts. Each budget is about 5% above the measured size:
+**Decision.** The gate `budgets` goes through every page that the build lists in `app-paths-manifest.json`. Sizes are after gzip (level 9; 1 kB is 1,000 bytes).
+
+- **A page with prerendered HTML** is measured by the scripts and stylesheets in that HTML. The stylesheet of the tenant counts; the script gets it from the built app, which it starts for this.
+- **A page without HTML of its own** is rendered on request or ends in `notFound()`. It is measured by what Next.js's manifests list for the page, its layouts and their `not-found`, `error` and `loading` files, and for Next.js itself. Its budget must say `from: 'manifests'`, so that this is a visible choice. For the home page both ways give the same scripts. The manifests do not have the stylesheet of the tenant, which adds about 10 kB of CSS.
+
+Each budget is about 5% above the measured size:
 
 | Route | JavaScript | CSS |
 |---|---|---|
-| `/[tenant]/[locale]` | 264 kB (measured 250.9) | 70 kB (measured 65.9; 66.1 with the heaviest preset, `butter`) |
+| `/[tenant]/[locale]` | 264 kB (measured 251.1) | 70 kB (measured 65.9; 66.1 with the heaviest preset, `butter`) |
+| `/[tenant]/[locale]/[...path]`, the 404 of a tenant, from the manifests | 212 kB (measured 201.7) | 58.5 kB (measured 55.5), without the stylesheet of the tenant |
 | `/_not-found`, which has only Next.js and React | 145 kB (measured 137.4) | none |
 
 - This replaces the 271 kB JavaScript of DEC-29 for the home page. The figure for the dashboard stays until there is one.
-- A route without a budget fails the gate, and so does a budget without a route.
+- A page without a budget fails the gate, whether it is static or rendered on request, and so does a budget without a page. Only `/_global-error` has no size; it is marked as an error shell.
+- A manifest with another shape than expected fails the gate.
+- **Not counted:** scripts that load later, on an interaction or through `next/dynamic` with `ssr: false`; fonts and images; and the size of the HTML.
+- **Not enforced:** that a higher number comes with a decision. The numbers are in one place, and a reviewer has to ask for the decision (doc 05, section 11).
 
 **Consequences.**
 
 - Before this change the home page had 216.2 kB JavaScript and 57.7 kB CSS, with one theme and no control on it. The `RadioList`, the first interactive control, accounts for 25.4 kB of the difference in JavaScript; other controls share much of that code.
-- The catch-all route has no size, because its HTML is an empty 404 page. The gate lists it by name and fails when that changes.
 
 **Evidence.**
 
@@ -660,7 +695,9 @@ It found these gaps:
 - Anything on Vercel or behind a CDN: preview builds, caching, the service worker, and tenant resolution on preview deployments.
 - Demo-link override: a way for a link to select a tenant on a host that is not in the host map. Not built (DEC-34).
 - Safari and Firefox; every browser check used headless Chromium. That includes the flash tests.
-- The preset `gothic`, which has no light version, for a tenant with a mode switch.
+- A tenant that is not in the seed data, and so is not known when the app is built.
+- Two builds that run side by side, as during a rollout. That HTML with an old stylesheet name still gets its styles is tested with one build.
+- How long Safari keeps the cookie of the colour mode. It may limit cookies that a script writes to about seven days.
 - A Content-Security-Policy that blocks (DEC-30), and any policy together with MSW. The Report-Only policy is tested on the home page and the 404 page.
 - Lighthouse.
 - next-intl translations inside `'use cache'`.

@@ -70,7 +70,7 @@ app/                            Routing only (rule A6)
       admin/                    Back office
       [...path]/                Every other path: a 404 with the look of the tenant (DEC-34)
       layout.tsx, error.tsx, not-found.tsx
-  api/                          tenant-theme/[file]: the stylesheet of a tenant (DEC-36); mock API host in builds that select it (DEC-21, DEC-23)
+  api/                          tenant-theme/[file]: the stylesheet of a tenant (DEC-36); [...path]: a plain 404 (DEC-34); mock API host in builds that select it (DEC-21, DEC-23)
 features/                       One folder per business capability
   catalog/  gear-list/  booking/  quotes/  orders/  fulfilment/
   inventory/  availability/  maintenance/  incidents/  customers/
@@ -156,14 +156,17 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 
 - A tenant is one rental house. Every business record carries `tenantId`; the session fixes the tenant.
 - Resolution is by host (`{tenant}.<domain>` or a custom domain) in `proxy.ts`, which looks the host up in the host map and passes the tenant to the app as a root param (DEC-21).
-- The proxy rewrites `/en/gear` to `/<tenant>/en/gear`. A path without a locale of the app is redirected to the same path with the tenant's locale in front. Requests for `/_next/`, `/api/` and `/favicon.ico` do not go through the proxy.
+- The proxy rewrites `/en/gear` to `/<tenant>/en/gear`. A path without a locale of the app is redirected to the same path with the tenant's locale in front. Requests for `/_next/static/`, `/_next/image`, `/api/` and `/favicon.ico` do not go through the proxy.
+- `Host` is the only header that counts. A reverse proxy in front of the app must pass it on unchanged, because `X-Forwarded-Host` is ignored. The app itself must not be started with `--hostname 127.0.0.1`. Every shared cache must have the host in its key (DEC-34).
 - The proxy is not a security boundary: anyone can send any `Host` header. The tenant it finds selects a look and nothing else.
-- A path that names an unknown tenant or locale, which only a request past the proxy can do, is a 404.
-- `<tenant>.localhost` works in development and for a production build on one's own machine (DEC-34). A host that is not in the map, such as plain `localhost` or a Vercel preview URL, resolves to the tenant named by the validated environment value `DEFAULT_TENANT`.
+- Next.js stores the 404 of `[tenant]/[locale]` for each path, so no path may reach that page past the proxy. Unknown paths below `/api/` and `/_next/static/` end in `app/api/[...path]`, a plain 404 that no cache stores (DEC-34).
+- `<tenant>.localhost` works in development and for a production build on one's own machine (DEC-34). A host that is not in the map, such as plain `localhost` or a Vercel preview URL, resolves to the tenant named by the validated environment value `DEFAULT_TENANT`. From M8 on, an unknown host in production is a 404 instead (doc 06).
 - Client-first phase: seeded demo tenants, resolved the same way; the development switcher moves to the other tenant's host instead of storing the tenant in a cookie, so that one URL never has two versions of its HTML. The host selects the branding; the API still takes the tenant from the session (section 4).
 - `TenantContext` provides branding (theme preset, accent seed, logo), currency, time zone, default locale, business hours, enabled features and policy settings (deposit, damage waiver, buffer times).
 - Tenant-specific look is applied only through the theme (doc 04 section 3), never through conditional styles.
-- The tenant's whole theme, the preset recoloured with the accent, is one stylesheet linked in `<head>`, so the first paint already has the tenant's colours. It is generated at build time for the seeded tenants and on first request for another one. Its URL, `/api/tenant-theme/<slug>-<hash>.css`, contains a hash of the CSS and the Astryx version, so it can be cached forever (DEC-21, DEC-36). No page loads the CSS of another preset. Until M8 it reads tenant settings from the seed data; an accent edited in the theme studio is applied in the browser after hydration, with a brief flash that is an accepted limitation of the mock phase.
+- The tenant's whole theme, the preset recoloured with the accent, is one stylesheet linked in `<head>`, so the first paint already has the tenant's colours. The server generates it on the first request and remembers it. Its URL, `/api/tenant-theme/<slug>-<hash>.css`, contains a hash of the CSS, so it can be cached forever, and an old URL is redirected to the current one (DEC-21, DEC-36). No page loads the CSS of another preset. Until M8 it reads tenant settings from the seed data; an accent edited in the theme studio is applied in the browser after hydration, with a brief flash that is an accepted limitation of the mock phase.
+- The home page is prerendered for every known tenant. In M0 to M7 that is every tenant, because they all come from the seed data. From M8 on, a tenant that was added after the build is meant to be rendered on its first request. That cannot happen yet and is not verified.
+- The records of all tenants stay on the server: only `shared/tenant/tenants.server.ts` and `env.schema.ts` import them, and client components get what they show as props (DEC-36).
 - JavaScript that reads token values (`useTheme`) sees the tenant's values, because the browser gets the tenant's theme object (DEC-36).
 
 ## 7. Authentication and authorisation
@@ -201,16 +204,16 @@ CI on every PR. Steps 6 and 11, Lighthouse in step 12 and the locale parts of st
 
 1. Install with frozen lockfile.
 2. Typecheck all packages.
-3. The generated theme files are what the Astryx CLI generates (`themes`): a script generates them again in a temporary folder and compares. Biome lint and format check with warnings as errors, over the app and every package including `packages/ui`; the committed failing fixtures of each GritQL plugin and restriction must still fail; the suppression check (rule T9); exact versions with nothing that replaces them, one stylesheet, one Biome configuration with the agreed exceptions, and no test file that no runner collects.
+3. The generated theme files are what the Astryx CLI generates (`themes`): a script generates them again in a temporary folder and compares. Biome lint and format check with warnings as errors, over the app and every package including `packages/ui`; the committed failing fixtures of each GritQL plugin and restriction must still fail; the suppression check (rule T9); exact versions with nothing that replaces them, one stylesheet, one Biome configuration with the agreed exceptions, the agreed list of gates in `pnpm check` and settings of knip, and no test file that no runner collects.
 4. Architecture boundaries on resolved paths (including the API client restriction, rule D2), circular dependency, unused export and unused dependency checks. The dependency-cruiser exit code is the number of errors, so CI tests for non-zero. Each boundary rule has a fixture that must fail.
 5. Unit tests (`domain`, `contracts`, `web`, and the gate scripts in `tooling`), `contracts` and `domain` in plain Node.js, with the coverage gate on `domain`. Thresholds are defined once and applied to both root and package runs, because a root Vitest run ignores a package's own threshold.
 6. Contract tests (mock handlers vs schemas).
 7. Component tests.
 8. Production build.
 9. The Astryx doctor gate script (DEC-22), `astryx integration check --strict --next` and `astryx integration verify` (DEC-27).
-10. End-to-end tests with accessibility checks, in both locales. They include the theme-mode flash test (DEC-20), the check that a `packages/ui` component keeps its styles in a production build (DEC-19) and the two-tab mock store test (DEC-23).
+10. End-to-end tests with accessibility checks, in both locales. They include the theme-mode flash test (DEC-20), the test that unknown paths fill no cache (DEC-34), the search for tenant data in the scripts (DEC-36), the check that a `packages/ui` component keeps its styles in a production build (DEC-19) and the two-tab mock store test (DEC-23).
 11. Visual regression on key screens, light and dark.
-12. Size budgets for JavaScript and CSS (`budgets`, DEC-37): a script adds up, after gzip, what the HTML of each prerendered page loads. Later also Lighthouse budgets.
+12. Size budgets for JavaScript and CSS (`budgets`, DEC-37): for every page of the build, a script adds up, after gzip, what the browser loads first. Later also Lighthouse budgets.
 
 Lint, enforcement and toolchain details are in DEC-24 and DEC-27; what the gates cannot see is in doc 05 section 11. A second workflow runs `pnpm audit --prod` every week and does not block PRs. A preview deployment for each PR needs the owner's Vercel authorisation and is not set up yet (doc 06).
 

@@ -38,7 +38,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 | U1 | Every page starts from `astryx build` and a template. Building a page from scratch needs a reason in the PR. | PR checklist |
 | U2 | Read `astryx component <Name>` before using a component. NEVER guess props. | review |
 | U3 | NEVER use a raw `<div>`, `<span>`, `<button>`, `<input>`, `<a>` or `<table>` where an Astryx component exists. Layout uses `Stack`, `HStack`, `VStack`, `Grid`, `Layout`, `Section`, `Center`. The same holds for every element with an Astryx equivalent; section 11 lists the elements that stay allowed (DEC-33). | linter, doctor gate (DEC-22) |
-| U4 | NEVER hardcode colours, spacing, radii, shadows, font sizes or durations. Use component props first, then design tokens. Doctor does not detect literals, so lint enforces this, inside `stylex.create` and in `packages/ui` too (DEC-22). | lint rule on hex/px literals |
+| U4 | NEVER hardcode colours, spacing, radii, shadows, font sizes or durations. Use component props first, then design tokens. Doctor does not detect literals, so lint enforces this, inside `stylex.create` and in `packages/ui` too (DEC-22). Raw values have one place: the source of the brand theme, `themes/gaffyard/gaffyardTheme.ts`, where `defineTheme` turns them into tokens. | lint rule on hex/px literals |
 | U5 | NEVER use `style={{}}`, imported `.css` files, CSS modules or Tailwind. Custom styles are StyleX `stylex.create` in the component file, using tokens. Single exception: one `globals.css` in the app that only imports Astryx's core stylesheets and the `fonts.css` of the stock themes and holds the StyleX directive, plus CSS that Astryx generates: the committed output of `astryx theme build` and the stylesheet of a tenant. App code NEVER imports `astryx-themes.ts`, which loads the CSS of every theme (DEC-18, DEC-36). | linter, doctor gate |
 | U6 | Changing how a kind of component looks everywhere is a theme change. NEVER wrap an Astryx component just to restyle it. | review |
 | U7 | Import from per-component entries (`@astryxdesign/core/Button`). NEVER from the package root. | lint restricted import |
@@ -91,7 +91,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 | # | Budget or rule | Enforced by |
 |---|---|---|
 | P1 | Storefront pages: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 on a mid-range phone profile. | Lighthouse CI |
-| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/check-budgets.ts`, gzip: 264 kB JavaScript and 70 kB CSS for the pages in `[tenant]/[locale]` (DEC-37). The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate |
+| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/check-budgets.ts`, gzip: 264 kB JavaScript and 70 kB CSS for the pages in `[tenant]/[locale]` (DEC-37). The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate; that a higher number has a decision: review |
 | P3 | Lists over 100 rows are virtualised or paginated. | review |
 | P4 | Heavy modules (charts, rich text editor, availability timeline, scanner) are loaded with dynamic import at the point of use. | bundle check |
 | P5 | Images go through the framework image component with explicit dimensions. | linter |
@@ -143,6 +143,7 @@ What `pnpm check` enforces, as of M0 PR 2. "Partly" means that a tool catches th
 These gates have a committed test of themselves, which fails when the gate stops working (DEC-33):
 
 - **Lint rules and boundary rules:** fixtures that must be rejected (`lint:fixtures`, `depcruise:fixtures`). The script behind `lint:fixtures` has a test too.
+- **`knip.json` and the list of gates in `pnpm check`:** compared with a fixed list, like the exceptions in `biome.json`.
 - **Suppression check, repository check, plain-Node check, doctor gate, budgets and check of the generated themes:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
 - **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
 
@@ -160,7 +161,7 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | T8 | Partly | `utcTimestampSchema`; periods and display are left to review |
 | T9 | Yes | Suppression check; the exceptions in `biome.json` are compared with a fixed list |
 | A1, A2, A3 | Yes | dependency-cruiser, except for the import forms listed below |
-| A4 | Yes | dependency-cruiser with a list of allowed imports; both packages run in plain Node.js |
+| A4 | Yes | dependency-cruiser with a list of allowed imports, for `mock-api` too; `contracts` and `domain` run in plain Node.js |
 | A5, A6, A7 | Review | — |
 | A8 | Yes | Biome |
 | A9 | Yes | dependency-cruiser, knip |
@@ -184,14 +185,14 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | I4 | Partly | axe on the home page and the 404 page of both demo tenants, in light and dark, and on `Money` |
 | I5, I6 | Review | — |
 | P1, P4, P7 | Not yet | P1 with Lighthouse in M0 PR 5; P7 at each milestone exit |
-| P2 | Partly | The `budgets` gate, for pages that have prerendered HTML. It counts what the HTML loads, not scripts that load later |
+| P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails. Scripts that load later are not counted. **Review only:** that a higher number comes with a decision record |
 | P3, P6 | Review | — |
 | P5 | Partly | Biome rejects `<img>`; dimensions are left to review |
 | G1, G3, G4 | Review | — |
 | G2 | Review | — |
 | G5 | Partly | Biome and a GritQL plugin on tests that do not run; the check that a runner collects each test file. That CI must pass before a merge needs branch protection, which only the owner can turn on; until then it is a convention |
 | G6 | Partly | Check of exact versions, of settings that replace them, and of pnpm's release age; the reason is left to review |
-| G7 | Partly | `env.ts` and `env.server.ts`; the build fails when client code imports the second; `.gitignore`. There is no secret scan |
+| G7 | Partly | `env.ts` and `env.server.ts`; the build fails when client code imports the second; tenant records are kept out of the browser by dependency-cruiser and a test of the built scripts; `.gitignore`. There is no secret scan |
 
 `turbo run typecheck` on its own needs `NEXT_PUBLIC_SITE_URL` and `DEFAULT_TENANT`, because `next typegen` loads the Next.js config; `pnpm check` sets them.
 
@@ -212,13 +213,17 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 
 - **Elements and props:** a tag name in a variable, `createElement`, and `style` or `className` passed through a spread.
 - **Style values:** a raw value in a local `const`, in `defineVars` or in `createTheme`; named colours, `color-mix()` and viewport units in `stylex.create`; the units `ch` and `in`; computed values such as `6 + 7`; computed style keys.
-- **Stylesheets:** `CSSStyleSheet.insertRule`.
+- **Stylesheets:** `CSSStyleSheet.insertRule`, and `preinit` from `react-dom` with another stylesheet.
+- **Scripts and HTML:** `dangerouslySetInnerHTML` passed through a spread, `preinit` and `preload` from `react-dom` with a script, `document.createElement('script')`, and `Object.assign(element, { innerHTML })` or `Reflect.set`.
+- **Cookies:** `Object.assign(document, { cookie })`, `Reflect.set(document, 'cookie', …)`, and `cookieStore` that was destructured from `window`.
+- **Budgets:** `next/dynamic` with `ssr: false` and other scripts that load later, and a number raised without a decision.
+- **Gates:** the command of a gate in a `package.json`, such as `budgets` or `test:e2e`, can be changed to something that always passes. Only the list of gates in `pnpm check` is fixed.
 - **StyleX import:** `require`, and StyleX destructured or assigned to another name.
 - **Network:** `const g = globalThis; g.fetch(…)`, `Reflect.get(globalThis, 'fetch')`, `document.defaultView?.fetch`, `globalThis.window.fetch`, and `fetch` destructured in a parameter; `declare const fetch` in `domain`. `sendBeacon`, `EventSource` and `WebSocket` are not covered, because rule D2 names `fetch`; the first use of one needs a decision.
 - **Formatting:** `toLocaleDateString` that was destructured first, and `global.Intl`.
 - **Tests:** a skip from inside a test, such as `({ skip }) => skip()`, `const t = it.skip` or `describe.configure({ mode: 'skip' })`.
 - **Biome configuration:** a nested one that git ignores. It affects only the machine it is on, because it cannot reach CI.
-- **Imports:** a dynamic import with a template literal is not resolved by dependency-cruiser.
+- **Imports:** a dynamic import with a template literal is not resolved by dependency-cruiser. Such an import of `astryx-themes.ts` is stopped by the size budget only.
 - **Types:** the `any` that `JSON.parse` returns, and the `!` of a definite assignment.
 - **Money:** arithmetic on an amount that was destructured or copied to a variable first.
 - **Doctor:** it reads `apps/web` only, so `packages/ui` depends on lint.
@@ -235,7 +240,7 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 | `apps/web/src/shared/i18n`, `packages/ui/src/Money.tsx` | `Intl` restrictions | The shared formatters (I2). In `Money.tsx` only the bare `Intl` is allowed |
 | `packages/domain/src/money.ts`, `*.test.ts`, `*.test.tsx` | Money arithmetic | The helpers themselves, and tests |
 | `apps/web/src/app/[tenant]/[locale]/layout.tsx` | Stylesheet imports | Imports `globals.css` |
-| `apps/web/src/shared/theme/inline-script.tsx` | `dangerouslySetInnerHTML` | The one inline script (DEC-35) |
+| `apps/web/src/shared/theme/inline-script.tsx` | `dangerouslySetInnerHTML`, restricted elements | The one inline script (DEC-35) |
 | `apps/web/src/shared/theme/color-mode-cookie.ts` | `document.cookie` | Stores the colour mode (DEC-35) |
 | `apps/web/src/features/*/index.ts` | Barrel files | The public entry of a feature (A8) |
 | Everything outside `apps/web/src` and `packages/ui` | Elements, inline styles, style props, `fetch` and `Intl` as bare names | No UI there; `contracts` and `domain` have no `fetch` type |
