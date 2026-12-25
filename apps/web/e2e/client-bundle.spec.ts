@@ -2,9 +2,11 @@ import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { tenants } from '@gaffyard/mock-api/tenants';
 import { expect, test } from '@playwright/test';
+import { ar } from '../src/shared/i18n/messages/ar';
+import { en } from '../src/shared/i18n/messages/en';
 
-/** A list of all tenants in the scripts would tell every visitor who the customers are (DEC-36). */
-test('the scripts for the browser contain no data of a tenant', () => {
+/** Everything the browser can load, as one text. */
+function clientScripts(): string {
   const folder = path.join(import.meta.dirname, '../.next/static');
   const scripts = globSync('**/*.js', { cwd: folder })
     // The list of prerendered paths, which has the slugs (DEC-34). Next.js writes it.
@@ -13,6 +15,12 @@ test('the scripts for the browser contain no data of a tenant', () => {
     .join('\n');
   // Proof that these are the scripts of the app.
   expect(scripts).toContain('gy-mode');
+  return scripts;
+}
+
+/** A list of all tenants in the scripts would tell every visitor who the customers are (DEC-36). */
+test('the scripts for the browser contain no data of a tenant', () => {
+  const scripts = clientScripts();
   const secrets = tenants.flatMap(({ id, name, hosts, theme }) => [
     id,
     name,
@@ -20,4 +28,15 @@ test('the scripts for the browser contain no data of a tenant', () => {
     theme.accent,
   ]);
   expect(secrets.filter((text) => scripts.toLowerCase().includes(text.toLowerCase()))).toEqual([]);
+});
+
+/** Components render their texts on the server, so no catalogue is part of the budget (DEC-39). */
+test('the scripts for the browser contain no message catalogue', () => {
+  const scripts = clientScripts();
+  const copy = [en, ar].flatMap(({ home, notFound }) => [
+    home.tagline,
+    home.exampleRental,
+    notFound.description,
+  ]);
+  expect(copy.filter((text) => scripts.includes(text))).toEqual([]);
 });

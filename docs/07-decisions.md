@@ -369,7 +369,7 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 - Numbers with a unit or sign outside charts need the same isolation or formatting through `Intl`; the spike showed "27.3 k" as "k 27.3".
 - The font files examined were those of `neutral` and `stone`; the other stock themes were not added in the spike.
-- The font is chosen in M0's internationalisation PR (doc 06), within these constraints: self-hosted, with no runtime request to a third-party font host; a variable font preferred; loaded so that Latin-only pages do not download it; and within rule U5.
+- Chosen in DEC-41. The font was to be chosen in M0's internationalisation PR (doc 06), within these constraints: self-hosted, with no runtime request to a third-party font host; a variable font preferred; loaded so that Latin-only pages do not download it; and within rule U5.
 
 **Evidence.**
 
@@ -508,6 +508,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 - The route skeleton `[tenant]/[locale]` arrives in PR 2 with the single locale `en`, so that files move once. This is a ruling of the tech lead. next-intl, Arabic and locale negotiation stay in PR 3.
 - The host map has every host of the tenant records and `<slug>.localhost`. The latter is there in every build, not only in development, because a production build on one's own machine and the end-to-end tests need it. The name always means the same machine (RFC 6761), so no public host can have it.
 - A path without a locale of the app is redirected (307) to the same path with the tenant's locale in front. So `/fr` leads to `/en/fr`, which is a 404.
+- What follows a locale that the app has and the tenant does not offer is decided in DEC-38.
 - Paths without a page end in a catch-all route that calls `notFound()`, so that a 404 has the look of the tenant. Next.js's `global-not-found` is experimental and does not know the tenant.
 - The demo-link override is not built. A cookie would give one URL two versions of its HTML, which DEC-21 rules out, and a tenant in the path would need a second form of every link. A preview shows `DEFAULT_TENANT`.
 - The environment is split: `env.ts` for the browser and `env.server.ts` for the server, guarded by the package `server-only`. The schema is a third file, because `next.config.ts` runs outside the server and cannot load a guarded one.
@@ -534,7 +535,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
   - This will also apply to real pages that call `notFound()`, for example for a product that does not exist.
   - It does not apply to `/_not-found`, the page of Next.js for paths outside a tenant, such as `/favicon.ico`. That one is prerendered and readable without scripts, but it has no tenant.
 - An app that is bound to a loopback address does not work with this proxy: every page redirects without end.
-  - That is so for `next start --hostname 127.0.0.1`, for any other `127.x.x.x`, for `::1`, and for a standalone build with `HOSTNAME=127.0.0.1`. It is also so when a reverse proxy on the same machine is in front.
+  - That is so for `next start --hostname 127.0.0.1` and for `::1`. It is also so when a reverse proxy on the same machine is in front. By the cause below it must also be so for any other `127.x.x.x` and for a standalone build with `HOSTNAME=127.0.0.1`; neither was tried.
   - The cause is in Next.js 16.5.3. It turns a loopback host into `localhost` in the URL that the proxy gets, compares the rewritten URL with the address it was started with, takes the rewrite for one to another server, and sends the request through the proxy a second time.
   - To accept connections from the same machine only, use `--hostname localhost`, and `localhost` as the upstream of the reverse proxy too. Or keep the default, or `0.0.0.0`, behind a firewall.
 - Below `/api/` and `/_next/static/`, where the proxy does not run, a malformed path still gets status 500 from Next.js. Nothing is stored for it.
@@ -583,6 +584,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 **Decision.**
 
+- **Extended by DEC-41:** a tenant has one stylesheet for each of its locales, `<slug>.<locale>-<hash>.css`.
 - A page loads Astryx's core CSS, the font declarations of the stock themes and the stylesheet of its tenant. This changes rule U5 and the part of DEC-18 about `astryx-themes.ts`: `globals.css` imports the `fonts.css` files, and app code does not import the generated module.
 - The themes are still registered with `astryx theme add`, for the CLI and doctor. A unit test keeps the register, the presets of the contract and `preset-themes.ts` the same.
 - The server gives the browser the theme object of the tenant, marked as built and without icons. The icons come from `neutral`; all presets have the same ones, and a unit test checks it.
@@ -614,6 +616,8 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 **Date.** 2026-12-25
 
+**Superseded in part by DEC-42:** the budget of the 404 page, a budget for each language of the home page, and fonts.
+
 **Context.** DEC-29 took initial figures from the spike and left the CSS figure to be fixed once all presets are registered.
 
 **Decision.** The gate `budgets` goes through every page that the build lists in `app-paths-manifest.json`. Sizes are after gzip (level 9; 1 kB is 1,000 bytes).
@@ -643,6 +647,176 @@ Each budget is about 5% above the measured size:
 
 - `tooling/check-budgets.ts`, `tooling/lib/budgets.test.ts` and `tooling/scripts.test.ts`.
 - The pull request of M0 PR 2: with a `SegmentedControl` on the home page the gate fails with 303.5 kB.
+
+### DEC-38 — Locale routing without next-intl's middleware
+
+**Date.** 2026-12-25
+
+**Context.** Doc 03 planned `createMiddleware` of next-intl inside `proxy.ts`. DEC-34 rules out `X-Forwarded-Host`, and a page with `Set-Cookie` is not kept by a CDN. What the installed source of next-intl 4.17.5 does:
+
+| | next-intl's middleware, by default | Needed here |
+|---|---|---|
+| Host | Prefers `X-Forwarded-Host` to `Host`, for its domains and for the `Link` header with the other languages; also reads `X-Forwarded-Proto` | `Host` only |
+| Cookie | Sets `NEXT_LOCALE` when the page has another language than the cookie or the browser asks for | No `Set-Cookie` on a page |
+| Language | From the cookie, then from `Accept-Language` | The same answer for everyone |
+| Malformed path | Passes it on | Status 400 |
+| Rewrite | To `/<locale>/…`, with a request header for the locale | To `/<tenant>/<locale>/…` |
+
+Cookie, detection and the `Link` header can be switched off. After that, and without `domains`, what is left is one redirect and a rewrite that knows no tenant, with no 400 for a malformed path.
+
+**Decision.**
+
+- `proxy.ts` does the locale routing itself, in the same function as the tenant rewrite. next-intl's `routing`, `middleware` and `navigation` are not used.
+- **A tenant offers a list of locales.** `locales` is part of the tenant record, and the contract requires that `defaultLocale` is one of them. Sahra offers `ar`, its default, and `en`. Northlight offers `en` only: it is a US house (Y4), and with it every test run has a tenant for which `/ar` does not exist.
+- **No language negotiation, not even on `/`.** `/` is a 307 to the default locale of the tenant. A redirect by `Accept-Language` would need `Vary` or `no-store`, would send crawlers to a language by accident, and saves a visitor one click on the language switch. Rejected: negotiation on `/` alone.
+- **A locale that the tenant does not offer** (`/ar` at Northlight) is rewritten to an unknown page below the default locale, so the visitor gets a 404 at the same address, in a language of the tenant. Rejected: a redirect to `/en`, which hides a wrong link, and the redirect to `/en/ar`, which `/fr` gets.
+- The locale comes from the root params. next-intl's default reads it from a request header, which would make every page dynamic.
+- The metadata of a page names every language that the tenant offers (`hreflang`), and as `x-default` the page in the default locale of the tenant, all with the primary host of the tenant.
+- The language switch is a set of links rendered on the server. A page gives it its own path through the route helper, so it keeps the page. It does not keep the query string.
+
+**Consequences.**
+
+- A new form of routing, such as translated paths, has to be written here.
+- **Root params do not exist in Server Actions and Route Handlers** (Next.js docs, `next-root-params`), so `getTranslations` and `getFormatter` fail there. An action returns a code that the page translates, or it builds a translator from `intlConfig(locale, timeZone)` with a locale that it has validated.
+- `getTranslations({ locale })` with another locale than that of the page throws. Before that check it gave the language of the page without a word.
+- The raw HTML of a 404 still has no `lang` and no `dir`, because it is the empty page of Next.js that DEC-34 describes. The browser sets both when the scripts run. A 404 also has no `Cache-Control`, so a CDN may apply a default of its own. A rewrite with status 404 to a normal page was considered; Next.js 16.5.3 drops the status of a rewrite.
+
+**Evidence.**
+
+- next-intl 4.17.5, `dist/esm/production/middleware/`.
+- `apps/web/src/proxy.test.ts`, `apps/web/src/shared/tenant/page-alternates.test.ts`, `apps/web/e2e/languages.spec.ts`, and `apps/web/e2e/server-cache.spec.ts` with paths below `/ar/` for both tenants.
+
+### DEC-39 — Message catalogues
+
+**Date.** 2026-12-25
+
+**Context.** A missing message must fail a gate, and the texts must not use up the JavaScript budget.
+
+**Decision.**
+
+- **The catalogues are TypeScript modules** in `shared/i18n/messages/`, in ICU MessageFormat, with `as const`. TypeScript gives a string from a JSON file the type `string`, and next-intl's typed arguments then need generated declaration files. A translation tool that wants JSON gets an export when there is one.
+- **The same keys everywhere:** `ar` is checked against the keys of `en` by its type, in both directions. A unit test requires, in each plural of a message, every form that the language has, which for Arabic is six.
+- **A call must give the arguments that any language needs.** The message type is the union of the catalogues. What finds an argument that differs between the languages:
+
+  | Difference | `typecheck` | Unit test |
+  |---|---|---|
+  | Renamed or added in one language | Fails at the call, which does not give the new argument | Fails |
+  | Dropped in one language | Passes | Fails |
+
+  `typecheck` runs with `--incremental false`. With the cache that `tsc` keeps in `tsconfig.tsbuildinfo`, a call was not checked again after a change of a catalogue, because the types reach it only through the declaration of the module `next-intl`. So a wrong name passed on a developer's machine and would have failed in CI.
+- **A message that is missing or cannot be formatted throws,** so that a build fails and does not publish the key as text. This holds only while pages are prerendered. The first page that formats data at run time must come with a localised `error.tsx`, or a bad value shows visitors the error page of Next.js.
+- **The catalogues are for the server only.** `intl-config.ts` is guarded by `server-only`, and dependency-cruiser lets no other module import a catalogue, except tests.
+- **The name of a language in itself** is in the table `locales`, once, because it is the same in every catalogue.
+- **Texts are rendered on the server.** A client component gets its texts as props. With a `NextIntlClientProvider` and one `useTranslations` the home page has 12.3 kB more JavaScript (269.0 kB, over its budget).
+- **Hard-coded text is a lint error** (`no-hardcoded-copy`): text in JSX, and literals in props and object properties with a name such as `label`, `title` or `header`.
+- **The install scripts of `@parcel/watcher` and `@swc/core`,** which come with next-intl, stay off (`allowBuilds`). Both packages load a prebuilt binary; the scripts only build one from source or fall back to WebAssembly.
+- **No pseudo-locale yet.** Every visible text on an Arabic page is searched for Latin letters instead, apart from the name of the tenant and of the language English. It finds the same hard-coded strings without a third catalogue. It does not find truncation.
+
+**Consequences.**
+
+- The lint rule knows names of props, not meanings, so it can be avoided (doc 05, section 11).
+- A form with many texts passes many props. Then a provider with the messages of that one feature is the next step, with the 12.3 kB in the budget.
+
+**Evidence.**
+
+- `apps/web/src/shared/i18n/messages.test.ts`, `apps/web/src/shared/i18n/intl-config.test.ts`, `tooling/lint-fixtures`, `apps/web/e2e/client-bundle.spec.ts` (samples of both catalogues are not in the scripts), and the rule `message-catalogues-only-on-server` with its fixtures.
+
+### DEC-40 — Latin digits in Arabic, named in the locale
+
+**Date.** 2026-12-25
+
+**Context.** `Intl` chooses digits for `ar` from its locale data, and Node.js and a browser can have different versions of it. The default also differs by region: `ar-EG` has Arabic-Indic digits, `ar-AE` Latin ones.
+
+**Decision.**
+
+- The locale for `Intl` names its digits: `ar-u-nu-latn` and `en-u-nu-latn`, as `format` in the table `shared/i18n/locales.ts`. next-intl and `Money` get this value. Astryx gets it on Arabic pages only; an English page has no provider of Astryx and uses its default, `en`.
+- The digits are Latin. That is usual in business in the Gulf, where the Arabic demo tenant is, and serial numbers, order numbers and phone numbers have them too. This is a default of the product, which the owner can revisit for each tenant: one in Egypt or Saudi Arabia may want Arabic-Indic digits.
+- Dates use the time zone of the tenant. `timeZone` is part of its record, and the contract rejects a name that `Intl` does not know.
+
+**Consequences.**
+
+- With the ICU of Node.js 24 and of Chromium, `ar` alone gives Latin digits as well. So without the pin no output changes today, and the tests check the pin itself.
+- The month names are those of `ar`: يناير and not كانون الثاني.
+
+**Evidence.**
+
+- `apps/web/src/shared/i18n/locales.test.ts`, `apps/web/src/shared/i18n/intl-config.test.ts`, and `apps/web/e2e/languages.spec.ts`: the texts with dates and amounts, and the order of digits and currency inside an Arabic sentence.
+
+### DEC-41 — Fustat as the Arabic font
+
+**Date.** 2026-12-25
+
+**Context.** DEC-28 asks for a self-hosted Arabic font within rule U5, a variable one if possible, that Latin pages do not download. Astryx's theme `gothic` already brings one: Fustat, under the Open Font License. Its declarations are in `globals.css` since DEC-36.
+
+| Font, Arabic letters only | Bytes |
+|---|---|
+| **Fustat from `gothic`, one file for each weight** | 15.5 to 16.1 kB each; the home page loads three, 47.7 kB |
+| Fustat, variable | 30.4 kB |
+| Readex Pro, variable | 21.5 kB |
+| Cairo, variable | 28.5 kB |
+| Noto Sans Arabic, variable | 162 kB |
+| IBM Plex Sans Arabic | 38.7 kB for each weight |
+
+**Decision.**
+
+- Fustat from `gothic`. It needs no new dependency, no new stylesheet and no change of U5 or of the Content-Security-Policy. It has `font-display: fallback` and a `unicode-range`, so a page without Arabic letters does not load it. The price against a variable font is up to 17 kB on the first visit.
+- It is applied through the theme. The theme of a tenant for an Arabic page has Fustat as the second family in every font stack but that of code. Latin letters and digits stay in the font of the preset. The two font tokens alone are not enough:
+  - `butter` and `y2k` name a font of their own in the rules for `display-1` to `display-3`;
+  - five presets repeat the tokens for touch screens below 1024 px, so there the Arabic font was missing on phones.
+- So a tenant has one theme and one stylesheet for each locale: `tenant-<slug>-<locale>` and `<slug>.<locale>-<hash>.css`. The names of the themes differ because both stylesheets can be on one page: Next.js prefetches the page behind the language switch as soon as the link is visible, and React adds its stylesheet at once. On an English page the name العربية in the language switch is in a font of the system, by choice: Fustat would cost every English page a file for one word.
+- Optional ligatures are off on Arabic pages. Fustat stacks pairs such as تح and يج, which are hard to read at the sizes of a user interface. The joining of letters does not depend on them.
+
+**Consequences.**
+
+- Nothing preloads the font, so on a slow first visit the text changes from a system font to Fustat, or stays in the system font for that visit (`fallback`). Whether a preload is worth it is judged with Lighthouse in M0 PR 5.
+- The font leaves with an Astryx update that changes `gothic`. The end-to-end test of the fonts fails then.
+- An English page that shows the language switch downloads about 18 kB for the Arabic page before anybody asks for it: 9.9 kB for the stylesheet and 8.2 kB for the prefetched page. The Arabic font files and Astryx's Arabic catalogue come only after the click. Measured with Sahra's home page in the production build; a tenant with one language has no switch.
+- A stylesheet name of the old form, `<slug>-<hash>.css`, is a 404. Nothing is deployed that could ask for one.
+
+**Evidence.**
+
+- `apps/web/src/shared/tenant/tenant-theme.test.ts`, `apps/web/e2e/languages.spec.ts`: an English page loads no Arabic font, an Arabic one does, all from the host of the tenant.
+
+### DEC-42 — Budgets for languages and fonts, and smaller chunks
+
+**Date.** 2026-12-25
+
+**Context.** Astryx's Arabic catalogue has 12.2 kB. The 404 page got a link to the home page, which brings Astryx's `Link` with its tooltip to every page. Turbopack also gave the home page and the 404 page of the layout a copy each of the code they share, because it only splits off a chunk of 20 kB or more. All three together: 272.7 kB in English and 288.8 kB in Arabic.
+
+**Decision.**
+
+- **`turbopackChunking.minChunkSize` is 5,000 bytes.** That removes the copies, 16 kB on every page. The price is requests: 23 script files instead of 16 in English, 24 instead of 18 in Arabic.
+
+  | Chunk size | Home page, English | Home page, Arabic |
+  |---|---|---|
+  | Default | 272.7 kB | 288.8 kB |
+  | 10,000 | 263.0 kB | 279.1 kB |
+  | **5,000** | 256.7 kB | 269.1 kB |
+
+  10,000 removes about 10 of the 16 kB and passes the budgets too, with 1 kB left in English. Measure again at every upgrade of Next.js.
+- **The Arabic catalogue is loaded only on Arabic pages,** as a script of its own. As part of the layout it was on every page.
+- **The home page has a budget for each language.** English keeps its limit. A page in a language without a budget fails the gate.
+- **Fonts have a budget,** in bytes of the files. The gate takes the families from the font tokens in the stylesheet of the tenant and counts all weights of the first one that has the letters of the language, Latin and, on Arabic pages, Arabic. A browser loads only the weights it needs, so this is the most it can be. Only body and heading text count. Not counted: the code font (JetBrains Mono, 86.8 kB for four weights in most presets), a font that a preset names in the rules of a component, and a `fontFamily` in `stylex.create`.
+- **The 404 page links to the home page with Astryx's `Link`,** which takes it from 204.1 to 230.9 kB.
+  - Rejected: `next/link`, 204.7 kB. Rule U3 wants Astryx's components, and typed routes reject the public paths.
+  - Rejected: Astryx's `Button` with `href`, 240.6 kB.
+  - Most of the 26.8 kB is the tooltip of `Link`, also when a link has none. A tooltip that loads when it is needed is a candidate for `astryx gap-report`.
+
+| Page | JavaScript | CSS | Fonts |
+|---|---|---|---|
+| Home page, English | 264 kB (measured 256.7; before 251.1) | 70 kB (measured 66.0) | 127 kB (measured 45.7 Northlight, 120.8 Sahra) |
+| Home page, Arabic | 282 kB (measured 268.9) | 70 kB (measured 64.3) | 194 kB (measured 184.5) |
+| 404 of a tenant, from the manifests | 242 kB (measured 230.9; before 201.7) | 58.5 kB (measured 55.5) | not known |
+
+**Consequences.**
+
+- `turbopackChunking` is an experimental setting. If it goes away, the sizes are those of the default above and the gate fails.
+- The manifests list neither the fonts nor the Arabic catalogue, so an Arabic 404 page really loads about 243 kB of JavaScript.
+- The home page has the same code as the link on the 404 page, so a visitor who follows it does not load it again. A shell with links in the layout (M0 PR 5) will bring it to every page anyway.
+
+**Evidence.**
+
+- `tooling/lib/budgets.test.ts`, `tooling/scripts.test.ts`. The pull request of M0 PR 3 shows the failing gate for a heavier font and for a language without a budget.
 
 ## 6. Spike results (M0)
 
@@ -696,7 +870,7 @@ It found these gaps:
 ### Not yet verified
 
 - Anything on Vercel or behind a CDN: preview builds, caching, the service worker, and tenant resolution on preview deployments. That Vercel's CDN keeps the stylesheet of a tenant because of `s-maxage` is known from its docs only.
-- An app bound to a loopback address (DEC-34) on Linux, and a real nginx in front of the app.
+- An app bound to a loopback address (DEC-34) on Linux, to one other than `127.0.0.1` and `::1`, or as a standalone build with `HOSTNAME=127.0.0.1`, and a real nginx in front of the app.
 - Demo-link override: a way for a link to select a tenant on a host that is not in the host map. Not built (DEC-34).
 - Safari and Firefox; every browser check used headless Chromium. That includes the flash tests.
 - A tenant that is not in the seed data, and so is not known when the app is built.
@@ -707,7 +881,10 @@ It found these gaps:
 - next-intl translations inside `'use cache'`.
 - Playwright 1.66 with Browser Mode; the project pins 1.65.2.
 - Service workers in private windows, or over plain HTTP on a LAN address.
-- A lint rule for string literals (I1).
+- What a CDN does with a 404 that has no `Cache-Control`.
+- The Arabic copy: no native speaker has read it. That has to happen before a real tenant uses it.
+- A screen reader, in either language.
+- Texts that are longer than the English ones, which a pseudo-locale would show.
 - Latency and failure injection, and `409` version conflicts, in the mock API.
 
 ## 7. What was verified by reading, and how

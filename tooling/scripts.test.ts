@@ -87,6 +87,7 @@ describe('check-repository', () => {
   it.each([
     ['packages/ui/biome.json', '{}'],
     ['apps/web/.biome.jsonc', '{}'],
+    ['apps/web/turbo.json', '{ "extends": ["//"] }'],
     ['packages/ui/package.json', '{"dependencies":{"a":"^1.0.0"}}'],
     ['tooling/new/package.json', '{"dependencies":{"a":"^1.0.0"}}'],
     ['packages/ui/src/Money.spec.tsx', ''],
@@ -167,11 +168,14 @@ describe('doctor-gate', () => {
 });
 
 describe('check-budgets', () => {
-  const html = (id: string) =>
-    `<html lang="en"><link rel="stylesheet" href="/_next/static/${id}.css"/><link rel="stylesheet" href="/api/theme/${id}.css"/><script src="/_next/static/${id}.js"></script>`;
+  const html = (id: string, lang = 'en') =>
+    `<html lang="${lang}"><link rel="stylesheet" href="/_next/static/${id}.css"/><link rel="stylesheet" href="/api/theme/${id}.css"/><script src="/_next/static/${id}.js"></script>`;
   const errorShell = '<html id="__next_error__"><script src="/_next/static/a.js"></script>';
   /** Random text, because gzip makes nothing of a repeated letter. */
   const random = (bytes: number) => randomBytes(bytes).toString('base64');
+  /** The URL of the font is relative to the stylesheet, as Next.js writes it. */
+  const withFont = (css: string) =>
+    `@font-face{font-family:F;src:url(media/a.woff2)}/*${css.replaceAll('*', '')}*/`;
   const home = '/[tenant]/[locale]';
   const notFound = `${home}/[...path]`;
 
@@ -206,6 +210,7 @@ describe('check-budgets', () => {
       JSON.stringify({
         routes: {
           '/a/en': { srcRoute: home },
+          '/a/ar': { srcRoute: home },
           '/_not-found': { srcRoute: '/_not-found' },
           '/_global-error': { srcRoute: '/_global-error' },
         },
@@ -215,16 +220,19 @@ describe('check-budgets', () => {
         },
       }),
     );
-    for (const file of ['a.js', 'page.js', 'main.js', 'a.css']) {
+    for (const file of ['a.js', 'page.js', 'main.js']) {
       write(`.next/static/${file}`, random(1000));
     }
+    write('.next/static/media/a.woff2', random(1000));
+    write('.next/static/a.css', withFont(random(1000)));
     write('.next/server/app/a/en.html', html('a'));
+    write('.next/server/app/a/ar.html', html('a', 'ar'));
     write('.next/server/app/a/en/[...path].html', errorShell);
     write(`.next/server/app${home}.html`, '');
     write('.next/server/app/_not-found.html', '<html><script src="/_next/static/a.js"></script>');
     write('.next/server/app/_global-error.html', errorShell);
     // Stands in for `next start`, which has the stylesheets of the tenants.
-    write('theme.css', random(1000));
+    write('theme.css', `:root{--font-family-body:F,serif}/*${random(1000)}*/`);
     write('package.json', '{ "type": "module" }');
     write('node_modules/next/package.json', '{ "type": "module" }');
     write(
@@ -245,7 +253,7 @@ describe('check-budgets', () => {
 
   it('passes and prints the sizes', () => {
     const { status, output } = run('check-budgets.ts');
-    expect(output).toMatch(/^\/a\/en: \d+ bytes js, \d+ bytes css \(html\)$/m);
+    expect(output).toMatch(/^\/a\/en: \d+ bytes js, \d+ bytes css, \d+ bytes font \(html\)$/m);
     expect(output).toMatch(/^\/\[tenant\].*\[\.\.\.path\]: \d+ bytes js, \d+ .* \(manifests\)$/m);
     expect(status).toBe(0);
   });
@@ -255,11 +263,19 @@ describe('check-budgets', () => {
     ['a script that only the manifests have', '.next/static/page.js', 300_000, `${notFound}: `],
     ['a stylesheet', '.next/static/a.css', 80_000, '/a/en: '],
     ["a tenant's stylesheet", 'theme.css', 80_000, '/a/en: '],
+    ['a font', '.next/static/media/a.woff2', 200_000, '/a/ar: '],
   ])('fails when %s is too large', (_name, file, bytes, page) => {
     write(file, random(bytes));
     const { status, output } = run('check-budgets.ts');
-    expect(output).toMatch(/ (?:js|css), budget /);
+    expect(output).toMatch(/ (?:js|css|font), budget /);
     expect(output).toContain(page);
+    expect(status).toBe(1);
+  });
+
+  it('fails for a page in a language without a budget', () => {
+    write('.next/server/app/a/ar.html', html('a', 'fr'));
+    const { status, output } = run('check-budgets.ts');
+    expect(output).toContain('"fr"');
     expect(status).toBe(1);
   });
 
@@ -299,6 +315,7 @@ describe('check-budgets', () => {
   it.each([
     '.next/BUILD_ID',
     '.next/static/a.css',
+    '.next/static/media/a.woff2',
     '.next/server/app/a/en.html',
     'theme.css',
     'node_modules/next/dist/bin/next',

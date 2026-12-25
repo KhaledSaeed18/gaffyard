@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { appLocale, isAppLocale, locales } from './locales';
+import { isLocale, locales } from './locales';
 
 describe('locales', () => {
-  it('gives each locale a language and a direction', () => {
-    expect(locales).toEqual({ en: { lang: 'en', dir: 'ltr' } });
+  it('gives each locale a name, a language, a direction and a format with pinned digits', () => {
+    expect(locales).toEqual({
+      en: { name: 'English', lang: 'en', dir: 'ltr', format: 'en-u-nu-latn' },
+      ar: { name: 'العربية', lang: 'ar', dir: 'rtl', format: 'ar-u-nu-latn' },
+    });
   });
 
-  it.each(['', 'fr', 'EN', 'en-US', 'toString', '__proto__'])('does not know %j', (value) => {
-    expect(isAppLocale(value)).toBe(false);
-  });
+  it.each(['', 'fr', 'EN', 'en-US', 'ar-SA', 'toString', '__proto__'])(
+    'does not know %j',
+    (value) => {
+      expect(isLocale(value)).toBe(false);
+    },
+  );
 
-  it('falls back for a locale of the product that the app cannot show yet', () => {
-    expect(appLocale('en')).toBe('en');
-    expect(appLocale('ar')).toBe('en');
+  it.each(['en', 'ar'])('knows %j', (value) => {
+    expect(isLocale(value)).toBe(true);
   });
 });

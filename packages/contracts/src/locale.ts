@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** The launch locales of the product (decision Y3). Which of them the app can show is its own matter. */
+/** The locales of the product (decision Y3). Each tenant offers some of them. */
 export const localeSchema = z.enum(['en', 'ar']);
 
 export type Locale = z.infer<typeof localeSchema>;

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { NextConfig } from 'next';
+import createNextIntlPlugin from 'next-intl/plugin';
 import { stylexBabelOptions } from '../../tooling/stylex/options.mjs';
 import { securityHeaders } from './security-headers';
 import { parseServerEnv } from './src/env.schema';
@@ -27,6 +28,10 @@ const nextConfig: NextConfig = {
   agentRules: false,
   experimental: {
     agentUpgrade: false,
+    // The default is 20 kB. Turbopack then gives the page and the 404 page of its layout a copy each of
+    // the code they share, 16 kB after gzip on every page, to save six or seven requests. With 10,000,
+    // 6 kB of it stay. Measure again at every upgrade of Next.js (DEC-42).
+    turbopackChunking: { minChunkSize: 5000 },
     optimizePackageImports: ['@astryxdesign/core'],
   },
   turbopack: {
@@ -45,4 +50,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default createNextIntlPlugin('./src/shared/i18n/request.ts')(nextConfig);

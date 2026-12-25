@@ -11,7 +11,10 @@ export const tenants: readonly Tenant[] = z.array(tenantSchema).parse([
     slug: 'northlight',
     name: 'Northlight Cine Rental',
     hosts: ['northlight.gaffyard.example', 'rentals.northlight.example'],
+    // Not Arabic, so that the tests cover a tenant without one of the locales.
+    locales: ['en'],
     defaultLocale: 'en',
+    timeZone: 'America/Los_Angeles',
     currency: 'USD',
     theme: { preset: 'gaffyard', accent: '#1d4ed8', defaultMode: 'system' },
   },
@@ -20,7 +23,9 @@ export const tenants: readonly Tenant[] = z.array(tenantSchema).parse([
     slug: 'sahra',
     name: 'Sahra Studio Rentals',
     hosts: ['sahra.gaffyard.example'],
+    locales: ['ar', 'en'],
     defaultLocale: 'ar',
+    timeZone: 'Asia/Dubai',
     currency: 'AED',
     // Not the mode of the system, so that the tests cover a tenant with a mode of its own.
     theme: { preset: 'stone', accent: '#0f766e', defaultMode: 'dark' },

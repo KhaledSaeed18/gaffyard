@@ -27,7 +27,7 @@ Rules:
   - The stylesheet of the tenant has the complete theme: the preset recoloured with the tenant's accent.
 - **`astryx-themes.ts` is a register, not an entry point.** `astryx theme add` generates it, and it imports the CSS of every registered theme, so nothing in the app may import it. A unit test keeps it equal to the presets the app uses.
 - **The cascade is set by layers:** `reset` < `astryx-base` < `astryx-theme` < the project's own StyleX layers.
-- **The brand theme brings no fonts of its own;** its font comes from `neutral`.
+- **The brand theme brings no fonts of its own;** its font comes from `neutral`. The Arabic font comes from `gothic` (DEC-41).
 - **The project's own styles use StyleX.** They are compiled by the project's own small Turbopack loader plus `@stylexjs/postcss-plugin`, with no Babel config file (DEC-19; settings in doc 03 section 11). Fallback: the setup in Astryx's `apps/example-nextjs-stylex`, a `babel.config.js` plus the PostCSS plugin. Both use `useCSSLayers.before: ['reset','astryx-base','astryx-theme']` so product styles always win without `!important`.
 - **The project's class names use the prefix `gy`.** Astryx's prebuilt classes use StyleX's default prefix; with the same prefix, one app style silently recoloured an unrelated Astryx component in the spike (rule U15).
 - **Why StyleX is required, not optional:** 17 of the 58 page templates (kanban board, most dashboard variants, most table variants, settings dialog, editors) call `stylex.create`, which throws without the compiler; the spike confirmed that `next build` then fails.
@@ -51,11 +51,14 @@ Rules:
 
 ## 4. Internationalisation
 
-- Astryx component strings: `InternationalizationProvider` from `@astryxdesign/core/i18n` with the shipped locale catalogs. The Arabic catalog ships as `ar-SA` and is registered under the project's locale key, `messages={{ ar: arSA }}`; registered as `ar-SA` with locale `ar`, it silently falls back to English (DEC-28).
+- Astryx component strings: `InternationalizationProvider` from `@astryxdesign/core/i18n` with the shipped locale catalogs. The Arabic catalog ships as `ar-SA` and is registered under the project's locale key, `messages={{ ar: arSA }}`; registered as `ar-SA` with locale `ar`, it silently falls back to English (DEC-28). It is a script of its own, which only Arabic pages load. In 0.7.35 it lacks 8 of the 716 messages, which Astryx would show in English without a warning. They are in `shared/i18n/arabic-astryx-overrides.ts`; a unit test compares the catalogues, so an upgrade shows which to add or drop.
 - Direction: Astryx derives `rtl` from the locale and mirrors layout, icons, arrow keys and overlay sides once `<html dir>` matches. `lang` and `dir` are set on `<html>` on the server.
-- Two things do not follow the locale by themselves (DEC-28): the theme fonts examined (`neutral` and `stone`) have no Arabic glyphs, so a self-hosted Arabic font is added, which Latin-only pages do not download, and Recharts does not mirror, so the chart wrapper owns right-to-left.
-- Product copy uses the project's own i18n library (doc 03); the two systems share one locale value.
-- Launch locales: English and Arabic. A pseudo-locale is used in tests to catch hardcoded strings and truncation.
+- Two things do not follow the locale by themselves (DEC-28). The fonts of the presets have no Arabic letters, so the theme of a tenant gets the Arabic font Fustat in every font stack but that of code when the page is Arabic (DEC-41). Recharts does not mirror, so the chart wrapper owns right-to-left.
+- Product copy comes from the project's own catalogues through next-intl (doc 03); the two systems share one locale value. A server component reads the text with `getTranslations` and passes it to a client component as a prop (DEC-39).
+- The locale value for `Intl` names its digits, `ar-u-nu-latn` (DEC-40). Use `locales[locale].format`, never the bare locale.
+- The icon of an external link is not mirrored: in Arabic it stands on the left of the text and still points to the top right. A candidate for `astryx gap-report`.
+- Astryx's components take no `lang` prop. Text in another language, such as the name of a language, goes into `<bdi lang>`.
+- Launch locales: English and Arabic. Arabic also does the work of a pseudo-locale for hard-coded strings: a test looks for Latin letters on Arabic pages. A pseudo-locale with longer texts, to find truncation, does not exist yet.
 
 ## 5. Template map
 

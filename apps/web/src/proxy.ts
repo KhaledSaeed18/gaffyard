@@ -1,12 +1,15 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { serverEnv } from './env.server';
-import { appLocale, isAppLocale } from './shared/i18n/locales';
+import { isLocale } from './shared/i18n/locales';
 import { tenantForHost } from './shared/tenant/tenants.server';
 
 /**
  * Rewrites `/en/gear` on the host of a tenant to `/<tenant>/en/gear`, the route in `app/[tenant]`.
  * The host is part of the key of every shared cache, so one URL never has the pages of two tenants
- * (DEC-21). A path without a locale is redirected to the same path with one.
+ * (DEC-21). A path without a locale is redirected to the same path with the default one of the tenant,
+ * whatever the languages of the browser are, so the answer for a URL is always the same. next-intl has
+ * a middleware for this, which is not used: by default it reads `X-Forwarded-Host` and sets a cookie,
+ * and it knows nothing of tenants (DEC-38).
  *
  * This is NOT a security boundary. Anyone can send any `Host` header, and requests the matcher leaves
  * out do not come through here. The tenant found here selects a look and nothing else: the API takes
@@ -22,12 +25,14 @@ export function proxy(request: NextRequest): NextResponse {
     });
   }
   const [, firstSegment = ''] = url.pathname.split('/');
-  if (!isAppLocale(firstSegment)) {
+  if (!isLocale(firstSegment)) {
     const rest = url.pathname === '/' ? '' : url.pathname;
-    url.pathname = `/${appLocale(tenant.defaultLocale)}${rest}`;
+    url.pathname = `/${tenant.defaultLocale}${rest}`;
     return NextResponse.redirect(url);
   }
-  url.pathname = `/${tenant.slug}${url.pathname}`;
+  // A language that the tenant does not offer is an unknown page of the site in its own language.
+  const site = tenant.locales.includes(firstSegment) ? '' : `/${tenant.defaultLocale}`;
+  url.pathname = `/${tenant.slug}${site}${url.pathname}`;
   return NextResponse.rewrite(url);
 }
 

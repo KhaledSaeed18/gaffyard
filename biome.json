@@ -71,6 +71,17 @@
       "includes": ["apps/web/src/**", "!apps/web/src/shared/i18n/**", "packages/**"]
     },
     {
+      "path": "./tooling/biome-plugins/no-hardcoded-copy.grit",
+      "includes": [
+        "apps/web/src/**/*.ts",
+        "apps/web/src/**/*.tsx",
+        "!apps/web/src/shared/i18n/messages/**",
+        "packages/ui/src/**/*.tsx",
+        "!**/*.test.ts",
+        "!**/*.test.tsx"
+      ]
+    },
+    {
       "path": "./tooling/biome-plugins/no-raw-html.grit",
       "includes": ["apps/web/src/**", "packages/**"]
     },

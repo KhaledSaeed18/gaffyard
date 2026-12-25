@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { budgetProblems, firstLoadAssets, manifestAssets, pageEntries } from './budgets.ts';
+import {
+  budgetProblems,
+  firstLoadAssets,
+  fontFiles,
+  languageOf,
+  manifestAssets,
+  pageEntries,
+} from './budgets.ts';
 
 describe('firstLoadAssets', () => {
   it('finds scripts and stylesheets once each, and nothing else', () => {
@@ -18,6 +25,49 @@ describe('firstLoadAssets', () => {
       js: ['/_next/a.js', '/_next/m.js', '/_next/b.js'],
       css: ['/_next/a.css', '/api/theme/b.css'],
     });
+  });
+});
+
+describe('languageOf', () => {
+  it('reads the language of the page and not of a part of it', () => {
+    expect(languageOf('<!DOCTYPE html><html dir="rtl" lang="ar"><bdi lang="en">')).toBe('ar');
+    expect(languageOf('<html id="__next_error__"><bdi lang="en">')).toBe('');
+  });
+});
+
+describe('fontFiles', () => {
+  const face = (family: string, file: string, range: string) =>
+    `@font-face{font-family:${family};src:url(${file})format("woff2");unicode-range:${range}}`;
+  const faces = [
+    face('Figtree', '/figtree-400', 'U+0-FF,U+131'),
+    face('Figtree', '/figtree-700', 'U+0-FF,U+131'),
+    face('Figtree', '/figtree-ext', 'U+100-2BA'),
+    face('"Fustat"', '/fustat-arabic', 'U+6??, U+750-77F'),
+    face('"Fustat"', '/fustat-latin', 'U+00??'),
+    face('Outfit', '/outfit', 'U+0-FF'),
+    '@font-face{font-family:Montserrat;src:url("/montserrat")}',
+  ].join('');
+  const theme = (body: string, heading: string) =>
+    `${faces}:root{--font-family-body:${body}, Arial;--font-family-heading: ${heading}, serif}`;
+
+  it('finds every weight of the fonts of the theme for the letters of the language', () => {
+    const css = theme('Figtree', '"Figtree"');
+    expect(fontFiles(css, 'en')).toEqual(['/figtree-400', '/figtree-700']);
+    // No font of the theme has the letters, so it is one of the system.
+    expect(fontFiles(css, 'ar')).toEqual(['/figtree-400', '/figtree-700']);
+  });
+
+  it('takes a letter from the first font that has it', () => {
+    expect(fontFiles(theme('Figtree, Fustat', 'Montserrat'), 'ar')).toEqual([
+      '/figtree-400',
+      '/figtree-700',
+      '/fustat-arabic',
+      '/montserrat',
+    ]);
+  });
+
+  it('rejects a language that it does not know', () => {
+    expect(() => fontFiles(theme('Figtree', 'Figtree'), 'fr')).toThrow('needs an update');
   });
 });
 
@@ -64,13 +114,14 @@ describe('manifestAssets', () => {
 describe('budgetProblems', () => {
   const route = '/[tenant]';
   const measured = (js: number, css: number, source: 'html' | 'error shell' | 'manifests') => [
-    { route, name: '/a', source, weight: { js, css } },
+    { route, name: '/a', source, language: 'en', weight: { js, css, font: 50 } },
   ];
-  const budget = { js: 200, css: 100 };
-  const fromManifests = { ...budget, from: 'manifests' as const };
+  const budget = { js: 200, css: 100, font: 50 };
+  const fromManifests = { js: 200, css: 100, from: 'manifests' as const };
 
   it.each([
     [measured(200, 100, 'html'), budget],
+    [measured(200, 100, 'html'), { byLanguage: { en: budget } }],
     [measured(200, 100, 'manifests'), fromManifests],
     [[...measured(9, 0, 'error shell'), ...measured(200, 100, 'manifests')], fromManifests],
   ])('accepts %j for %j', (measurements, limit) => {
@@ -80,6 +131,13 @@ describe('budgetProblems', () => {
   it.each([
     ['JavaScript over the budget', measured(201, 100, 'html'), budget, 'js, budget'],
     ['CSS over the budget', measured(200, 101, 'html'), budget, 'css, budget'],
+    ['fonts over the budget', measured(1, 1, 'html'), { ...budget, font: 49 }, 'font, budget'],
+    [
+      'a page over the budget of its language',
+      measured(1, 101, 'html'),
+      { byLanguage: { en: budget } },
+      'css, budget',
+    ],
     ['a page without scripts', measured(0, 100, 'html'), budget, 'no js found'],
     ['a page without stylesheets', measured(200, 0, 'html'), budget, 'no css found'],
     ['too much in the manifests', measured(201, 1, 'manifests'), fromManifests, 'js, budget'],
@@ -99,6 +157,14 @@ describe('budgetProblems', () => {
   ])('rejects %s', (_name, measurements, limit, message) => {
     expect(budgetProblems([route], measurements, { [route]: limit })).toEqual([
       expect.stringContaining(message),
+    ]);
+  });
+
+  it('rejects a language without a budget and a budget without a page in the language', () => {
+    const limit = { byLanguage: { ar: budget } };
+    expect(budgetProblems([route], measured(1, 1, 'html'), { [route]: limit })).toEqual([
+      expect.stringContaining('/a: has no budget for the language "en"'),
+      expect.stringContaining('/[tenant] in "ar": nothing was measured'),
     ]);
   });
 

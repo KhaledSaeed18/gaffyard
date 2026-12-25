@@ -1,0 +1,46 @@
+// Rule I1: text that a visitor reads or hears comes from the message catalogues. In JSX that is the text
+// between tags and the props with a text; elsewhere, the properties that metadata and options have.
+engine biome(1.0)
+language js(typescript, jsx)
+
+pattern copy() {
+  or {
+    JsStringLiteralExpression() as $text where { $text <: r"^[\s\S]*\p{L}[\s\S]*$" },
+    JsTemplateExpression() as $text where {
+      $text <: contains JsTemplateChunkElement() as $chunk where {
+        $chunk <: r"^[\s\S]*\p{L}[\s\S]*$"
+      }
+    },
+    JsConditionalExpression(consequent=$yes, alternate=$no) where {
+      or { $yes <: copy(), $no <: copy() }
+    },
+    JsLogicalExpression(right=$right) where { $right <: copy() },
+    JsBinaryExpression(left=$left, right=$right) where { or { $left <: copy(), $right <: copy() } },
+    JsParenthesizedExpression(expression=$inner) where { $inner <: copy() }
+  }
+}
+
+pattern copy_name() {
+  r"^[\"']?(?:label|title|subtitle|header|subheading|hint|content|description|placeholder|alt|tooltip|caption|heading|summary|message|aria-(?:label|description|placeholder|roledescription|valuetext)|[a-z][A-Za-z]*(?:Label|Title|Description|Placeholder|Tooltip|Text|Message|Caption|Heading))[\"']?$"
+}
+
+or {
+  // `&nbsp;` has letters in the source and none on the page.
+  JsxText() as $copy where { ! $copy <: r"^(?:\P{L}|&(?:[A-Za-z]+|#[xX][0-9A-Fa-f]+);)*$" },
+  JsxExpressionChild(expression=$copy) where { $copy <: copy() },
+  JsxAttribute(name=$name, initializer=$copy) where {
+    $name <: copy_name(),
+    $copy <: or {
+      JsxAttributeInitializerClause(value=$value) where {
+        $value <: JsxString(),
+        $value <: r"^[\s\S]*\p{L}[\s\S]*$"
+      },
+      JsxAttributeInitializerClause(value=$value) where {
+        $value <: JsxExpressionAttributeValue(expression=$inner) where { $inner <: copy() }
+      }
+    }
+  },
+  JsPropertyObjectMember(name=$name, value=$copy) where { $name <: copy_name(), $copy <: copy() }
+} where {
+  register_diagnostic(span=$copy, message="[no-hardcoded-copy] Text for visitors belongs in the message catalogues in shared/i18n/messages (rule I1).", severity="error")
+}

@@ -1,46 +1,38 @@
 import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
+import { choose, collectProblems, northlight, sahra, sites } from './sites';
 
-const northlight = {
-  name: 'Northlight Cine Rental',
-  origin: 'http://northlight.gaffyard.example:3300',
-  price: '$485.00',
-  accent: 'rgb(29, 78, 216)',
-};
-const sahra = {
-  name: 'Sahra Studio Rentals',
-  origin: 'http://sahra.gaffyard.example:3300',
-  price: 'AED 485.00',
-  accent: 'rgb(15, 118, 110)',
-};
+for (const { tenant, locale, dir, title, price, exampleRate, modes } of sites) {
+  const { name, origin, accent } = tenant;
+  const site = `${name} in ${locale}`;
+  const home = `${origin}/${locale}`;
 
-for (const { name, origin, price, accent } of [northlight, sahra]) {
-  test(`${name} has its own name, currency, accent and page attributes`, async ({
+  test(`${site} has its own name, currency, accent and page attributes`, async ({
     page,
     context,
   }) => {
     // The accent has another shade in dark mode, and the default mode of Sahra is dark.
-    await context.addCookies([{ name: 'gy-mode', value: 'light', url: origin }]);
-    await page.goto(origin);
-    await expect(page).toHaveURL(`${origin}/en`);
-    await expect(page).toHaveTitle(name);
+    await choose('light', context, origin);
+    await page.goto(home);
+    await expect(page).toHaveTitle(title);
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
-    await expect(page.getByText(price)).toBeVisible();
-    const rate = page.getByText('Example day rate').locator('..');
+    const rate = page.getByText(exampleRate).locator('..');
+    await expect(rate).toContainText(price.split(' ')[0] ?? '');
     await expect(rate).toHaveCSS('border-inline-start-color', accent);
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${origin}/en`);
+    const html = page.locator('html');
+    await expect(html).toHaveAttribute('lang', locale);
+    await expect(html).toHaveAttribute('dir', dir);
+    await expect(html).toHaveAttribute('data-astryx-theme', `tenant-${tenant.slug}-${locale}`);
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`${name} has no accessibility violations in ${colorScheme} mode`, async ({
+    test(`${site} has no accessibility violations in ${colorScheme} mode`, async ({
       page,
       context,
     }) => {
-      await context.addCookies([{ name: 'gy-mode', value: colorScheme, url: origin }]);
-      for (const path of ['/en', '/en/not-a-page']) {
-        await page.goto(`${origin}${path}`);
+      await choose(colorScheme, context, origin);
+      for (const url of [home, `${home}/not-a-page`]) {
+        await page.goto(url);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
         await page.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core') });
@@ -48,21 +40,19 @@ for (const { name, origin, price, accent } of [northlight, sahra]) {
           const results = await window.axe.run();
           return results.violations.map(({ id, nodes }) => `${id}: ${nodes.map((n) => n.target)}`);
         });
-        expect(violations, path).toEqual([]);
+        expect(violations, url).toEqual([]);
       }
     });
   }
 
-  test(`${name} breaks no rule of the Content-Security-Policy and hydrates cleanly`, async ({
+  test(`${site} breaks no rule of the Content-Security-Policy and hydrates cleanly`, async ({
     page,
   }) => {
-    const reports: string[] = [];
-    page.on('console', (message) => reports.push(message.text()));
-    page.on('pageerror', (error) => reports.push(String(error)));
-    await page.goto(`${origin}/en`, { waitUntil: 'networkidle' });
-    await page.getByRole('radio', { name: 'Dark' }).check();
+    const reports = collectProblems(page);
+    await page.goto(home, { waitUntil: 'networkidle' });
+    await page.getByRole('radio', { name: modes.dark }).check();
     expect(reports).toEqual([]);
-    await page.goto(`${origin}/en/not-a-page`, { waitUntil: 'networkidle' });
+    await page.goto(`${home}/not-a-page`, { waitUntil: 'networkidle' });
     // The browser itself reports the status of the page.
     expect(reports.filter((text) => !text.includes('status of 404'))).toEqual([]);
   });
@@ -74,21 +64,13 @@ test('the Host header selects the tenant, and an unknown host gets the default o
   const titleFor = async (host: string) => {
     const response = await request.get('/en', { headers: { host } });
     expect(response.status(), host).toBe(200);
-    return /<title>([^<]*)/.exec(await response.text())?.[1];
+    return /<title>[^<]* \| ([^<]*)/.exec(await response.text())?.[1];
   };
   expect(await titleFor('sahra.gaffyard.example')).toBe(sahra.name);
   expect(await titleFor('SAHRA.gaffyard.example:8080')).toBe(sahra.name);
   expect(await titleFor('sahra.localhost:3300')).toBe(sahra.name);
   expect(await titleFor('rentals.northlight.example')).toBe(northlight.name);
   expect(await titleFor('unknown.example')).toBe(northlight.name);
-});
-
-test('an unknown page is a 404 with the look of the tenant', async ({ page }) => {
-  const response = await page.goto(`${sahra.origin}/en/not-a-page`);
-  expect(response?.status()).toBe(404);
-  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
-  await expect(page).toHaveTitle(sahra.name);
-  await expect(page.locator('html')).toHaveAttribute('data-astryx-theme', 'tenant-sahra');
 });
 
 test('no path past the proxy reaches the pages of a tenant', async ({ request }) => {
@@ -103,26 +85,20 @@ test('no path past the proxy reaches the pages of a tenant', async ({ request })
   }
 });
 
-test('an unknown locale is a 404 of the tenant', async ({ request }) => {
-  const french = await request.get('/fr');
-  expect(new URL(french.url()).pathname).toBe('/en/fr');
-  expect(french.status()).toBe(404);
-});
-
 test('the stylesheet of a tenant can be cached forever, and an old name has its content', async ({
   page,
   request,
 }) => {
   await page.goto(`${northlight.origin}/en`);
   const href = await page.locator('link[href^="/api/tenant-theme/"]').getAttribute('href');
-  expect(href).toMatch(/^\/api\/tenant-theme\/northlight-[0-9a-f]{12}\.css$/);
+  expect(href).toMatch(/^\/api\/tenant-theme\/northlight\.en-[0-9a-f]{12}\.css$/);
   const current = await request.get(href ?? '');
   expect(current.status()).toBe(200);
   expect(current.headers()).toMatchObject({
     'cache-control': 'public, max-age=31536000, s-maxage=31536000, immutable',
     'content-type': 'text/css; charset=utf-8',
   });
-  const old = await request.get('/api/tenant-theme/northlight-000000000000.css', {
+  const old = await request.get('/api/tenant-theme/northlight.en-000000000000.css', {
     maxRedirects: 0,
   });
   expect(old.status()).toBe(200);
@@ -132,7 +108,14 @@ test('the stylesheet of a tenant can be cached forever, and an old name has its 
   });
   expect(await old.text()).toBe(await current.text());
 
-  for (const name of ['nobody-000000000000.css', 'northlight.css', 'northlight']) {
+  for (const name of [
+    'nobody.en-000000000000.css',
+    // Northlight has no Arabic.
+    'northlight.ar-000000000000.css',
+    'northlight-000000000000.css',
+    'northlight.css',
+    'northlight',
+  ]) {
     const unknown = await request.get(`/api/tenant-theme/${name}`);
     expect(unknown.status(), name).toBe(404);
     expect(unknown.headers()['cache-control'], name).toBe('no-store');
@@ -144,7 +127,7 @@ test('nothing is painted before the accent is there', async ({ page }) => {
     await new Promise((resolve) => setTimeout(resolve, 700));
     await route.continue();
   });
-  await page.goto(`${sahra.origin}/en`);
+  await page.goto(`${sahra.origin}/ar`);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const { paint, stylesheet } = await page.evaluate(async () => {
     const paints = await new Promise<PerformanceEntryList>((resolve) =>

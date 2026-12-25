@@ -1,8 +1,9 @@
 /**
  * Performance budgets (rule P2, DEC-37). Runs in the app folder after `next build`, for every page that
  * the build lists. Of a prerendered page it adds up the scripts and stylesheets in the HTML, which is
- * what a browser loads first; of any other page, those that Next.js's manifests list for it. Scripts
- * that a page loads later, on an interaction or through `dynamic`, do not count. The numbers here are
+ * what a browser loads first, and the font files that its stylesheets allow for its language; of any
+ * other page, the scripts and stylesheets that Next.js's manifests list for it. Scripts that a page
+ * loads later, on an interaction, do not count. The numbers here are
  * decisions: raise one only with a new decision record.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -13,7 +14,9 @@ import {
   type Budget,
   budgetProblems,
   firstLoadAssets,
+  fontFiles,
   isErrorShell,
+  languageOf,
   type Measurement,
   manifestAssets,
   pageEntries,
@@ -21,13 +24,20 @@ import {
 import { type ProductionServer, startProductionServer } from './lib/production-server.ts';
 import { report } from './lib/repository-files.ts';
 
-// About 5% above the measured size: 251.1, 201.7 and 137.4 kB JavaScript. For the CSS of the home page
-// that is the size with the heaviest theme preset, 66.1 kB; the demo tenants are lighter. The manifests
-// do not have the stylesheet of the tenant (about 10 kB), so the CSS of the 404 page is without it.
+// About 5% above the measured size (DEC-37, DEC-42): 256.8 kB JavaScript for the English home page, of
+// which the limit has not changed, 269.1 for the Arabic one, 230.9 for the 404 page and 137.4 for the
+// page of Next.js. For the CSS of the home page that is the size with the heaviest theme preset; the
+// demo tenants are lighter. The manifests do not have the stylesheet of the tenant (about 10 kB), so
+// the CSS of the 404 page is without it, nor the catalogue of Astryx for Arabic (12 kB).
 const budgets: Readonly<Record<string, Budget>> = {
-  '/[tenant]/[locale]': { js: 264_000, css: 70_000 },
-  '/[tenant]/[locale]/[...path]': { js: 212_000, css: 58_500, from: 'manifests' },
-  '/_not-found': { js: 145_000, css: 0 },
+  '/[tenant]/[locale]': {
+    byLanguage: {
+      en: { js: 264_000, css: 70_000, font: 127_000 },
+      ar: { js: 282_000, css: 70_000, font: 194_000 },
+    },
+  },
+  '/[tenant]/[locale]/[...path]': { js: 242_000, css: 58_500, from: 'manifests' },
+  '/_not-found': { js: 145_000, css: 0, font: 0 },
   '/_global-error': 'error shell',
 };
 
@@ -41,17 +51,42 @@ const fileSizes = (files: readonly string[]) =>
   sum(files.map((file) => gzipSize(readFileSync(path.join(output, file)))));
 
 /** A route handler, such as the stylesheet of a tenant, has no file in the build: ask the server. */
-async function urlSizes(urls: readonly string[], server: () => Promise<ProductionServer>) {
-  const sizes: number[] = [];
-  for (const url of urls) {
-    const [pathname = ''] = url.split('?');
-    sizes.push(
-      pathname.startsWith('/_next/')
-        ? fileSizes([pathname.slice('/_next/'.length)])
-        : gzipSize(await (await server()).read(url)),
-    );
+async function read(url: string, server: () => Promise<ProductionServer>): Promise<Uint8Array> {
+  const { pathname } = new URL(url, 'http://localhost');
+  return pathname.startsWith('/_next/')
+    ? readFileSync(path.join(output, pathname.slice('/_next/'.length)))
+    : await (await server()).read(url);
+}
+
+async function pageWeight(html: string, server: () => Promise<ProductionServer>) {
+  const { js, css } = firstLoadAssets(html);
+  const scripts: Uint8Array[] = [];
+  for (const url of js) {
+    scripts.push(await read(url, server));
   }
-  return sum(sizes);
+  const stylesheets: Uint8Array[] = [];
+  const fonts: Uint8Array[] = [];
+  // Together, because the names of the fonts are in one stylesheet and the files in another.
+  let styles = '';
+  for (const url of css) {
+    const content = await read(url, server);
+    stylesheets.push(content);
+    styles += Buffer.from(content)
+      .toString('utf8')
+      .replace(/url\((["']?)(?!["']?data:)([^"')]+)\1\)/g, (_match, _quote, file) => {
+        return `url(${new URL(file, new URL(url, 'http://localhost')).pathname})`;
+      });
+  }
+  const language = languageOf(html);
+  // Only an error page has no language. A real page without one has no font, which its budget rejects.
+  for (const url of language ? fontFiles(styles, language) : []) {
+    fonts.push(await read(url, server));
+  }
+  return {
+    js: sum(scripts.map(gzipSize)),
+    css: sum(stylesheets.map(gzipSize)),
+    font: sum(fonts.map(({ length }) => length)),
+  };
 }
 
 /** The prerendered HTML of the build by route. A page with nothing to prerender has an empty file. */
@@ -85,9 +120,9 @@ async function measure(
 ): Promise<Measurement[]> {
   const measurements: Measurement[] = [];
   for (const { route, name, html } of prerenderedPages()) {
-    const { js, css } = firstLoadAssets(html);
-    const weight = { js: await urlSizes(js, server), css: await urlSizes(css, server) };
-    measurements.push({ route, name, source: isErrorShell(html) ? 'error shell' : 'html', weight });
+    const source = isErrorShell(html) ? 'error shell' : 'html';
+    const weight = await pageWeight(html, server);
+    measurements.push({ route, name, source, language: languageOf(html), weight });
   }
   for (const { entry, route } of entries) {
     if (!measurements.some((page) => page.route === route && page.source === 'html')) {
@@ -114,7 +149,7 @@ if (existsSync(path.join(output, 'BUILD_ID'))) {
     const measurements = await measure(entries, server);
     const sizes = measurements.map(
       ({ name, source, weight }) =>
-        `${name}: ${weight.js} bytes js, ${weight.css} bytes css (${source})`,
+        `${name}: ${weight.js} bytes js, ${weight.css} bytes css, ${weight.font ?? 'unknown'} bytes font (${source})`,
     );
     report(
       budgetProblems(

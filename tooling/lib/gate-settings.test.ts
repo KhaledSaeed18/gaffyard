@@ -6,6 +6,7 @@ import {
   checkScriptProblems,
   knipKeyProblems,
   knipProblems,
+  nestedTurboProblems,
   turboProblems,
 } from './gate-settings.ts';
 
@@ -65,6 +66,15 @@ describe('knipKeyProblems', () => {
   });
 });
 
+describe('nestedTurboProblems', () => {
+  it('accepts the configuration in the root and no other', () => {
+    expect(nestedTurboProblems(['turbo.json', 'apps/web/my-turbo.json'])).toEqual([]);
+    expect(
+      nestedTurboProblems(['apps/web/turbo.json', 'packages/ui/turbo.jsonc', 'turbo.jsonc']),
+    ).toHaveLength(3);
+  });
+});
+
 describe('turboProblems', () => {
   const change = (task: string, value: object) => ({
     ...turbo,
@@ -78,7 +88,25 @@ describe('turboProblems', () => {
   it.each([
     ['narrower inputs of a root task', change('//#themes', { inputs: ['package.json'] })],
     ['other inputs of a package task', change('budgets', { ...turbo.tasks.budgets, inputs: [] })],
-    ['a dependency that is gone', change('budgets', { inputs: turbo.tasks.budgets.inputs })],
+    ['a dependency that is gone', change('budgets', { ...turbo.tasks.budgets, dependsOn: [] })],
+    [
+      'a variable that is gone',
+      change('build', { ...turbo.tasks.build, env: turbo.tasks.build.env.slice(1) }),
+    ],
+    [
+      'a variable that a task gets without it counting',
+      change('build', { ...turbo.tasks.build, passThroughEnv: ['DEFAULT_TENANT'] }),
+    ],
+    [
+      'a file that no longer counts for every task',
+      { ...turbo, globalDependencies: ['tooling/**'] },
+    ],
+    ['other outputs', change('build', { ...turbo.tasks.build, outputs: ['.next/**'] })],
+    ['no files that count for every task', { ...turbo, globalDependencies: undefined }],
+    [
+      'a variable that counts for no task',
+      { ...turbo, globalPassThroughEnv: [...turbo.globalPassThroughEnv, 'DEFAULT_TENANT'] },
+    ],
   ])('notices %s', (_name, config) => {
     expect(turboProblems(config)).not.toEqual([]);
   });

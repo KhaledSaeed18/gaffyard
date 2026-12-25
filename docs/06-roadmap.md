@@ -24,7 +24,7 @@ The work after the spikes is delivered as five PRs, in this order:
 |---|---|---|
 | 1 | Workspace foundation and gates | 2, 3, 10, and from 9 the `packages/ui` integration skeleton and `Money` |
 | 2 (done) | Themes, mode and tenant theming; the final route skeleton `[tenant]/[locale]`, moved here from PR 3 (DEC-34); size budgets (DEC-37) | 4, and the minimal tenant seed module it needs |
-| 3 | Internationalisation and right-to-left | 6 |
+| 3 (done) | Internationalisation and right-to-left (DEC-38 to DEC-42) | 6, with the search for Latin letters on Arabic pages in place of a pseudo-locale (DEC-39) |
 | 4 | Mock API, data layer and the Locations reference slice | 8 (the full mock API), 11, and the other components of 9 |
 | 5 | App shells and mock sign-in | 5, 7 |
 
@@ -43,13 +43,14 @@ PR 1 is a one-time exception to the size target of rule G3. The gates depend on 
 Risks for the next PRs:
 
 - **Theme studio and tenant assets:** `X-Frame-Options: DENY` blocks an iframe preview in the theme studio. Fonts, logos and stylesheets of a tenant on another origin will violate the Content-Security-Policy once it is enforced.
-- **PR 3, locales:** `ar` joins the table in `shared/i18n/locales.ts`. Until then the Gulf tenant, whose default locale is `ar`, is shown in English. The proxy already adds a missing locale prefix; next-intl's middleware has to take that over without losing the tenant rewrite, in the one `proxy.ts`.
-- **PR 3, next-intl:** check whether it reads `X-Forwarded-Host`, which DEC-34 ignores, and whether it sets a cookie for the locale. A response with `Set-Cookie` is not kept by a CDN. Run `server-cache.spec.ts` with paths below `/ar/` too, and add `alternates.languages` beside the canonical address.
-- **PR 3, links:** typed routes know the internal paths with the tenant and not the public ones. They reject `/en` and accept any path with two or more segments, so the route helper is the only check of a link. The 404 page still needs a link to the home page.
-- **PR 3, copy:** the texts to move into the catalogs are in the metadata of `[tenant]/[locale]/layout.tsx`, the home page, `not-found.tsx` and `color-mode-switch.tsx`.
-- **PR 5, budgets:** an app shell adds to the JavaScript of every page, and 13 kB are left. So the shells need a decision about the budget first. `SegmentedControl` alone added 53 kB to the home page, because it brings Astryx's gesture and motion code.
-- **PR 3, Arabic digits:** pin the numbering system. If the locale data of Node.js and the browser differ, hydration can fail.
-- **PR 5, pages:** there is no `error.tsx` yet, and the page titles need a template with the name of the tenant.
+- **PR 4, messages in client components:** they get their texts as props. If a form needs too many, a `NextIntlClientProvider` adds about 12.3 kB of JavaScript (DEC-39). Rendered by a server component, it inherits **all** messages, so always pass it only the namespace of the feature. It does not inherit `onError`, so set that too.
+- **PR 4, validation messages:** those of Zod in `packages/contracts` are English. Map the code of an issue to a message key and never show `issue.message`. Decide in the same way how the `title` of a problem in `app/api` relates to rule I1.
+- **PR 4, dates in the browser:** Astryx's `Timestamp` uses the time zone of the visitor unless it gets `timezoneID`. Pass the zone of the tenant, and the locale with its digits (DEC-40).
+- **PR 4, budgets:** keep the query client out of the root layout. The English home page has about 7 kB of JavaScript left.
+- **PR 5, budgets:** settle the budget of the shells first. They add to the JavaScript of every page, and about 7 kB are left in English and 13 kB in Arabic. `SegmentedControl` alone added 53 kB to the home page, because it brings Astryx's gesture and motion code.
+- **PR 5, language switch:** in a shell it must keep the path and the query string, because filters live in the URL. Today's switch is a server component that gets its page as a prop. It drops the query string and is proven on `/` only. `usePathname` sees the public path in the browser and the rewritten one while Next.js prerenders; compare the two before React starts.
+- **PR 5, Server Actions:** `getTranslations` does not work in them, because they have no root params (DEC-38). An action returns a code, or builds a translator from `intlConfig` with a validated locale.
+- **PR 5, pages:** there is no `error.tsx` yet. It must be localised, and the first page that formats data at run time cannot do without it (DEC-39). Also, the page titles need a template with the name of the tenant.
 - **PR 4, root files:** the proxy redirects `/mockServiceWorker.js` to `/en/mockServiceWorker.js`, so the worker will not start. Each file at the root must be left out of the matcher when it is added; the same holds for `robots.txt`, `sitemap.xml`, the web app manifest and `/.well-known/`. The API prefix is left out already.
 - **PR 4, service worker file:** leave `/mockServiceWorker.js` out of the matcher with an exact match. The file is generated, so it needs an agreed exception in `biome.json`.
 - **PR 4, tenant records:** the handlers never import the records in `packages/mock-api/src/tenants.ts`, which must not reach the browser (DEC-36). The server layout passes the record of the current tenant as a prop, and the browser builds the mock API from it, as in `createMockApi({ tenant })`.

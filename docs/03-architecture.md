@@ -86,7 +86,7 @@ shared/
   tenant/                       Tenant lookup by host and slug, and the tenant's theme. Later the tenant
                                 context: branding, currency, time zone, features
   theme/                        Light and dark mode: script, provider, switch. Theme presets
-  i18n/                         Locale config, formatters, message loading
+  i18n/                         Locales, message catalogues, date and number formats, language switch
   providers/                    Root provider composition
   compositions/                 Named cross-feature screen compositions (rule A3)
   lib/                          Small framework-level utilities, including the route helper (rule A10)
@@ -156,15 +156,15 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 
 - A tenant is one rental house. Every business record carries `tenantId`; the session fixes the tenant.
 - Resolution is by host (`{tenant}.<domain>` or a custom domain) in `proxy.ts`, which looks the host up in the host map and passes the tenant to the app as a root param (DEC-21).
-- The proxy rewrites `/en/gear` to `/<tenant>/en/gear`. A path without a locale of the app is redirected to the same path with the tenant's locale in front. Requests for `/_next/static/`, `/_next/image`, `/api/` and `/favicon.ico` do not go through the proxy.
+- The proxy rewrites `/en/gear` to `/<tenant>/en/gear`. A path without a locale of the app is redirected to the same path with the default locale of the tenant in front, whatever the languages of the browser are. A locale that the app has and the tenant does not offer is a 404 in the default locale of the tenant (DEC-38). Requests for `/_next/static/`, `/_next/image`, `/api/` and `/favicon.ico` do not go through the proxy.
 - `Host` is the only header that counts. A reverse proxy in front of the app must pass it on unchanged, because `X-Forwarded-Host` is ignored. The app itself must not be bound to a loopback address such as `127.0.0.1` or `::1`, also not behind a reverse proxy on the same machine, because every page would redirect without end. Use `--hostname localhost`, with `localhost` as the upstream of the reverse proxy too, or the default behind a firewall. Every shared cache must have the host in its key (DEC-34).
 - The proxy is not a security boundary: anyone can send any `Host` header. The tenant it finds selects a look and nothing else.
 - Next.js stores the 404 of `[tenant]/[locale]` for each path, so no path may reach that page past the proxy. Unknown paths below `/api/` and `/_next/static/` end in `app/api/[...path]`, a plain 404 that no cache stores (DEC-34).
 - `<tenant>.localhost` works in development and for a production build on one's own machine (DEC-34). A host that is not in the map, such as plain `localhost` or a Vercel preview URL, resolves to the tenant named by the validated environment value `DEFAULT_TENANT`. From M8 on, an unknown host in production is a 404 instead (doc 06).
 - Client-first phase: seeded demo tenants, resolved the same way; the development switcher moves to the other tenant's host instead of storing the tenant in a cookie, so that one URL never has two versions of its HTML. The host selects the branding; the API still takes the tenant from the session (section 4).
-- `TenantContext` provides branding (theme preset, accent seed, logo), currency, time zone, default locale, business hours, enabled features and policy settings (deposit, damage waiver, buffer times).
+- `TenantContext` provides branding (theme preset, accent seed, logo), currency, time zone, the locales the tenant offers and the default one, business hours, enabled features and policy settings (deposit, damage waiver, buffer times).
 - Tenant-specific look is applied only through the theme (doc 04 section 3), never through conditional styles.
-- The tenant's whole theme, the preset recoloured with the accent, is one stylesheet linked in `<head>`, so the first paint already has the tenant's colours. The server generates it on the first request and remembers it. Its URL, `/api/tenant-theme/<slug>-<hash>.css`, contains a hash of the CSS, so browsers and CDNs may keep it for a year; an old URL gets the current CSS, which nothing keeps (DEC-21, DEC-36). No page loads the CSS of another preset. Until M8 it reads tenant settings from the seed data; an accent edited in the theme studio is applied in the browser after hydration, with a brief flash that is an accepted limitation of the mock phase.
+- The tenant's whole theme, the preset recoloured with the accent, is one stylesheet linked in `<head>`, so the first paint already has the tenant's colours. The server generates it on the first request and remembers it. Its URL, `/api/tenant-theme/<slug>.<locale>-<hash>.css`, contains a hash of the CSS, so browsers and CDNs may keep it for a year; an old URL gets the current CSS, which nothing keeps (DEC-21, DEC-36). The locale is there because the font stack of Arabic is another one (DEC-41). No page loads the CSS of another preset. Until M8 it reads tenant settings from the seed data; an accent edited in the theme studio is applied in the browser after hydration, with a brief flash that is an accepted limitation of the mock phase.
 - The home page is prerendered for every known tenant. In M0 to M7 that is every tenant, because they all come from the seed data. From M8 on, a tenant that was added after the build is meant to be rendered on its first request. That cannot happen yet and is not verified.
 - The records of all tenants stay on the server: only `shared/tenant/tenants.server.ts` and `env.schema.ts` import them, and client components get what they show as props (DEC-36).
 - JavaScript that reads token values (`useTheme`) sees the tenant's values, because the browser gets the tenant's theme object (DEC-36).
@@ -213,7 +213,7 @@ CI on every PR. Steps 6 and 11, Lighthouse in step 12 and the locale parts of st
 9. The Astryx doctor gate script (DEC-22), `astryx integration check --strict --next` and `astryx integration verify` (DEC-27).
 10. End-to-end tests with accessibility checks, in both locales. They include the theme-mode flash test (DEC-20), the test that unknown paths fill no cache (DEC-34), the search for tenant data in the scripts (DEC-36), the check that a `packages/ui` component keeps its styles in a production build (DEC-19) and the two-tab mock store test (DEC-23).
 11. Visual regression on key screens, light and dark.
-12. Size budgets for JavaScript and CSS (`budgets`, DEC-37): for every page of the build, a script adds up, after gzip, what the browser loads first. Later also Lighthouse budgets.
+12. Size budgets for JavaScript, CSS and fonts (`budgets`, DEC-37, DEC-42): for every page of the build, a script adds up, after gzip, what the browser loads first. The home page has a budget for each language. Later also Lighthouse budgets.
 
 Lint, enforcement and toolchain details are in DEC-24 and DEC-27; what the gates cannot see is in doc 05 section 11. A second workflow runs `pnpm audit --prod` every week and does not block PRs. A preview deployment for each PR needs the owner's Vercel authorisation and is not set up yet (doc 06).
 
@@ -236,7 +236,7 @@ Settled by reading the current official docs and by the M0 spikes (evidence and 
 | Lint | `next lint` no longer exists. Biome runs directly; architecture rules that Biome cannot express run in dependency-cruiser. |
 | Query client | Per-request client on the server, singleton in the browser, default stale time above zero. Query definitions use `queryOptions` factories. Server prefetch uses the API current at install time (the docs have moved from `prefetchQuery` to `queryClient.query`). |
 | Forms | `createFormHook` binds Astryx's inputs once, giving a project `useAppForm`. `TextInput` and most other Astryx inputs contain their own `Field`; `Field` is used only around controls that show no label and have no `status` of their own (rule F2, DEC-25). Zod schemas are passed directly (Standard Schema, no adapter). |
-| Locale routing | next-intl `defineRouting` + `createMiddleware` exported from `proxy.ts`; `<html lang dir>` set from the project's own locale-to-direction map; locale read through root params, which is the pattern compatible with Cache Components. Astryx's Arabic catalog is registered under `ar` (DEC-28). |
+| Locale routing | The project's own few lines in `proxy.ts`, together with the tenant rewrite. next-intl's middleware is not used: by default it reads `X-Forwarded-Host` and sets a cookie, and it knows no tenant (DEC-38). next-intl does messages and formats, on the server only (DEC-39). `<html lang dir>` comes from the project's own table of locales; the locale is read through root params, which is the pattern compatible with Cache Components. They do not exist in Server Actions and Route Handlers. Astryx's Arabic catalogue is registered under `ar` (DEC-28). |
 | Tests | Async Server Components are not unit-testable in Vitest; they are covered end to end. |
 
 ## 12. Status of the M0 spike list
@@ -246,13 +246,13 @@ The spikes ran on 2026-12-25 on macOS with headless Chromium. Evidence is in doc
 | # | To prove | Status | Result |
 |---|---|---|---|
 | 1 | StyleX compilation of app code under Turbopack, with Astryx layers ordered correctly, and its effect on build time | Done | DEC-19 |
-| 2 | `next/font` does not conflict with Babel-based transforms | Done | No conflict under Turbopack, with either StyleX setup. Latin theme fonts come from the theme's `fonts.css`; Arabic needs an added font (DEC-28) |
+| 2 | `next/font` does not conflict with Babel-based transforms | Done | No conflict under Turbopack, with either StyleX setup. All fonts come from the `fonts.css` of the themes, the Arabic one too (DEC-41); `next/font` is not used |
 | 3 | React Compiler together with Astryx components and the StyleX loader | Done | Works; skipped components are silent (DEC-29) |
 | 4 | MSW 3 service worker under Turbopack in development and on a Vercel preview, including handler hot reload; the Route Handler as the alternative host | Partly done | Both hosts work locally in development and production builds (DEC-23); a Vercel preview was not tried |
 | 5 | `astryx theme add`, `theme build` and runtime `themePalette` together for tenant branding, with no flash on first paint | Done | DEC-20, DEC-21 |
 | 6 | Astryx integration manifest for `packages/ui` in a pnpm workspace, and which `integration check --strict` findings fail the build | Done | DEC-27; doc 04 section 7 |
-| 7 | next-intl with Cache Components and root params, Arabic right-to-left end to end | Done | DEC-28; charts and Arabic fonts need project work |
+| 7 | next-intl with Cache Components and root params, Arabic right-to-left end to end | Done | DEC-28, DEC-38 to DEC-41; charts need project work |
 | 8 | dependency-cruiser rules for A1–A3 and A9 on the real folder layout | Done | DEC-24; A4 is covered too |
-| 9 | Measured baselines for the bundle and Lighthouse budgets | Partly done | Bundle sizes measured (DEC-29) and enforced (DEC-37); Lighthouse not run |
+| 9 | Measured baselines for the bundle and Lighthouse budgets | Partly done | Bundle sizes measured (DEC-29) and enforced (DEC-37, DEC-42); Lighthouse not run |
 
 Nothing on the list is entirely undone. Points that remain open are listed in doc 07 section 6 under "Not yet verified".
