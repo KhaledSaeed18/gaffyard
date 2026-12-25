@@ -113,6 +113,7 @@ describe('check-repository', () => {
 describe('check-plain-node', () => {
   beforeEach(() => {
     copy('tooling/check-plain-node.ts');
+    write('package.json', '{ "type": "module" }');
     write('packages/contracts/src/money.ts', 'export type Money = number;\n');
     write('packages/domain/src/price.ts', "export { a } from './tax.ts';\n");
     write('packages/domain/src/tax.ts', 'export const a = 1;\n');
