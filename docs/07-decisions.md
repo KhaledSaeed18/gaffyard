@@ -84,6 +84,8 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 **Date.** 2026-12-25
 
+**Superseded in part by DEC-36:** the app does not import `astryx-themes.ts`; `globals.css` imports the font files.
+
 **Context.** Rule U5 bans imported `.css` files, but Astryx is consumed as prebuilt CSS and StyleX needs a directive in a stylesheet. The exception was merged into doc 05 before a decision was written. It is recorded here retroactively, because rules change only through a decision.
 
 **Decision.**
@@ -161,6 +163,8 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 ### DEC-21 — Tenant resolved from the host, accent served as a hashed stylesheet
 
 **Date.** 2026-12-25
+
+**Superseded in part by DEC-34** (`<tenant>.localhost` in every build) **and DEC-36** (what the hash covers, when the stylesheet is generated, what `useTheme` sees).
 
 **Context.** Astryx injects runtime theme CSS only after hydration, so a tenant accent flashes unless the server sends its CSS. That CSS is about 220 kB raw (12 kB gzip), too large to inline.
 
@@ -376,6 +380,8 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 **Date.** 2026-12-25
 
+**Superseded in part by DEC-37:** the budgets of the home page.
+
 **Context.** The React Compiler works with Astryx components and the StyleX loader, but it skips a component it cannot compile without reporting it. The spike also measured the first bundle sizes.
 
 **Decision.**
@@ -491,6 +497,115 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 - Pull request #3: gate-by-gate proof and the combined sample.
 - Independent reviews of PR #3, 2026-12-25.
 
+### DEC-34 — Route skeleton, tenant resolution and environment as built
+
+**Date.** 2026-12-25
+
+**Context.** DEC-21 decided how a tenant is found, but the spike had a hard-coded one. The roadmap moved the root layout twice: to `[tenant]` in PR 2 and to `[tenant]/[locale]` in PR 3.
+
+**Decision.**
+
+- The route skeleton `[tenant]/[locale]` arrives in PR 2 with the single locale `en`, so that files move once. This is a ruling of the tech lead. next-intl, Arabic and locale negotiation stay in PR 3.
+- The host map has every host of the tenant records and `<slug>.localhost`. The latter is there in every build, not only in development, because a production build on one's own machine and the end-to-end tests need it. The name always means the same machine (RFC 6761), so no public host can have it.
+- A path without a locale of the app is redirected (307) to the same path with the tenant's locale in front. So `/fr` leads to `/en/fr`, which is a 404.
+- Paths without a page end in a catch-all route that calls `notFound()`, so that a 404 has the look of the tenant. Next.js's `global-not-found` is experimental and does not know the tenant.
+- The demo-link override is not built. A cookie would give one URL two versions of its HTML, which DEC-21 rules out, and a tenant in the path would need a second form of every link. A preview shows `DEFAULT_TENANT`.
+- The environment is split: `env.ts` for the browser and `env.server.ts` for the server, guarded by the package `server-only`. The schema is a third file, because `next.config.ts` runs outside the server and cannot load a guarded one.
+- `DEFAULT_TENANT` has no default in a production build.
+
+**Consequences.**
+
+- A Vercel project needs `DEFAULT_TENANT`, or its build fails.
+- `known-layers-only` allows `env.server.ts` and the built brand theme, and no longer `astryx-themes.ts` (DEC-36).
+- Next.js does not render a 404 page on the server: it sends an empty page with status 404, and the browser renders the rest. Until the scripts have run, the page is blank and white, also in dark mode, and it stays blank without JavaScript.
+
+**Evidence.**
+
+- `apps/web/src/proxy.test.ts`, `apps/web/src/shared/tenant/tenants.test.ts`, `apps/web/src/env.schema.test.ts`, `apps/web/e2e/tenants.spec.ts`.
+- The pull request of M0 PR 2: a client component that imports `env.server.ts` fails the build.
+
+### DEC-35 — The inline script and cookie of the colour mode
+
+**Date.** 2026-12-25
+
+**Context.** DEC-20 needs an inline script and a cookie that browser code writes. Biome rejects both, and rule T9 allows an exception only in `biome.json` with a decision.
+
+**Decision.**
+
+- `dangerouslySetInnerHTML` is allowed in `shared/theme/inline-script.tsx` and nowhere else. It is the one inline script of the project. Its text is a constant without any data of a tenant or a visitor.
+- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
+- The cookie `gy-mode` holds `light`, `dark` or `system`. "System" is stored too, because the default mode of a tenant can be another one.
+- The script sets `data-theme` and also `data-astryx-scheme`. The second is private to Astryx, but the rules of a generated palette for coloured cards and secondary text depend on it. Without it, those parts follow the operating system until React starts.
+- The mode switch is a `RadioList`. A `SegmentedControl` makes the home page 53 kB larger and shows no label (rule F2).
+
+**Consequences.**
+
+- An Astryx upgrade can rename the private attribute. The flash test compares the attributes of `<html>` before and after React starts, so it fails then.
+- Static HTML cannot know the choice, so the switch shows "System" until React starts. The colours are right from the first frame.
+
+**Evidence.**
+
+- `apps/web/e2e/color-mode.spec.ts`: the six combinations of cookie and operating system, with every script held back and the processor slowed down six times. The four with a cookie fail with `useEffect`, without the script, and without the second attribute.
+
+### DEC-36 — A page loads only the theme of its tenant
+
+**Date.** 2026-12-25
+
+**Context.** The generated `astryx-themes.ts` imports the CSS of every registered theme and puts every theme object into the scripts. With all eight themes that is on every page, although the stylesheet of the tenant already has the complete theme. Measured on the home page, gzip, with a `SegmentedControl` as the mode switch in both cases:
+
+| | CSS | JavaScript |
+|---|---|---|
+| All themes on every page | 107.2 kB | 317.3 kB |
+| Only the tenant's theme | 65.9 kB | 294.6 kB |
+
+**Decision.**
+
+- A page loads Astryx's core CSS, the font declarations of the stock themes and the stylesheet of its tenant. This changes rule U5 and the part of DEC-18 about `astryx-themes.ts`: `globals.css` imports the `fonts.css` files, and app code does not import the generated module.
+- The themes are still registered with `astryx theme add`, for the CLI and doctor. A unit test keeps the register, the presets of the contract and `preset-themes.ts` the same.
+- The server gives the browser the theme object of the tenant, marked as built and without icons. The icons come from `neutral`; all eight themes have the same ones, and a unit test checks it.
+- The hash in the URL covers the generated CSS and the Astryx version. DEC-21 named the inputs (accent, Astryx version, brand theme version). The CSS follows from all of them, and also from the preset and the generator, and nobody has to remember to raise a version.
+- The layout loads the stylesheet with `preinit` from `react-dom`, which puts a blocking `<link>` into the static HTML. A `<link>` element would need a lint exception.
+- The stylesheets of the seeded tenants are generated at build time. Only the current file name of a known tenant is served; every other one is a 404.
+- The generated theme files are committed, and the gate `themes` generates them again and compares.
+
+**Consequences.**
+
+- A new preset costs a page nothing but its font declarations.
+- `useTheme` reads the tenant's values, not those of the brand theme as DEC-21 says.
+- The HTML grows by about 5 kB, gzip, because it contains the theme object.
+- The icons are imported from the main entry of `@astryxdesign/theme-neutral`, which adds 9 kB of JavaScript for a theme that is not used. The smaller entry `/built` is only accepted by doctor together with the theme's CSS (DEC-22).
+- For a tenant, the accent replaces the amber of the brand theme, which is all the brand theme changes today. So the presets `gaffyard` and `neutral` look the same with the same accent.
+
+**Evidence.**
+
+- `apps/web/src/astryx-themes.test.ts`, `apps/web/src/shared/tenant/tenant-theme.test.ts`, `apps/web/e2e/tenants.spec.ts` (cache headers; nothing is painted before the stylesheet is there).
+
+### DEC-37 — Size budgets
+
+**Date.** 2026-12-25
+
+**Context.** DEC-29 took initial figures from the spike and left the CSS figure to be fixed once all presets are registered.
+
+**Decision.** The gate `budgets` reads the HTML of every prerendered page and adds up its scripts and stylesheets after gzip (level 9; 1 kB is 1,000 bytes). The stylesheet of the tenant counts. Each budget is about 5% above the measured size:
+
+| Route | JavaScript | CSS |
+|---|---|---|
+| `/[tenant]/[locale]` | 264 kB (measured 250.9) | 70 kB (measured 65.9; 66.1 with the heaviest preset, `butter`) |
+| `/_not-found`, which has only Next.js and React | 145 kB (measured 137.4) | none |
+
+- This replaces the 271 kB JavaScript of DEC-29 for the home page. The figure for the dashboard stays until there is one.
+- A route without a budget fails the gate, and so does a budget without a route.
+
+**Consequences.**
+
+- Before this change the home page had 216.2 kB JavaScript and 57.7 kB CSS, with one theme and no control on it. The `RadioList`, the first interactive control, accounts for 25.4 kB of the difference in JavaScript; other controls share much of that code.
+- The catch-all route has no size, because its HTML is an empty 404 page. The gate lists it by name and fails when that changes.
+
+**Evidence.**
+
+- `tooling/check-budgets.ts`, `tooling/lib/budgets.test.ts` and `tooling/scripts.test.ts`.
+- The pull request of M0 PR 2: with a `SegmentedControl` on the home page the gate fails with 303.5 kB.
+
 ## 6. Spike results (M0)
 
 Two spikes ran on 2026-12-25 on macOS with Node 24.15.0 and headless Chromium. The core spike was then verified by an independent re-run; where the report and the verification disagree, the verification is used.
@@ -543,9 +658,10 @@ It found these gaps:
 ### Not yet verified
 
 - Anything on Vercel or behind a CDN: preview builds, caching, the service worker, and tenant resolution on preview deployments.
-- Demo-link override: a way for a link to select a tenant on a host that is not in the host map, outside production builds. To be designed in PR 2 of M0 (doc 06).
-- Safari and Firefox; every browser check used headless Chromium.
-- A Content-Security-Policy that blocks (DEC-30), and any policy together with MSW. The Report-Only policy is tested on the home page only.
+- Demo-link override: a way for a link to select a tenant on a host that is not in the host map. Not built (DEC-34).
+- Safari and Firefox; every browser check used headless Chromium. That includes the flash tests.
+- The preset `gothic`, which has no light version, for a tenant with a mode switch.
+- A Content-Security-Policy that blocks (DEC-30), and any policy together with MSW. The Report-Only policy is tested on the home page and the 404 page.
 - Lighthouse.
 - next-intl translations inside `'use cache'`.
 - Playwright 1.66 with Browser Mode; the project pins 1.65.2.
