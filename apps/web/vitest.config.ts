@@ -7,7 +7,5 @@ export default defineConfig({
     name: 'unit:web',
     environment: 'node',
     include: ['src/**/*.test.ts'],
-    // Set by `next.config.ts` for the app.
-    env: { ASTRYX_VERSION: '0.0.0' },
   },
 });

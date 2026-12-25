@@ -18,6 +18,10 @@ describe('the demo tenants', () => {
     expect(new Set(values).size).toBe(values.length);
   });
 
+  it('are one that follows the system and one with a mode of its own', () => {
+    expect(tenants.map(({ theme }) => theme.defaultMode)).toEqual(['system', 'dark']);
+  });
+
   it('have hosts that nobody can own', () => {
     for (const host of tenants.flatMap(({ hosts }) => hosts)) {
       // `.example` is reserved (RFC 2606).

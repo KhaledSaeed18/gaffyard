@@ -1,5 +1,5 @@
+import { tenants } from '@gaffyard/mock-api/tenants';
 import { z } from 'zod';
-import { findTenant } from './shared/tenant/tenants';
 
 const serverEnvSchema = z.object({
   /** Public origin of this deployment. The browser gets it as `NEXT_PUBLIC_SITE_URL`. */
@@ -10,7 +10,7 @@ const serverEnvSchema = z.object({
   }),
   /** The tenant of every host that belongs to none, such as a preview URL (DEC-21). */
   DEFAULT_TENANT: z.string().transform((slug, context) => {
-    const tenant = findTenant(slug);
+    const tenant = tenants.find((candidate) => candidate.slug === slug);
     if (!tenant) {
       context.addIssue(
         `Set DEFAULT_TENANT to the slug of a tenant; there is none called "${slug}". Only development has a default.`,

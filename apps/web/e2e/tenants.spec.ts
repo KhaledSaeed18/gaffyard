@@ -15,7 +15,12 @@ const sahra = {
 };
 
 for (const { name, origin, price, accent } of [northlight, sahra]) {
-  test(`${name} has its own name, currency, accent and page attributes`, async ({ page }) => {
+  test(`${name} has its own name, currency, accent and page attributes`, async ({
+    page,
+    context,
+  }) => {
+    // The accent has another shade in dark mode, and the default mode of Sahra is dark.
+    await context.addCookies([{ name: 'gy-mode', value: 'light', url: origin }]);
     await page.goto(origin);
     await expect(page).toHaveURL(`${origin}/en`);
     await expect(page).toHaveTitle(name);
@@ -25,14 +30,19 @@ for (const { name, origin, price, accent } of [northlight, sahra]) {
     await expect(rate).toHaveCSS('border-inline-start-color', accent);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${origin}/en`);
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`${name} has no accessibility violations in ${colorScheme} mode`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme });
+    test(`${name} has no accessibility violations in ${colorScheme} mode`, async ({
+      page,
+      context,
+    }) => {
+      await context.addCookies([{ name: 'gy-mode', value: colorScheme, url: origin }]);
       for (const path of ['/en', '/en/not-a-page']) {
         await page.goto(`${origin}${path}`);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
         await page.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core') });
         const violations = await page.evaluate(async () => {
           const results = await window.axe.run();
@@ -81,16 +91,25 @@ test('an unknown page is a 404 with the look of the tenant', async ({ page }) =>
   await expect(page.locator('html')).toHaveAttribute('data-astryx-theme', 'tenant-sahra');
 });
 
-test('an unknown tenant or locale is a 404', async ({ request }) => {
-  // The proxy leaves out `/api/`, so here the first segment reaches the route as the tenant.
-  expect((await request.get('/api/en')).status()).toBe(404);
-  // With a locale that the app does not have, the path is that of an unknown page.
+test('no path past the proxy reaches the pages of a tenant', async ({ request }) => {
+  // Each has the two segments of `[tenant]/[locale]`. A stored page would answer with HTML.
+  for (const url of ['/api/en', '/_next/static/en']) {
+    for (const method of ['GET', 'POST']) {
+      const response = await request.fetch(url, { method });
+      expect(response.status(), url).toBe(404);
+      expect(await response.text(), url).toBe('Not found');
+      expect(response.headers()['cache-control'], url).toBe('no-store');
+    }
+  }
+});
+
+test('an unknown locale is a 404 of the tenant', async ({ request }) => {
   const french = await request.get('/fr');
   expect(new URL(french.url()).pathname).toBe('/en/fr');
   expect(french.status()).toBe(404);
 });
 
-test('the stylesheet of a tenant can be cached forever, under its current name only', async ({
+test('the stylesheet of a tenant can be cached forever, and an old name leads to it', async ({
   page,
   request,
 }) => {
@@ -103,9 +122,17 @@ test('the stylesheet of a tenant can be cached forever, under its current name o
     'cache-control': 'public, max-age=31536000, immutable',
     'content-type': 'text/css; charset=utf-8',
   });
-  const old = await request.get('/api/tenant-theme/northlight-000000000000.css');
-  expect(old.status()).toBe(404);
-  expect(old.headers()['cache-control']).toBe('no-store');
+  const oldName = '/api/tenant-theme/northlight-000000000000.css';
+  const old = await request.get(oldName, { maxRedirects: 0 });
+  expect(old.status()).toBe(307);
+  expect(old.headers()).toMatchObject({ 'cache-control': 'no-store', location: href });
+  expect(await (await request.get(oldName)).text()).toBe(await current.text());
+
+  for (const name of ['nobody-000000000000.css', 'northlight.css', 'northlight']) {
+    const unknown = await request.get(`/api/tenant-theme/${name}`);
+    expect(unknown.status(), name).toBe(404);
+    expect(unknown.headers()['cache-control'], name).toBe('no-store');
+  }
 });
 
 test('nothing is painted before the accent is there', async ({ page }) => {

@@ -6,6 +6,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { borderVars, colorVars, spacingVars } from '@astryxdesign/core/theme/tokens.stylex';
 import { Money } from '@gaffyard/ui/Money';
 import * as stylex from '@stylexjs/stylex';
+import type { Metadata } from 'next';
 import { locales } from '@/shared/i18n/locales';
 import { currentSite } from '@/shared/tenant/current-tenant';
 import { ColorModeSwitch } from '@/shared/theme/color-mode-switch';
@@ -18,6 +19,12 @@ const styles = stylex.create({
     paddingInlineStart: spacingVars['--spacing-4'],
   },
 });
+
+/** A tenant can have several hosts, and search engines should list one of them. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale } = await currentSite();
+  return { alternates: { canonical: `/${locale}` } };
+}
 
 export default async function HomePage() {
   const { tenant, locale } = await currentSite();

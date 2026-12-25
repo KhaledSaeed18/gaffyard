@@ -32,6 +32,10 @@ describe('tenantSchema', () => {
     },
   );
 
+  it.each(['api', '_next', 'en', 'ar', 'www'])('rejects the reserved slug %j', (slug) => {
+    expect(accepts({ slug })).toBe(false);
+  });
+
   it.each([
     ['no host', []],
     ['a port', ['a.example:443']],
@@ -48,6 +52,7 @@ describe('tenantSchema', () => {
     ['a short colour', { accent: '#fff' }],
     ['text after the colour', { accent: '#1d4ed8;}' }],
     ['an unknown preset', { preset: 'ocean' }],
+    ['the preset without a light version', { preset: 'gothic' }],
     ['an unknown mode', { defaultMode: 'dim' }],
   ])('rejects %s in the theme', (_name, change) => {
     expect(accepts({ theme: { ...tenant.theme, ...change } })).toBe(false);

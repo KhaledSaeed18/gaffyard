@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const publicEnvSchema = z.object({
-  /** Public origin of this deployment, used for absolute URLs in page metadata. */
+  /** Public origin of this deployment. Absolute URLs in metadata have its protocol and port. */
   NEXT_PUBLIC_SITE_URL: z.url({ protocol: /^https?$/ }),
 });
 

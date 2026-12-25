@@ -8,6 +8,11 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   reporter: 'list',
+  projects: [
+    // Compares the files of the build before and after, so nothing else may run at the same time.
+    { name: 'server-cache', testMatch: 'server-cache.spec.ts' },
+    { name: 'browser', testIgnore: 'server-cache.spec.ts', dependencies: ['server-cache'] },
+  ],
   use: {
     ...devices['Desktop Chrome'],
     baseURL,

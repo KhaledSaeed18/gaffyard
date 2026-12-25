@@ -1,13 +1,11 @@
 import { defineTheme } from '@astryxdesign/core/theme';
 import { describe, expect, it, vi } from 'vitest';
-import { createTenantTheme, slugOfFileName } from './tenant-theme';
 
-const input = {
-  slug: 'northlight',
-  accent: '#1d4ed8',
-  preset: 'gaffyard',
-  astryxVersion: '1.0.0',
-} as const;
+// Next.js replaces this package in a build. On its own it only throws.
+vi.mock('server-only', () => ({}));
+const { createTenantTheme, slugOfFileName } = await import('./tenant-theme');
+
+const input = { slug: 'northlight', accent: '#1d4ed8', preset: 'gaffyard' } as const;
 const original = createTenantTheme(input);
 
 describe('createTenantTheme', () => {
@@ -19,7 +17,6 @@ describe('createTenantTheme', () => {
   it.each([
     ['the accent', { accent: '#1d4ed9' }],
     ['the preset', { preset: 'stone' }],
-    ['the Astryx version', { astryxVersion: '1.0.1' }],
   ] as const)('gives another file name when %s changes', (_name, change) => {
     expect(createTenantTheme({ ...input, ...change }).fileName).not.toBe(original.fileName);
   });

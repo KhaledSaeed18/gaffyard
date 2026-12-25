@@ -39,6 +39,12 @@ describe('proxy', () => {
     expect(getRedirectUrl(response)).toBe(`https://any.example${target}`);
   });
 
+  it.each(['/en/%zz', '/%', '/en/%c3%28'])('answers the malformed path %s with 400', (path) => {
+    const response = respond('sahra.localhost', path);
+    expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
   it.each([
     ['/', true],
     ['/en', true],
@@ -51,6 +57,10 @@ describe('proxy', () => {
     ['/en/report.pdf', true],
     ['/api/tenant-theme/northlight-0123456789ab.css', false],
     ['/_next/static/chunks/a.js', false],
+    ['/_next/image?url=%2Fa.png&w=640&q=75', false],
+    ['/_next/images', true],
+    ['/_next/data/x.json', true],
+    ['/_next/x', true],
     ['/favicon.ico', false],
   ])('handles %s: %s', (url, expected) => {
     expect(unstable_doesMiddlewareMatch({ config, nextConfig, url })).toBe(expected);

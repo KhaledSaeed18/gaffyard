@@ -1,6 +1,8 @@
-import { tenants } from '@gaffyard/mock-api/tenants';
-import { describe, expect, it } from 'vitest';
-import { findTenant, tenantForHost } from './tenants';
+import { describe, expect, it, vi } from 'vitest';
+
+// Next.js replaces this package in a build. On its own it only throws.
+vi.mock('server-only', () => ({}));
+const { findTenant, tenantForHost, tenants } = await import('./tenants.server');
 
 const [northlight, sahra] = tenants;
 if (!(northlight && sahra)) {

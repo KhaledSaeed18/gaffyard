@@ -22,6 +22,7 @@ export const tenants: readonly Tenant[] = z.array(tenantSchema).parse([
     hosts: ['sahra.gaffyard.example'],
     defaultLocale: 'ar',
     currency: 'AED',
-    theme: { preset: 'stone', accent: '#0f766e', defaultMode: 'system' },
+    // Not the mode of the system, so that the tests cover a tenant with a mode of its own.
+    theme: { preset: 'stone', accent: '#0f766e', defaultMode: 'dark' },
   },
 ]);

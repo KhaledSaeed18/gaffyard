@@ -1,7 +1,15 @@
+// The records of all tenants must not reach a browser: client components get what they show as props.
+import 'server-only';
 import type { Tenant } from '@gaffyard/contracts/tenant';
 import { tenants } from '@gaffyard/mock-api/tenants';
 
-/** The tenant records the server knows. The seed data stands in for them until M8 (DEC-21). */
+/**
+ * Where server code gets the tenant records. Only `env.schema.ts` reads them past this file, because
+ * `next.config.ts` cannot load a `server-only` module. The seed data stands in for them until M8
+ * (DEC-21).
+ */
+export { tenants };
+
 const tenantBySlug = new Map(tenants.map((tenant) => [tenant.slug, tenant]));
 
 /**

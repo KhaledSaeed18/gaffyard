@@ -9,7 +9,21 @@ export type TenantId = z.infer<typeof tenantIdSchema>;
 
 /** One lower-case DNS label, because `<slug>.<domain>` is a host of the tenant. */
 const dnsLabel = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
-const tenantSlugSchema = z.string().regex(new RegExp(`^${dnsLabel}$`));
+
+/**
+ * A slug is the first segment of a path inside the app and the first label of a host. These would be
+ * taken for something else there: the API, a folder of the framework, a locale, the product's own site.
+ */
+const reservedSlugs: ReadonlySet<string> = new Set([
+  'api',
+  '_next',
+  ...localeSchema.options,
+  'www',
+]);
+const tenantSlugSchema = z
+  .string()
+  .regex(new RegExp(`^${dnsLabel}$`))
+  .refine((slug) => !reservedSlugs.has(slug), 'This name is reserved');
 
 /** A host name as `Host` carries it, in lower case and without a port. */
 const hostSchema = z
@@ -17,7 +31,10 @@ const hostSchema = z
   .max(253)
   .regex(new RegExp(`^${dnsLabel}(?:\\.${dnsLabel})+$`));
 
-/** The looks a tenant starts from: the product's own theme and Astryx's seven stock themes. */
+/**
+ * The looks a tenant starts from: the product's own theme and six of Astryx's stock themes. The
+ * seventh, `gothic`, has no light version, so it needs a way to fix the mode of a tenant first (DEC-36).
+ */
 export const themePresetSchema = z.enum([
   'gaffyard',
   'neutral',
@@ -25,7 +42,6 @@ export const themePresetSchema = z.enum([
   'matcha',
   'butter',
   'chocolate',
-  'gothic',
   'y2k',
 ]);
 
@@ -51,7 +67,7 @@ export const tenantSchema = z
     id: tenantIdSchema,
     slug: tenantSlugSchema,
     name: z.string().trim().min(1),
-    /** Every host the tenant is served on: its subdomain and its own domains. */
+    /** Every host the tenant is served on. The first is the primary one, for links from outside. */
     hosts: z.array(hostSchema).min(1).readonly(),
     defaultLocale: localeSchema,
     currency: currencySchema,

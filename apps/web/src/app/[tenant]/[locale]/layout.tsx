@@ -1,7 +1,6 @@
 // Only this file may import a stylesheet: `no-css-import` in biome.json leaves out its path.
 import '../../globals.css';
 import { colorVars } from '@astryxdesign/core/theme/tokens.stylex';
-import { tenants } from '@gaffyard/mock-api/tenants';
 import * as stylex from '@stylexjs/stylex';
 import type { Metadata } from 'next';
 import { preinit } from 'react-dom';
@@ -9,8 +8,10 @@ import { env } from '@/env';
 import { locales } from '@/shared/i18n/locales';
 import { Providers } from '@/shared/providers/providers';
 import { currentSite } from '@/shared/tenant/current-tenant';
+import { tenantSiteUrl } from '@/shared/tenant/site-url';
 import { tenantTheme } from '@/shared/tenant/tenant-theme.server';
-import { colorModeScript, modeAttributes } from '@/shared/theme/color-mode';
+import { tenants } from '@/shared/tenant/tenants.server';
+import { modeAttributes } from '@/shared/theme/color-mode';
 import { InlineScript } from '@/shared/theme/inline-script';
 
 const styles = stylex.create({
@@ -21,13 +22,16 @@ const styles = stylex.create({
 export async function generateMetadata(): Promise<Metadata> {
   const { tenant } = await currentSite();
   return {
-    metadataBase: new URL(env.NEXT_PUBLIC_SITE_URL),
+    metadataBase: tenantSiteUrl(tenant, env.NEXT_PUBLIC_SITE_URL),
     title: tenant.name,
     description: `Cinema and AV equipment from ${tenant.name}.`,
   };
 }
 
-/** Known tenants are prerendered; another one is rendered on its first request. */
+/**
+ * Prerenders every known tenant. Until M8 that is all of them, because they come from the seed data.
+ * A tenant added later would be rendered on its first request, which is not tested yet.
+ */
 export function generateStaticParams() {
   return tenants.flatMap(({ slug }) =>
     Object.keys(locales).map((locale) => ({ tenant: slug, locale })),
@@ -51,7 +55,7 @@ export default async function RootLayout({ children }: LayoutProps<'/[tenant]/[l
       suppressHydrationWarning
     >
       <head>
-        <InlineScript code={colorModeScript} />
+        <InlineScript />
       </head>
       <body {...stylex.props(styles.page)}>
         <Providers theme={theme} defaultMode={defaultMode}>

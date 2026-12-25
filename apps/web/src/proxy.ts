@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { serverEnv } from './env.server';
 import { appLocale, isAppLocale } from './shared/i18n/locales';
-import { tenantForHost } from './shared/tenant/tenants';
+import { tenantForHost } from './shared/tenant/tenants.server';
 
 /**
  * Rewrites `/en/gear` on the host of a tenant to `/<tenant>/en/gear`, the route in `app/[tenant]`.
@@ -15,6 +15,12 @@ import { tenantForHost } from './shared/tenant/tenants';
 export function proxy(request: NextRequest): NextResponse {
   const tenant = tenantForHost(request.headers.get('host'), serverEnv.DEFAULT_TENANT);
   const url = request.nextUrl.clone();
+  if (!isDecodable(url.pathname)) {
+    return new NextResponse('Bad request', {
+      status: 400,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
   const [, firstSegment = ''] = url.pathname.split('/');
   if (!isAppLocale(firstSegment)) {
     const rest = url.pathname === '/' ? '' : url.pathname;
@@ -25,8 +31,20 @@ export function proxy(request: NextRequest): NextResponse {
   return NextResponse.rewrite(url);
 }
 
+/** A path such as `/en/%zz` is no valid URL. Next.js would answer it with a status of 500. */
+function isDecodable(pathname: string): boolean {
+  try {
+    decodeURIComponent(pathname);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const config = {
-  // Not for a tenant: files and internals of Next.js, and route handlers, among them the tenant
-  // stylesheet, whose URL names the tenant. Next.js reads this at build time, so it is one literal.
-  matcher: '/((?!_next/|api/|favicon\\.ico$).*)',
+  // Not for a tenant: the files and the image optimiser of Next.js, and route handlers, among them the
+  // tenant stylesheet, whose URL names the tenant. Any other path must come through here: past the
+  // proxy it would reach `[tenant]/[locale]`, whose 404 Next.js stores for each path (DEC-34).
+  // Next.js reads this at build time, so it is one literal.
+  matcher: '/((?!_next/static/|_next/image$|api/|favicon\\.ico$).*)',
 };

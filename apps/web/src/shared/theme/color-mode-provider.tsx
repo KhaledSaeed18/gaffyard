@@ -2,8 +2,7 @@
 
 import type { ColorMode } from '@gaffyard/contracts/tenant';
 import { createContext, type ReactNode, use, useLayoutEffect, useState } from 'react';
-import { readColorMode } from './color-mode';
-import { storeColorMode } from './color-mode-cookie';
+import { storeColorMode, storedColorMode } from './color-mode-cookie';
 
 interface ColorModeState {
   readonly mode: ColorMode;
@@ -33,7 +32,7 @@ export function ColorModeProvider({
   const [mode, setMode] = useState<ColorMode>('system');
   // On mount, `Theme` removes the attributes of `<html>` for that "system". Its effect runs before
   // this one, and a layout effect re-renders before the browser paints; `useEffect` would flash.
-  useLayoutEffect(() => setMode(readColorMode(document.cookie) ?? defaultMode), [defaultMode]);
+  useLayoutEffect(() => setMode(storedColorMode() ?? defaultMode), [defaultMode]);
   return (
     <ColorModeContext
       value={{
