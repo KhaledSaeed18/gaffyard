@@ -1,0 +1,254 @@
+# 02 — Domain model
+
+The vocabulary, records, lifecycles and rules of a rental house, as this product models them. It is grounded in how Rentman, Current RMS, Booqable, Flex and HireHop work and in the published terms of real rental houses (sources in doc 07). Everything in sections 4–6 is implemented once, as pure functions in `packages/domain`.
+
+## 1. Ubiquitous language
+
+One word per concept, used in code, API and UI copy.
+
+| Term | Meaning | Industry synonyms we do not use |
+|---|---|---|
+| Model | A kind of equipment in the catalog (a specific camera body) | product |
+| Asset | One physical, serialized unit of a model | stock item, serial |
+| Bulk stock | A model tracked by quantity per location, without serials | quantity item |
+| Kit | Models rented together. *Virtual* kit: contents can be swapped, availability is limited by the scarcest component. *Fixed* kit: a physical case with set contents that moves as one | package, combination, container |
+| Accessory rule | How an accessory attaches to a model: *mandatory*, *default* (pre-filled, removable) or *optional* | |
+| Production | A customer's project that groups quotes and orders | project, job |
+| Quote | A priced offer; does not hold stock unless a hold is placed | estimate, quotation |
+| Order | A confirmed booking that reserves stock | job, opportunity |
+| Line | One row of an order: rental, sale, service or sub-rental | |
+| Allocation | The link between a rental line and the specific asset fulfilling it | |
+| Pick list | The warehouse document for one pickup of an order | pull sheet, packing list |
+| Manifest | The record of what actually left and what is due back | |
+| Prep | Picking, testing and staging before check-out; the client's camera assistant may attend in a prep bay | |
+| Check-out / check-in | Gear leaving to, and returning from, the customer | book out, scan out, return scan |
+| Buffer | Time blocked before or after a rental for cleaning, charging and inspection | turnaround |
+| Shortage | Demand above available stock for a period | |
+| Sub-rental | Renting from another house to cover a shortage | cross-hire, sub-hire |
+| Quarantine | Stock removed from availability pending inspection or repair | |
+| Incident | A damage, loss or theft case | L&D |
+| COI | Certificate of insurance naming the house as loss payee and additional insured | |
+| Damage waiver | A fee that limits the customer's liability when no COI is provided | |
+| Deposit hold | A card pre-authorisation held against loss or damage | |
+
+## 2. Records
+
+Every record has `id`, `tenantId`, `version`, `createdAt`, `updatedAt`, and is written to the audit log on change.
+
+### Catalog and stock
+
+| Record | Key fields | Relations |
+|---|---|---|
+| Category | name, slug, parent | tree of categories |
+| Model | name, brand, category, specs, media, tracking mode (serialized or bulk), replacement value, rate card, buffer before and after, shortage limit, inspection requirements | has assets or bulk stock; accessory rules to other models |
+| Asset | serial number, barcode, location, condition status, purchase date and cost, notes | belongs to a model; has inspections, repairs, allocations |
+| Bulk stock level | model, location, quantity owned, quantity quarantined | |
+| Kit | name, kind (virtual or fixed), components with quantities, kit price rule | components are models; a fixed kit also has its own asset record |
+| Location | name, address, hours, prep bays | |
+| Transfer | from, to, lines, dispatched and received times | moves assets or bulk quantity |
+
+### Customers
+
+| Record | Key fields | Relations |
+|---|---|---|
+| Customer organisation | name, billing details, tax exemption, credit terms (prepay by default), risk flags | has contacts, productions, documents |
+| Contact | name, email, phone, portal role | may be a portal user |
+| Production | name, dates, type | groups quotes and orders |
+| Document | type (COI, tax certificate, ID check result, signed contract), file, validity period, verification status, reviewer | belongs to an organisation, optionally to an order |
+| COI detail | insurer, policy number, limits, loss payee named, additional insured named, valid from and to | extends a document |
+
+### Commercial
+
+| Record | Key fields | Relations |
+|---|---|---|
+| Quote | number, revision, rental period, fulfilment method, line groups, totals, expiry, optional stock hold with its own expiry | belongs to a production; revisions supersede each other |
+| Order | number, rental period, fulfilment, lines, totals, insurance decision (COI or waiver), signed contract | created from an accepted quote or directly |
+| Line | type, model or kit, quantity, unit rate, billing factor, discount, tax, source (own stock or sub-rental) | has allocations |
+| Allocation | asset (or bulk quantity), fulfilment status | belongs to a line and a pick list |
+| Pick list | location, scheduled time, status | one per pickup |
+| Sub-rental order | supplier, lines, period, cost | covers named lines |
+| Invoice | number (assigned on issue), lines, tax, totals, due date | belongs to an order; corrected only by credit note |
+| Credit note | invoice, lines, reason | |
+| Payment | method, amount, status, provider reference | applies to invoices |
+| Deposit hold | amount, authorised at, expires at, captured or released | belongs to an order |
+
+### Service
+
+| Record | Key fields | Relations |
+|---|---|---|
+| Inspection type | name, interval, mandatory or advisory | set per model |
+| Inspection result | asset, type, result, date, next due | |
+| Repair ticket | asset, fault, reporter, technician, parts and labour cost, outcome | may come from an incident |
+| Incident | type (damage, loss, theft), order, assets, photos with pinned notes, assessed cost, customer liability, resolution | may create repair tickets and invoice lines |
+
+### People and system
+
+| Record | Key fields |
+|---|---|
+| Staff user | name, email, roles, locations |
+| Role | name, permission keys |
+| Conversation and message | participants, order link, body, attachments, read state |
+| Notification | recipient, type, subject link, read state |
+| Audit entry | actor, action, subject, before and after, time, correlation id |
+| Tenant settings | branding, currency, time zone, locales, tax rules, pricing defaults, policies |
+
+## 3. Lifecycles
+
+Commercial status and warehouse status are separate, as in Rentman: an order can be confirmed while part of it is out and part is already back. Order fulfilment state is always derived from its allocations, never stored by hand.
+
+### Quote
+
+`draft → sent → accepted | declined | expired`; a new revision marks the previous one `superseded`. Accepting requires the e-signature of a contact allowed to commit money and creates the order.
+
+### Order (commercial)
+
+`confirmed → active → closed`, or `cancelled`.
+
+- `confirmed`: stock is reserved at model level.
+- `active`: from the first check-out until everything is back and inspected.
+- `closed`: all allocations resolved, invoices issued, deposits settled.
+- `cancelled`: only before the first check-out; the cancellation policy decides the fee.
+
+### Allocation (warehouse)
+
+`reserved → allocated → prepped → out → returned → cleared`, with side exits:
+
+- `reserved`: a model-level claim; no asset chosen yet. Assets are assigned as late as possible to keep flexibility.
+- `allocated`: a specific asset is assigned (by scan).
+- `prepped`: tested and staged.
+- `out`: with the customer.
+- `returned`: scanned back in; awaiting inspection.
+- `cleared`: inspected and back in stock.
+- `quarantined`: returned with a fault; opens an incident.
+- `missing`: not scanned back when the return is finalised; opens an incident.
+
+A status can step back one stage with permission (for example un-prep), never from `cleared`.
+
+Derived order fulfilment labels shown to users: *awaiting prep, prepping, ready, partly out, out, partly returned, returned, overdue*.
+
+### Asset condition
+
+`in service ↔ quarantined → in repair → in service`, or `→ written off`; also `lost` and `sold`. Only `in service` assets count as stock.
+
+### Repair ticket
+
+`open → in progress → completed | unrepairable`.
+
+### Incident
+
+`reported → assessing → awaiting customer → resolved`, with resolution one of: no charge, repair charged, replacement charged, insurance claim.
+
+### Invoice
+
+`draft → issued → partly paid → paid`, or `void`. A draft has no number and can be deleted. An issued invoice is immutable; corrections are credit notes.
+
+### Deposit hold
+
+`authorised → released | captured (partly or fully) | expired`. Card holds expire (about seven days by default at Stripe, longer only where the card network allows), so a rental longer than the hold window needs scheduled re-authorisation or a charged deposit. The model carries `expiresAt` and the ops console warns before it lapses.
+
+### Document
+
+`uploaded → in review → verified | rejected`, then `expired` when its validity ends.
+
+## 4. Availability
+
+For a model, location and period, availability is computed, never stored:
+
+```
+available = stock in service
+          + incoming transfers and sub-rentals covering the period
+          − reservations whose blocked window overlaps the period
+          − outgoing transfers
+```
+
+Rules:
+
+1. **Blocked window.** A reservation blocks `[start − buffer before, end + buffer after)`. Buffers are set per model with a tenant default.
+2. **Quotes do not reserve.** A quote can carry an explicit hold with an expiry; held quantity counts as reserved until then. Demand from quotes without a hold is shown separately as "quoted".
+3. **Model first, asset late.** Orders reserve quantity of a model. A specific asset is tied only at allocation.
+4. **Reality overrides plan.** An early return frees stock when it is cleared. A late return extends the blocked window to "now plus buffer" and any reservation it now collides with appears as a shortage.
+5. **Unavailable stock.** Quarantined, in-repair, lost and written-off assets are excluded. An asset with an overdue *mandatory* inspection cannot be allocated, prepped or checked out; an overdue *advisory* inspection only warns.
+6. **Kits.** A virtual kit's availability is the minimum over its components of `available ÷ quantity per kit`. A fixed kit is an asset in its own right, and its contents are not separately rentable while it is intact.
+7. **Accessories.** Mandatory accessories are reserved with their parent and cannot be reduced below the rule's quantity.
+8. **Overbooking policy.** Per tenant: *prevent* (the default) or *allow with warning*. A model may set a shortage limit, the quantity by which it may be overbooked, for items the house can always source.
+9. **Shortage resolution**, offered in cost order: an alternative model, a transfer from another location, a sub-rental.
+10. **Locations.** Availability is shown in total and per location; an order draws from its pickup location unless a transfer is planned.
+11. **Granularity.** Periods are date-times in the tenant's time zone; pickup and return times follow location hours.
+
+## 5. Pricing
+
+A price is computed from the rental period and the tenant's rules; inputs and outputs are stored on the line so a quote never changes silently.
+
+```
+line total = unit day rate × quantity × billing factor(period) − discounts
+order total = Σ lines + damage waiver + fees + tax
+```
+
+| Rule | Model | Typical values seen in the market |
+|---|---|---|
+| Billing factor | A factor table mapping chargeable days to a multiplier; several tables per tenant, assignable per category or model | A week billed as 3 day-rates at some houses ("3-day week"), 4 at others |
+| Chargeable days | Counted by the tenant's day rule: calendar days, or 24-hour periods, with a return cut-off time | Return after 10:00 adds a day |
+| Weekend rule | Optional: Friday-afternoon pickup to Monday-morning return bills a set number of days | 1 day, or 1.5 |
+| Discounts | Per line and per order, percentage or amount, with a permission-gated ceiling and a reason | no reliable market figure found |
+| Customer terms | Rate-card and discount overrides per customer | |
+| Kit price | Sum of components, or a set kit rate | |
+| Damage waiver | Percentage of rental charges with a deductible, applied when no verified COI covers the order; never covers theft or loss unless the tenant says so | One house charges 15 % of rental with a $2,500 deductible; others cap liability at 10 % of replacement cost |
+| Deposit | Fixed amount, percentage of replacement value, or the COI deductible | from a small minimum up to full replacement value |
+| Late fee | Additional chargeable days, optionally capped; replacement value after a set number of days unreturned | |
+| Cancellation | Tiers by notice period | free until 24 hours before, then one day's rate or more |
+| Tax | Tenant tax rules by line type, with customer exemption on a verified certificate | |
+| Rounding | Banker's rounding at line level in minor units; totals are sums of rounded lines | |
+
+## 6. Insurance and release rules
+
+An order can be checked out only when all release conditions hold. The ops console shows them as a checklist and the API enforces them:
+
+1. A verified COI whose dates cover the rental period, whose limit covers the order's total replacement value, and which names the house as loss payee and additional insured — **or** the damage waiver is applied and allowed for this order's value.
+2. Required deposit hold authorised and not expiring before the return date, or deposit charged.
+3. Payment terms met (prepay customers have paid).
+4. Identity check passed for a first-time customer, and the person collecting matches the authorised contact.
+5. Contract signed.
+6. No allocated asset has an overdue mandatory inspection.
+
+An admin can override a condition with a recorded reason; the override is written to the audit log.
+
+## 7. Permissions
+
+Permission keys follow `resource.action`. The full list lives in `packages/contracts`; the default role matrix:
+
+| Capability | Owner | Rental agent | Warehouse | Service | Finance |
+|---|---|---|---|---|---|
+| Quotes and orders: create, edit | ✓ | ✓ | view | view | view |
+| Discount above ceiling, release override | ✓ | — | — | — | — |
+| Prep, check-out, check-in | ✓ | ✓ | ✓ | — | — |
+| Inventory: edit models and assets | ✓ | view | ✓ | ✓ | view |
+| Quarantine, repairs, inspections | ✓ | view | report | ✓ | view |
+| Incidents: assess and charge | ✓ | ✓ | report | assess | charge |
+| Invoices, payments, refunds | ✓ | view | — | — | ✓ |
+| Customer documents: verify | ✓ | ✓ | — | — | ✓ |
+| Pricing, tax, policies | ✓ | view | — | — | view |
+| Staff, roles, branding, settings | ✓ | — | — | — | — |
+| Financial figures visible | ✓ | ✓ | — | — | ✓ |
+
+Customer-side roles: account owner (everything for the organisation), manager (requests, orders, documents; accepts quotes if granted), crew (gear lists, prep, view orders; no prices if the organisation hides them), accounts payable (invoices and payments only).
+
+## 8. Key measures
+
+| Measure | Definition |
+|---|---|
+| Time utilisation | Days out ÷ days in service, per asset, model, category |
+| Financial utilisation | Annualised rental revenue ÷ acquisition cost |
+| Quote conversion | Accepted quotes ÷ sent quotes, with decline reasons |
+| On-time return rate | Returns on or before due ÷ all returns |
+| Shortage rate and sub-rental spend | Orders needing cover; sub-rental cost as a share of revenue |
+| Repair cost per asset | Parts and labour over the asset's life, against its revenue |
+| Days sales outstanding | Average days from invoice issue to payment |
+
+## 9. Points still to validate with a real rental house
+
+The research could not confirm these from primary sources; they are modelled as configurable and should be checked with a practitioner before the server phase:
+
+- How houses name "in inspection" and "retired" in day-to-day use.
+- Typical discount levels off the book rate.
+- Whether accounts payable is commonly a separate portal user.
+- Data-retention rules for identity documents in the launch market.

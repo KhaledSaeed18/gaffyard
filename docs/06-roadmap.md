@@ -1,0 +1,91 @@
+# 06 — Roadmap
+
+Milestones are ordered so that risk is retired first and every later milestone builds on proven patterns. Sizes are relative (S, M, L, XL), not dates. A milestone is finished only when its exit criteria are met; nothing is carried over silently.
+
+## M0 — Foundation (M)
+
+Purpose: prove the stack and put every quality gate in place before any feature exists.
+
+1. Run the spike list in doc 03 section 12 on a throwaway branch; record each result in doc 07.
+2. Create the workspace: `apps/web`, `packages/{contracts,domain,mock-api,ui,config}`, strict TypeScript, Biome, dependency-cruiser, knip, Vitest projects, Playwright.
+3. Install Astryx at one exact version; `astryx init --all`; Claude Code plugin; `astryx` script; `AGENTS.md` with project rules.
+4. Brand theme extending neutral, the six other presets registered, light/dark/system, runtime accent from tenant settings, no first-paint flash.
+5. Four application shells from the shell templates, with navigation, breadcrumbs, mobile navigation and the command palette frame.
+6. Locale routing for English and Arabic with correct direction; formatters; pseudo-locale.
+7. Mock sign-in with seeded users and a role switcher; `AuthPort`; `can()`; route gating in `proxy.ts`.
+8. Mock API skeleton: store, seed, persistence, reset, latency and failure injection, contract-test harness.
+9. `packages/ui` as an Astryx integration with its first components: `DataTable` composition, `PageHeader`, `Money`, `StatusBadge`, state components for loading, empty and error.
+10. Full CI pipeline (doc 03 section 10) and PR template; preview deployments.
+11. **Reference slice:** "Locations" in the back office — list with URL-driven filter, sort and pagination; create and edit form; delete with confirmation; all five states; permissions; both locales; all test layers. This slice is the pattern every later feature copies.
+
+Exit criteria: every CI gate is green on the reference slice; spike results recorded; bundle and Lighthouse baselines stored as budgets; a new contributor (or agent) can build a second CRUD slice by following the docs alone.
+
+## M1 — Domain core (L)
+
+Purpose: the contract and the business rules, with no screens.
+
+1. Contracts for catalog, stock, customers, documents, quotes, orders, allocations, pick lists, invoices, payments, deposits, incidents, repairs, permissions.
+2. `domain`: money, chargeable days and billing factors, pricing, availability (buffers, kits, holds, overbooking policy, shortages), all state machines with guards, release rules, permission evaluation.
+3. Mock handlers for every endpoint, enforcing the same rules.
+4. Seed: two demo tenants with different currency, time zone, default locale, theme and pricing rules; a realistic catalog, customers and a spread of orders in every state.
+5. Scenario tests: shortage and its three resolutions, virtual and fixed kits, late return collision, hold expiry, overdue inspection block, deposit expiry, waiver vs COI.
+
+Exit criteria: 100 % branch coverage in `domain`; every handler response passes contract tests; scenario tests green; contract reviewed and frozen at `v1` (changes after this are versioned).
+
+## M2 — Walking skeleton (M)
+
+Purpose: one thin journey through all four applications to prove they connect.
+
+Browse catalog → add to gear list → submit request → staff builds and sends quote → customer accepts → order confirmed → prep and allocate → check-out → check-in → invoice issued → payment recorded.
+
+Each step has the minimum screen needed, built from its template, with real states and permissions.
+
+Exit criteria: one end-to-end test covers the whole journey in both locales; demo deployable.
+
+## M3 — Storefront (L)
+
+Home and collections, catalog with filters and search, model and kit detail with live availability, comparison, gear list with price preview, booking flow with insurance step and deposit, custom quote request, help centre, sign-in and sign-up flows.
+
+Exit criteria: storefront budgets met on a phone profile; accessibility pass; visual baselines across all seven theme presets.
+
+## M4 — Customer portal (L)
+
+Home, productions, quotes with revisions and e-signature, orders with timeline and requests (extend, early return, prep-bay booking), invoices and payments, documents with COI checklist, saved lists, messages, team and settings.
+
+Exit criteria: every customer role verified by tests against the permission matrix; document expiry and order-blocking behaviour demonstrated.
+
+## M5 — Ops console (XL, in five parts)
+
+| Part | Content |
+|---|---|
+| 5a | Today board; quotes and orders builder with conflict detection, alternatives, sub-rental cover, revisions; pipeline board; saved table views |
+| 5b | Pick lists; prep with scan-to-allocate; check-out with release checklist, signature, photos; check-in with condition and missing-item handling; phone and tablet layouts |
+| 5c | Inventory (models, assets, bulk, kits, accessory rules, locations, transfers, stock take); **availability timeline** |
+| 5d | Inspections, quarantine, repair tickets; incident console with pinned photo notes and costing |
+| 5e | Customers, credit terms, verification queue; suppliers and sub-rentals; messaging inbox |
+
+Exit criteria per part: its journeys covered end to end; tables virtualised and within performance budgets with the large seed (10,000 assets, 5,000 orders); 5b usable one-handed on a phone.
+
+## M6 — Back office (L)
+
+Dashboards (overview, funnel, comparison, mix, utilisation scorecard, targets), billing (invoices, credit notes, payments, deposits, tax), pricing rules with a live calculator, catalog management with rich text, staff and the permission matrix, locations and policies, templates, theme studio, audit log, onboarding wizard.
+
+Exit criteria: every figure on a dashboard reconciles with the seeded data in a test; a role edit takes effect across all four applications.
+
+## M7 — Cross-cutting and hardening (M)
+
+Gear advisor with the mock model adapter, notifications, command palette actions, keyboard shortcuts; then a full accessibility audit with screen readers, a right-to-left audit, performance pass, error-path review with failure injection, visual baseline review, documentation pass, and a polished demo for both tenants.
+
+Exit criteria: no open accessibility or right-to-left defects above minor; budgets met on every route group; `astryx doctor --built` clean; Astryx upgraded to the then-current release with codemods as a rehearsal.
+
+## M8 — Server phase (outline only; planned in detail when M2 is done)
+
+Choose the backend stack; implement `contracts` with `domain`; database and migrations; real authentication and sessions; payments with provider-hosted card fields; file storage and virus scanning; email and SMS; realtime events; identity verification; the advisor on a real model; platform console and tenant billing; security review and penetration test; observability; data import from existing tools.
+
+The front end changes in three places only: the adapters behind the ports, server prefetch on storefront routes, and removal of the mock worker from production builds.
+
+## Sequencing notes
+
+- M3 to M6 can overlap once M2 is done, because features do not import each other (rule A3) and the contract is frozen.
+- The availability timeline (5c) is the largest custom component; a design spike for it runs during M1 so the engine and the view are shaped together.
+- Astryx is upgraded at the start of each milestone, never in the middle of one.
