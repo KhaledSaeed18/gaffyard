@@ -17,6 +17,8 @@ pnpm dev                                                      # http://localhost
 pnpm check                                                    # every quality gate, as in CI
 ```
 
+A production build outside Vercel needs `NEXT_PUBLIC_SITE_URL`; see `apps/web/.env.example`.
+
 | Path | Content |
 |---|---|
 | `apps/web` | The Next.js application |

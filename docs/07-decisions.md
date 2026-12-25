@@ -125,7 +125,7 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 - The project owns a loader of about 20 lines until `withStylex` is released. Migration: delete the loader, move the options into the PostCSS entry, set `styleResolution` explicitly (its default changes on StyleX `main`), keep `debug: false`, and repeat the spike's override, `null`-value and workspace-package checks.
 - A production-build test asserts that one `packages/ui` component has its style. It guards against missing CSS; it cannot detect a wrong `debug` value, so the loader options file is guarded by review (rule U15).
 - Speed is not the reason: with React Compiler on, the loader compiled 600 extra components about 15 % faster than the fallback, about 1 s of a 12 s build. The reason is that a Babel config file puts every app file through Babel and would have to be undone later.
-- The spikes ran with the prefix `g`. `gy` relies on the same mechanism, a prefix different from Astryx's, and was not itself run.
+- The spikes ran with the prefix `g`. `gy` has since run in M0 PR 1, in development and in a production build, and a production test checks it together with the order of the layers.
 
 **Evidence.**
 
@@ -209,7 +209,7 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 - Inline styles in an official template are replaced when it is added; `dashboard` has three.
 - The gate compares counts, because doctor's message lists only five findings. It also fails if files were not read or if the message format changes, so an Astryx upgrade may require updating it.
-- The lint rules for the import form (rule U14) and for `defineVars` keys (rule U16) are written in M0 PR 1 and are not yet proven.
+- The lint rules for the import form (rule U14) and for `defineVars` keys (rule U16) were written in M0 PR 1; committed fixtures prove them.
 - The lint rule for literals has to be written by the project: Biome's `noHexColors` did not report a hex value inside a `style` object in TSX, and hex and px values inside `stylex.create` passed the spike's lint.
 
 **Evidence.**
@@ -268,7 +268,7 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 - dependency-cruiser exits with the number of errors, so CI tests for non-zero.
 - A Biome `overrides` entry replaces a rule's options, so a restriction has to be repeated in each override.
-- Destructuring `fetch` from `globalThis` still passes lint and is left to review.
+- Destructuring `fetch` from `globalThis` is rejected since M0 PR 1. Reading it from a variable that holds `globalThis` still passes lint and is left to review (doc 05 section 11).
 
 **Evidence.**
 
@@ -283,20 +283,20 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 **Decision.**
 
-- `Field` is used only around controls that do not contain one. Inputs that contain their own are bound through the project's form hook without an extra `Field`. Rule F2 is reworded.
+- `Field` is used only around controls that have no `label` and `status` of their own. The others are bound through the project's form hook without an extra `Field`. Rule F2 is reworded.
 - `astryx component <Name>` is checked before wrapping. In 0.7.35, `SegmentedControl` and `Calendar` do not contain a `Field`.
 - One Zod schema serves the form and the contract.
 - Server field errors from problem details are mapped onto the fields.
 
 **Consequences.**
 
-- The binding turns both schema errors (objects) and server errors (strings) into one message.
+- The binding turns both schema errors and server errors into one message. Both are objects: a server error is `{code, message}` (doc 03 section 4).
 - Astryx repeats a field error in a live region, so tests assert the field's accessible description, not the error text.
 
 **Evidence.**
 
 - `spike/m0-infra`: `spikes/infra/REPORT.md`, section B3, for `TextInput`.
-- Tech lead ruling on the review of PR #2, 2026-12-25, for the other inputs; no spike report covers them.
+- Independent review of PR #2, 2026-12-25: source check of the installed `@astryxdesign/core` 0.7.35, for the other inputs; no spike report covers them.
 
 ### DEC-26 — Internal links through a route helper
 
@@ -331,14 +331,15 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 - `.node-version` and `engines` pin Node; exact dependency versions come from the pnpm catalog.
 - The Astryx CLI is invoked as `pnpm exec astryx`.
 - CI runs both `astryx integration check --strict --next` and `astryx integration verify`. Neither alone catches every breakage.
-- `CLAUDE.md` exists before `astryx init` runs, otherwise it is not written. The Astryx block is written where the CLI runs, in the app, and a root file points to it; the exact layout is confirmed in M0 PR 1.
-- Next.js's automatic agent-rules writing is turned off (`agentRules: false`).
+- `CLAUDE.md` exists before `astryx init` runs, otherwise it is not written. The Astryx block is written where the CLI runs: `apps/web/AGENTS.md` and `apps/web/CLAUDE.md`. The root `AGENTS.md` holds the project's rules and points there; the root `CLAUDE.md` is one line, `@AGENTS.md`. `GEMINI.md`, which `astryx init` also creates, is deleted.
+- Next.js's automatic writing into `AGENTS.md` is turned off, both blocks of it: `agentRules: false` and `experimental.agentUpgrade: false`.
 - Turborepo's `cacheDir` is set, because in a git worktree it otherwise wrote its cache into the main checkout.
 
 **Consequences.**
 
 - The CLI runs from a package that depends on Astryx; from the workspace root it did not find the project's components.
 - `--next` enables checks planned for the next minor release, so an Astryx upgrade can add new failures.
+- With `agentUpgrade` off, Next.js no longer reminds of its upgrades. A weekly workflow runs `pnpm audit --prod` instead, which reports known vulnerabilities but not new versions.
 - `next build` rewrites `tsconfig.json` once; the result is committed.
 
 **Evidence.**
@@ -458,6 +459,36 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 - Tech lead ruling on the review of PR #2, 2026-12-25; doc 01 section 5. No spike covers the ports.
 
+### DEC-33 — What the first workspace PR settled
+
+**Date.** 2026-12-25
+
+**Context.** M0 PR 1 built the gates of DEC-22 and DEC-24. Two independent reviews then combined several violations in one sample that passed every gate, and found questions the docs had left open.
+
+**Decision.**
+
+- `app`, `features` and `shared` are the only layers in `apps/web/src`. A file outside them cannot import `app` or `features`, and the layers import only listed files from the root of `src` (rule A1).
+- Rule U3 covers every element with an Astryx equivalent. The elements that stay allowed are listed in doc 05 section 11.
+- Only `shared/api/api-client.ts` may call `fetch` (rule D2).
+- Every gate has a committed test of itself: fixtures for lint and for the boundaries, unit tests for the suppression check, the stylesheet check, the version check and the doctor gate.
+- Versions are exact everywhere, and a check enforces it. pnpm's release age is stated in `pnpm-workspace.yaml` as one day.
+- `contracts` and `domain` import with the `.ts` extension, and a gate runs them in plain Node.js (rule A4).
+- `NEXT_PUBLIC_SITE_URL` has no default in a production build.
+- Shared settings and gate scripts are in `tooling/`. There is no `packages/config`.
+- The pre-commit hook planned in doc 03 is dropped. `pnpm check` takes seconds and is cached, and a hook with fewer checks would suggest more than it proves.
+- The limits of the gates are written down in doc 05 section 11 instead of being implied.
+
+**Consequences.**
+
+- A new file at the root of `src`, a new stylesheet or a new exception is a visible change to a gate.
+- When the root layout moves to `[tenant]/[locale]`, the path in the stylesheet-import rule moves with it.
+- The known ways around the gates stay open until a review shows that one of them is used.
+
+**Evidence.**
+
+- Pull request #3: gate-by-gate proof and the combined sample.
+- Independent reviews of PR #3, 2026-12-25.
+
 ## 6. Spike results (M0)
 
 Two spikes ran on 2026-12-25 on macOS with Node 24.15.0 and headless Chromium. The core spike was then verified by an independent re-run; where the report and the verification disagree, the verification is used.
@@ -505,20 +536,19 @@ It found these gaps:
 | f | Hex and px values inside `stylex.create` passed lint | DEC-22, rule U4 |
 | g | Root and package Vitest configurations must share one coverage threshold | DEC-24 |
 | h | Turborepo in a git worktree wrote its cache into the main checkout unless `cacheDir` is set | DEC-27 |
-| i | Nothing was run on Linux | "Not yet verified" below |
+| i | Nothing was run on Linux | The CI run of M0 PR 1, on Ubuntu 24.04 |
 
 ### Not yet verified
 
 - Anything on Vercel or behind a CDN: preview builds, caching, the service worker, and tenant resolution on preview deployments.
 - Demo-link override: a way for a link to select a tenant on a host that is not in the host map, outside production builds. To be designed in PR 2 of M0 (doc 06).
 - Safari and Firefox; every browser check used headless Chromium.
-- Linux, until the first CI run.
-- A Content-Security-Policy (DEC-30), including together with MSW.
+- A Content-Security-Policy that blocks (DEC-30), and any policy together with MSW. The Report-Only policy is tested on the home page only.
 - Lighthouse.
 - next-intl translations inside `'use cache'`.
-- Playwright 1.66 with Browser Mode; the infrastructure spike used 1.65.2.
+- Playwright 1.66 with Browser Mode; the project pins 1.65.2.
 - Service workers in private windows, or over plain HTTP on a LAN address.
-- Lint rules for exhaustive `switch` (T6), money arithmetic (T7), string literals (I1), shared formatters (I2) and logical CSS properties (I3).
+- A lint rule for string literals (I1).
 - Latency and failure injection, and `409` version conflicts, in the mock API.
 
 ## 7. What was verified by reading, and how

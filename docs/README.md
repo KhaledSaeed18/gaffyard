@@ -2,7 +2,7 @@
 
 A multi-tenant platform for cinema and AV equipment rental houses, built to showcase and stress Meta's Astryx design system at production quality. Client side first, against a mock API that behaves like the real one; server later.
 
-Status: planning and the M0 technical spikes are complete; the repository was bootstrapped on 2026-12-25 and no application code has been merged yet. Spike results are in doc 07 section 6 and the decisions they led to in section 5. The product name is Gaffyard; its screening is recorded in doc 07 section 3, "Name clearance".
+Status: planning and the M0 technical spikes are complete; the repository was bootstrapped on 2026-12-25. M0 PR 1 adds the workspace and its quality gates, with a placeholder page and no product screens yet. Spike results are in doc 07 section 6 and the decisions they led to in section 5. The product name is Gaffyard; its screening is recorded in doc 07 section 3, "Name clearance".
 
 | Doc | Read it for |
 |---|---|

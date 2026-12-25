@@ -11,13 +11,13 @@ How this project uses Astryx, feature by feature. Facts here were read from `met
 | `@astryxdesign/theme-neutral` | Base theme the Gaffyard brand theme extends | stable, same exact version |
 | `@astryxdesign/theme-{stone,matcha,butter,chocolate,gothic,y2k}` | Tenant brand presets | stable, same exact version |
 | `@astryxdesign/richtext` | Rich text editor and viewer (Lexical) | stable, same exact version |
-| `@stylexjs/stylex` | Peer dependency of core; also the project's own layout styles | `^0.19` |
+| `@stylexjs/stylex` | Peer dependency of core; also the project's own layout styles | 0.19.2, pinned exactly |
 | `@astryxdesign/charts`, `vega`, `lab`, `react-native` | Not used in production code while canary-only | revisit each release |
 
 Rules:
 
 - Every `@astryxdesign/*` package is pinned to one exact version and upgraded together in one PR, followed by `astryx upgrade --from <old> --apply`. The upgrade happens at the start of every milestone and only then, security fixes excepted (DEC-31).
-- pnpm's release-age delay exempts the whole `@astryxdesign/*` scope (Astryx's own guidance), so packages from different releases never mix.
+- pnpm's release-age delay (one day) also applies to Astryx. When an upgrade is adopted sooner, `minimumReleaseAgeExclude` lists each `@astryxdesign/*` package with its exact version, never the scope, and the entries are removed at the next upgrade. A gate checks that all Astryx packages have the same version.
 - The CLI is always invoked as `pnpm exec astryx …` (DEC-27), from a package that depends on Astryx, such as `apps/web`; from the workspace root it does not find the project's components. The unscoped `astryx` npm name is an unrelated package.
 
 ## 2. How Astryx is consumed
@@ -182,16 +182,16 @@ Astryx lets any package contribute components, templates, themes, docs and agent
 - `astryx search` and `astryx component <Name>` answer for the project's components exactly as for core ones.
 - The project's page patterns become templates agents can scaffold (`astryx template order-detail <path>`).
 - The app needs no configuration: a workspace dependency with a manifest is linked automatically.
-- CI runs two commands, because neither catches every breakage alone (DEC-27). `astryx integration check --strict --next` compares each component's documented props with its TypeScript props and fails on a documented import path that `exports` does not declare. `astryx integration verify` fails when a consumer cannot resolve a documented component. Without `--next`, `check --strict` passes with a wrong import path. `--next` enables checks planned for the next minor release, so an Astryx upgrade can add new failures.
+- CI runs two commands, because neither catches every breakage alone (DEC-27). `astryx integration check --strict --next` compares each component's documented props with its TypeScript props and fails on a documented import path that `exports` does not declare. `astryx integration verify` fails when a consumer cannot resolve a documented component. Without `--next`, `check --strict` passes with a wrong import path. `--next` enables checks planned for the next minor release, so an Astryx upgrade can add new failures. With `--next`, each component also needs an example: a template in `packages/ui/templates` that uses it.
 - The project's `agentDocs` are merged into the block `astryx init` writes. The limit is 8 lines of 240 characters per package, so they point to the engineering rules rather than hold them.
 
 ## 8. Agent workflow
 
 Set up once:
 
-1. Create `CLAUDE.md`, then run `pnpm exec astryx init --all`, which writes the managed Astryx block into `AGENTS.md` and `CLAUDE.md`. The block is written where the CLI runs, in the app; a root file points to it, and the exact layout is confirmed in M0 PR 1. If `CLAUDE.md` does not exist first, it is not written. The command also creates `GEMINI.md`.
+1. The managed Astryx block lives in `apps/web/AGENTS.md` and `apps/web/CLAUDE.md`. `pnpm exec astryx init`, run in `apps/web`, writes it, and running it again updates it; it writes only to the folder it runs in, and to `CLAUDE.md` only if the file exists. Each run also creates `GEMINI.md`, which is deleted. The root `AGENTS.md` holds the project's rules and points to the app's file; the root `CLAUDE.md` is one line, `@AGENTS.md`.
 2. Claude Code plugin: `claude plugin marketplace add meta/astryx`, then `claude plugin install astryx@astryx`.
-3. Turn off Next.js's own agent-rules writing with `agentRules: false` in `next.config`; otherwise `next dev` adds a second block to `AGENTS.md`.
+3. `agentRules: false` and `experimental.agentUpgrade: false` in `next.config` stop `next dev` from adding two blocks of its own to `AGENTS.md`.
 
 For every UI task, in order:
 
