@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { northlight } from './sites';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Northlight Cine Rental' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: northlight.name })).toBeVisible();
 });
 
 /*
@@ -19,7 +18,7 @@ test('StyleX styles of the app reach the production build', async ({ page }) => 
 });
 
 test('StyleX styles of packages/ui reach the production build', async ({ page }) => {
-  const amount = page.getByText('$485.00');
+  const amount = page.getByText('$485.00', { exact: true }).first();
   await expect(amount).toHaveCSS('unicode-bidi', 'plaintext');
   await expect(amount).toHaveCSS('white-space', 'nowrap');
 });

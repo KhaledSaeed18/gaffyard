@@ -18,6 +18,8 @@ describe('proxy', () => {
   it.each([
     ['northlight.gaffyard.example', '/en', '/northlight/en'],
     ['sahra.gaffyard.example', '/en', '/sahra/en'],
+    ['sahra.gaffyard.example', '/ar', '/sahra/ar'],
+    ['sahra.gaffyard.example', '/ar/orders/1?tab=items', '/sahra/ar/orders/1?tab=items'],
     ['sahra.localhost:3300', '/en/orders/1?tab=items', '/sahra/en/orders/1?tab=items'],
     ['preview.vercel.app', '/en', '/northlight/en'],
   ])('rewrites %s%s to %s', (host, path, target) => {
@@ -25,25 +27,59 @@ describe('proxy', () => {
   });
 
   it.each([
-    ['/', '/en'],
-    ['/orders?tab=1', '/en/orders?tab=1'],
-    ['/fr', '/en/fr'],
-    // Arabic is a locale of the product, but the app has none until M0 PR 3.
-    ['/ar', '/en/ar'],
-    ['/english', '/en/english'],
+    ['/', '/ar'],
+    ['/orders?tab=1', '/ar/orders?tab=1'],
+    ['/fr', '/ar/fr'],
+    ['/AR', '/ar/AR'],
+    ['/ar-SA', '/ar/ar-SA'],
+    ['/english', '/ar/english'],
     // The route of a tenant cannot be reached by its slug.
-    ['/sahra/en', '/en/sahra/en'],
-  ])('redirects %s to %s, on the same host', (path, target) => {
+    ['/sahra/en', '/ar/sahra/en'],
+  ])('redirects %s to %s, on the same host and with the default locale', (path, target) => {
     const response = respond('sahra.localhost', path);
     expect(response.status).toBe(307);
     expect(getRedirectUrl(response)).toBe(`https://any.example${target}`);
   });
 
-  it.each(['/en/%zz', '/%', '/en/%c3%28'])('answers the malformed path %s with 400', (path) => {
-    const response = respond('sahra.localhost', path);
-    expect(response.status).toBe(400);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+  it('treats a locale that the tenant does not offer as an unknown page in its default one', () => {
+    const target = (path: string) => getRewrittenUrl(respond('northlight.localhost', path));
+    expect(target('/ar')).toBe('https://any.example/northlight/en/ar');
+    expect(target('/ar/orders?tab=1')).toBe('https://any.example/northlight/en/ar/orders?tab=1');
   });
+
+  it('gives everyone the same answer, whatever the languages and cookies of the browser', () => {
+    const headers = {
+      host: 'sahra.localhost',
+      'accept-language': 'en',
+      cookie: 'NEXT_LOCALE=en',
+      'x-forwarded-host': 'northlight.localhost',
+      'x-forwarded-proto': 'ftp',
+    };
+    const answers = ['/', '/ar', '/en'].map((path) =>
+      proxy(new NextRequest(`https://any.example${path}`, { headers })),
+    );
+    expect(
+      answers.map((response) => [getRedirectUrl(response), getRewrittenUrl(response)]),
+    ).toEqual([
+      ['https://any.example/ar', null],
+      [null, 'https://any.example/sahra/ar'],
+      [null, 'https://any.example/sahra/en'],
+    ]);
+    for (const response of answers) {
+      for (const name of ['set-cookie', 'vary', 'link']) {
+        expect(response.headers.has(name), name).toBe(false);
+      }
+    }
+  });
+
+  it.each(['/en/%zz', '/ar/%zz', '/%', '/en/%c3%28'])(
+    'answers the malformed path %s with 400',
+    (path) => {
+      const response = respond('sahra.localhost', path);
+      expect(response.status).toBe(400);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+    },
+  );
 
   it.each([
     ['/', true],

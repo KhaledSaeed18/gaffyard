@@ -29,7 +29,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 | A7 | Components are Server Components by default. `'use client'` is added at the lowest component that needs it, never on a layout to make an error go away. | review |
 | A8 | No barrel files except a feature's public `index.ts`. | linter |
 | A9 | No circular dependencies, no unused exports, no unused dependencies. | dependency checks in CI |
-| A10 | Internal links are built with the project's route helper, the single typed source of paths. NEVER pass a hand-written path to a `Link`: next-intl's and Astryx's `Link` accept any string, so `typedRoutes` does not catch a wrong one (DEC-26). | types, review |
+| A10 | Internal links are built with the project's route helper, `shared/lib/routes.ts`, the single typed source of paths. NEVER pass a hand-written path to a `Link`: Astryx's `Link` accepts any string, so `typedRoutes` does not catch a wrong one (DEC-26). | types, review |
 
 ## 3. Astryx and UI
 
@@ -79,8 +79,8 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 
 | # | Rule | Enforced by |
 |---|---|---|
-| I1 | No user-visible string literal in components. All copy goes through the message catalog, with ICU plurals and no string concatenation. | lint rule, pseudo-locale test |
-| I2 | Numbers, money, dates and relative times are formatted only through the shared formatters. | lint rule on `Intl` and `toLocaleString` everywhere except the shared formatters |
+| I1 | No user-visible string literal in components. All copy goes through the message catalogues, with ICU plurals and no string concatenation (DEC-39). | lint rule, types, test of the Arabic pages for other scripts |
+| I2 | Numbers, money, dates and relative times are formatted only through the shared formatters: `Money` for money, next-intl with the formats in `shared/i18n/intl-config.ts` for the rest (DEC-40). | lint rule on `Intl` and `toLocaleString` everywhere except the shared formatters |
 | I3 | Use logical CSS properties only (`inline-start`, not `left`). | lint rule on StyleX property names and values |
 | I4 | WCAG 2.2 AA is the floor: full keyboard operation, visible focus, correct names and roles, 4.5:1 text contrast, no information by colour alone. | axe in end-to-end tests, manual screen-reader pass per release |
 | I5 | Status is announced: async results use Astryx's announce hooks or `Toast`; route changes move focus to the page heading. | tests |
@@ -91,7 +91,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 | # | Budget or rule | Enforced by |
 |---|---|---|
 | P1 | Storefront pages: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 on a mid-range phone profile. | Lighthouse CI |
-| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/check-budgets.ts`, gzip: 264 kB JavaScript and 70 kB CSS for the pages in `[tenant]/[locale]` (DEC-37). The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate; that a higher number has a decision: review |
+| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/check-budgets.ts`, gzip: for the pages in `[tenant]/[locale]` 70 kB CSS and 264 kB JavaScript, 282 kB in Arabic (DEC-37, DEC-42). Fonts have a budget too: 127 kB, 194 kB in Arabic. The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate; that a higher number has a decision: review |
 | P3 | Lists over 100 rows are virtualised or paginated. | review |
 | P4 | Heavy modules (charts, rich text editor, availability timeline, scanner) are loaded with dynamic import at the point of use. | bundle check |
 | P5 | Images go through the framework image component with explicit dimensions. | linter |
@@ -138,12 +138,12 @@ Tests assert behaviour through roles and labels, not implementation details or t
 
 ## 11. Mechanical enforcement and its limits
 
-What `pnpm check` enforces, as of M0 PR 2. "Partly" means that a tool catches the usual form and the rest is left to review.
+What `pnpm check` enforces, as of M0 PR 3. "Partly" means that a tool catches the usual form and the rest is left to review.
 
 These gates have a committed test of themselves, which fails when the gate stops working (DEC-33):
 
 - **Lint rules and boundary rules:** fixtures that must be rejected (`lint:fixtures`, `depcruise:fixtures`). The script behind `lint:fixtures` has a test too.
-- **`knip.json`, the list of gates in `pnpm check`, and `inputs` and `dependsOn` in `turbo.json`:** compared with a fixed list, like the exceptions in `biome.json`. A `package.json` with settings of knip is rejected.
+- **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json`. A `package.json` with settings of knip is rejected.
 - **Suppression check, repository check, plain-Node check, doctor gate, budgets and check of the generated themes:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
 - **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
 
@@ -165,7 +165,7 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | A5, A6, A7 | Review | — |
 | A8 | Yes | Biome |
 | A9 | Yes | dependency-cruiser, knip |
-| A10 | Review | Types, once the route helper exists |
+| A10 | Partly | Types, for a path from the route helper. That a `Link` gets no other path is left to review |
 | U1, U2, U6, U9 to U12 | Review | — |
 | U3, U13 | Partly | Biome in the app and `packages/ui`, doctor gate in the app |
 | U4 | Partly | A GritQL plugin on hex, colour functions, lengths and durations inside `stylex.create` and `stylex.keyframes` |
@@ -179,13 +179,13 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | D2 | Partly | Biome and a GritQL plugin (`fetch`, `XMLHttpRequest`), dependency-cruiser (API client). A wrapper elsewhere in `shared/api` that calls the client may be imported by a component |
 | D8 | Partly | Types and `problemSchema` |
 | F1 to F4 | Review | — |
-| I1 | Review | Until M0 PR 3 adds the message catalog |
+| I1 | Partly | A GritQL plugin on text in JSX, and on props and object properties with a name such as `label` or `title`. Types and a unit test: the same messages and arguments in every catalogue, every plural form of the language. An end-to-end test: no Latin letters on Arabic pages |
 | I2 | Partly | Biome and a GritQL plugin |
 | I3 | Partly | A GritQL plugin |
-| I4 | Partly | axe on the home page and the 404 page of both demo tenants, in light and dark, and on `Money` |
+| I4 | Partly | axe on the home page and the 404 page of both demo tenants, in each of their languages, in light and dark, and on `Money` |
 | I5, I6 | Review | — |
 | P1, P4, P7 | Not yet | P1 with Lighthouse in M0 PR 5; P7 at each milestone exit |
-| P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails. Scripts that load later are not counted. **Review only:** that a higher number comes with a decision record |
+| P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails, and so does a language of a page. Fonts are counted for pages with HTML. Scripts that load later are not counted. **Review only:** that a higher number comes with a decision record |
 | P3, P6 | Review | — |
 | P5 | Partly | Biome rejects `<img>`; dimensions are left to review |
 | G1, G3, G4 | Review | — |
@@ -202,6 +202,7 @@ Checked with `astryx component` and `astryx search` in 0.7.35. These stay allowe
 
 - `form`: Astryx's own docs for `FormLayout` say to wrap it in a native `<form>`. `fieldset` and `legend` for a group of controls that is not one component.
 - `article`, `address`, `search`, `hgroup`, `figure` and `figcaption`: Astryx renders no such element for general use.
+- `bdi`: text whose direction or language differs from the text around it. `Text` takes neither `lang` nor `dir`.
 - `em`, `i`, `u`, `mark`, `sub`, `sup`, `del`, `ins`, `abbr`, `cite`, `q`, `samp`, `var` and `output`: `Text` has a weight and a strikethrough, but none of these meanings.
 - `video`, `audio`, `picture`, `iframe` and `canvas`: `Lightbox` shows media only in an overlay.
 
@@ -215,9 +216,10 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 - **Style values:** a raw value in a local `const`, in `defineVars` or in `createTheme`; named colours, `color-mix()` and viewport units in `stylex.create`; the units `ch` and `in`; computed values such as `6 + 7`; computed style keys.
 - **Stylesheets:** `CSSStyleSheet.insertRule`, and `preinit` from `react-dom` with another stylesheet.
 - **Scripts and HTML:** `dangerouslySetInnerHTML` passed through a spread, `preinit` and `preload` from `react-dom` with a script, `import 'next/script.js'`, `document.createElement('script')`, `<iframe srcDoc>`, `new Function(…)`, `insertAdjacentHTML?.(…)`, ``el[`innerHTML`]``, and `Object.assign(element, { innerHTML })` or `Reflect.set`.
-- **Cookies:** `Object.assign(document, { cookie })`, and `Reflect.set(document, 'cookie', …)`.
+- **Cookies:** `Object.assign(document, { cookie })`, and `Reflect.set(document, 'cookie', …)`. For the `cookieStore`: `globalThis.window.cookieStore`, `window.window.cookieStore`, `parent.cookieStore`, `document.defaultView?.cookieStore`, and `const w = window; w.cookieStore`.
+- **Copy:** a text in a variable, in an array, in a function's return value or in a property with another name, such as `const text = 'Save'`; the props `value`, `content` and `name`; `aria-label` passed through a spread; and an Arabic text in a component, which the search for Latin letters does not see either.
 - **Budgets:** `next/dynamic` with `ssr: false` and other scripts that load later, and a number raised without a decision.
-- **Gates:** the command of a gate in a `package.json`, such as `budgets` or `test:e2e`, can be changed to something that always passes. Only the list of gates in `pnpm check` and the `inputs` and `dependsOn` of `turbo.json` are fixed.
+- **Gates:** the command of a gate in a `package.json`, such as `budgets` or `test:e2e`, can be changed to something that always passes. Only the list of gates in `pnpm check` and the settings of `turbo.json` named above are fixed.
 - **StyleX import:** `require`, and StyleX destructured or assigned to another name.
 - **Network:** `const g = globalThis; g.fetch(…)`, `Reflect.get(globalThis, 'fetch')`, `document.defaultView?.fetch`, `globalThis.window.fetch`, and `fetch` destructured in a parameter; `declare const fetch` in `domain`. `sendBeacon`, `EventSource` and `WebSocket` are not covered, because rule D2 names `fetch`; the first use of one needs a decision.
 - **Formatting:** `toLocaleDateString` that was destructured first, and `global.Intl`.
@@ -237,6 +239,7 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 | `apps/web/src/astryx-themes.ts`, `apps/web/src/themes/gaffyard/gaffyard.*` | Biome, unused exports in knip; the CSS file also the stylesheet check | Generated, and compared with what the Astryx CLI generates |
 | `*.md`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` | Biome | Not formatted by it |
 | `apps/web/src/shared/api/api-client.ts` | `fetch` restrictions | The one place that calls it (D2) |
+| `apps/web/src/shared/i18n/messages`, `*.test.ts`, `*.test.tsx`, `*.mjs` | Hard-coded copy | The catalogues themselves, tests, and the generated description of the brand theme (DEC-39) |
 | `apps/web/src/shared/i18n`, `packages/ui/src/Money.tsx` | `Intl` restrictions | The shared formatters (I2). In `Money.tsx` only the bare `Intl` is allowed |
 | `packages/domain/src/money.ts`, `*.test.ts`, `*.test.tsx` | Money arithmetic | The helpers themselves, and tests |
 | `apps/web/src/app/[tenant]/[locale]/layout.tsx` | Stylesheet imports | Imports `globals.css` |

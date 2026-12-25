@@ -2,10 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { tenants } from './tenants.ts';
 
 describe('the demo tenants', () => {
-  it('are a US house in USD and a Gulf house in AED (decision Y4)', () => {
-    expect(tenants.map(({ defaultLocale, currency }) => [defaultLocale, currency])).toEqual([
-      ['en', 'USD'],
-      ['ar', 'AED'],
+  it('are a US house and a Gulf house with their languages, currency and time (decision Y4)', () => {
+    expect(
+      tenants.map(({ defaultLocale, locales, currency, timeZone }) => ({
+        defaultLocale,
+        locales,
+        currency,
+        timeZone,
+      })),
+    ).toEqual([
+      {
+        defaultLocale: 'en',
+        locales: ['en'],
+        currency: 'USD',
+        timeZone: 'America/Los_Angeles',
+      },
+      {
+        defaultLocale: 'ar',
+        locales: ['ar', 'en'],
+        currency: 'AED',
+        timeZone: 'Asia/Dubai',
+      },
     ]);
   });
 

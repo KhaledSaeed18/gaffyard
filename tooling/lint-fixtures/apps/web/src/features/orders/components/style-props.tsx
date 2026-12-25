@@ -7,10 +7,10 @@ const name = 'card';
 export function StyleProps() {
   return (
     <>
-      <Card style={color}>text</Card> {/* expect: no-style-props */}
-      <Card className="card">text</Card> {/* expect: no-style-props */}
-      <Card className={name}>text</Card> {/* expect: no-style-props */}
-      <main style={color}>text</main> {/* expect: noInlineStyles, no-style-props, noRestrictedElements */}
+      <Card style={color}>1</Card> {/* expect: no-style-props */}
+      <Card className="card">1</Card> {/* expect: no-style-props */}
+      <Card className={name}>1</Card> {/* expect: no-style-props */}
+      <main style={color}>1</main> {/* expect: noInlineStyles, no-style-props, noRestrictedElements */}
     </>
   );
 }

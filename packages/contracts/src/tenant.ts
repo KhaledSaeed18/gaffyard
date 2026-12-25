@@ -47,6 +47,21 @@ export const colorModeSchema = z.enum(['light', 'dark', 'system']);
 
 export type ColorMode = z.infer<typeof colorModeSchema>;
 
+/** An IANA name such as `Asia/Dubai`. An offset would be wrong for half a year where clocks change. */
+const timeZoneSchema = z
+  .string()
+  .regex(/^[A-Z]\w+(?:\/[\w+-]+)+$/)
+  .refine(isKnownTimeZone, 'This time zone does not exist');
+
+function isKnownTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const tenantThemeSchema = z
   .object({
     preset: themePresetSchema,
@@ -65,9 +80,22 @@ export const tenantSchema = z
     name: z.string().trim().min(1),
     /** Every host the tenant is served on. The first is the primary one, for links from outside. */
     hosts: z.array(hostSchema).min(1).readonly(),
+    /** The languages of the site. A path with any other is a 404. */
+    locales: z
+      .array(localeSchema)
+      .min(1)
+      .refine((locales) => new Set(locales).size === locales.length, 'A locale is there twice')
+      .readonly(),
+    /** For a path that names no locale. */
     defaultLocale: localeSchema,
+    /** Dates and times are shown in it, wherever the visitor is (rule T8). */
+    timeZone: timeZoneSchema,
     currency: currencySchema,
     theme: tenantThemeSchema,
+  })
+  .refine(({ locales, defaultLocale }) => locales.includes(defaultLocale), {
+    path: ['defaultLocale'],
+    message: 'The default locale is not one of the locales',
   })
   .readonly();
 

@@ -6,7 +6,9 @@ const tenant = {
   slug: 'northlight',
   name: 'Northlight',
   hosts: ['northlight.gaffyard.example'],
+  locales: ['en', 'ar'],
   defaultLocale: 'en',
+  timeZone: 'America/Los_Angeles',
   currency: 'USD',
   theme: { preset: 'gaffyard', accent: '#1d4ed8', defaultMode: 'system' },
 };
@@ -62,8 +64,32 @@ describe('tenantSchema', () => {
     expect(accepts({ theme: { ...tenant.theme, ...change } })).toBe(false);
   });
 
+  it.each([
+    ['no locale', { locales: [] }],
+    ['a locale of another product', { locales: ['en', 'fr'] }],
+    ['a locale twice', { locales: ['en', 'en'] }],
+    ['a default locale that is not offered', { locales: ['ar'] }],
+  ])('rejects %s', (_name, change) => {
+    expect(accepts(change)).toBe(false);
+  });
+
+  it.each(['Asia/Dubai', 'America/Argentina/Buenos_Aires', 'Etc/GMT+4'])(
+    'accepts the time zone %j',
+    (timeZone) => {
+      expect(accepts({ timeZone })).toBe(true);
+    },
+  );
+
+  it.each(['', '+04:00', 'GST', 'Dubai', 'asia/dubai', 'Asia/Atlantis'])(
+    'rejects the time zone %j',
+    (timeZone) => {
+      expect(accepts({ timeZone })).toBe(false);
+    },
+  );
+
   it('is read-only and has a branded id', () => {
     expectTypeOf<Tenant['id']>().toEqualTypeOf<TenantId>();
     expectTypeOf<Tenant['hosts']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<Tenant['locales']>().toEqualTypeOf<readonly ('en' | 'ar')[]>();
   });
 });

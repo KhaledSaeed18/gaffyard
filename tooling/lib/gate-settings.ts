@@ -41,18 +41,31 @@ const agreedKnipSettings: readonly string[] = [
   'workspaces.packages/ui.postcss: true',
 ];
 
-/** Narrower inputs let Turborepo take an old result from its cache, although a file has changed. */
+/** What `next.config.ts` and the app read. A build with another value is another build. */
+const deploymentVariables =
+  'NEXT_PUBLIC_SITE_URL, DEFAULT_TENANT, VERCEL_ENV, VERCEL_PROJECT_PRODUCTION_URL, VERCEL_BRANCH_URL, VERCEL_URL';
+
+/**
+ * Without one of these, Turborepo can take an old result from its cache, although a file or a variable
+ * has changed.
+ */
 const agreedTurboSettings: readonly string[] = [
+  'globalDependencies: tsconfig.base.json, tooling/**, .node-version',
+  'globalPassThroughEnv: PLAYWRIGHT_BROWSERS_PATH',
   'tasks.transit.dependsOn: ^transit',
   'tasks.typecheck.dependsOn: transit',
+  `tasks.typecheck.env: ${deploymentVariables}`,
   'tasks.test.dependsOn: transit',
   'tasks.integration.dependsOn: transit',
   'tasks.build.dependsOn: transit, typecheck',
+  `tasks.build.env: ${deploymentVariables}`,
   'tasks.build.inputs: $TURBO_DEFAULT$, .env*',
   'tasks.budgets.dependsOn: build',
+  `tasks.budgets.env: ${deploymentVariables}`,
   'tasks.budgets.inputs: $TURBO_DEFAULT$, .env*',
   'tasks.doctor.dependsOn: build',
   'tasks.test:e2e.dependsOn: build',
+  `tasks.test:e2e.env: ${deploymentVariables}`,
   'tasks.test:e2e.inputs: $TURBO_DEFAULT$, .env*',
 ];
 
@@ -85,7 +98,7 @@ export function knipKeyProblems(
 
 export function turboProblems(config: unknown): string[] {
   const found = settings(config, []).filter((line) =>
-    /^tasks\..+\.(?:inputs|dependsOn): /.test(line),
+    /^(?:global\w+|tasks\..+\.(?:inputs|dependsOn|env|passThroughEnv)): /.test(line),
   );
   return agreedListProblems('turbo.json', found, agreedTurboSettings, listedIn);
 }

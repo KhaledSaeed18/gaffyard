@@ -4,17 +4,28 @@ interface Weight {
   readonly css: number;
 }
 
+/** Font files are compressed already, so these are the bytes of the files themselves. */
+interface PageWeight extends Weight {
+  readonly font: number;
+}
+
 /**
  * How a route is checked. A route without HTML in the build must say so here, so that it is a visible
  * decision and not an oversight of the gate.
  *
- * - `Weight`: every prerendered page of the route, by the scripts and stylesheets in its HTML.
+ * - `PageWeight`: every prerendered page of the route, by the scripts and stylesheets in its HTML and
+ *   the fonts in its stylesheets.
+ * - `byLanguage`: the same with a budget for each `lang`, because some languages need more.
  * - `from: 'manifests'`: the route has no HTML of its own in the build, because it is rendered on
  *   request or ends in `notFound()`. Next.js's manifests say what it loads.
  * - `'error shell'`: only the empty page that Next.js sends when rendering failed. Not measured, so it
  *   is for `/_global-error` alone. A page that ends in `notFound()` still loads its scripts.
  */
-export type Budget = Weight | (Weight & { readonly from: 'manifests' }) | 'error shell';
+export type Budget =
+  | PageWeight
+  | { readonly byLanguage: Readonly<Record<string, PageWeight>> }
+  | (Weight & { readonly from: 'manifests' })
+  | 'error shell';
 
 export interface Measurement {
   /** The route, such as `/[tenant]/[locale]`. */
@@ -22,7 +33,10 @@ export interface Measurement {
   /** The page, such as `/northlight/en`, or the route again when the manifests were read. */
   readonly name: string;
   readonly source: 'html' | 'error shell' | 'manifests';
-  readonly weight: Weight;
+  /** The `lang` of the HTML. */
+  readonly language?: string;
+  /** The manifests do not say which fonts a page can load. */
+  readonly weight: Weight & Partial<PageWeight>;
 }
 
 /** Next.js sends this instead of a page whose rendering ended with `notFound()` or an error. */
@@ -43,6 +57,61 @@ export function firstLoadAssets(html: string): { js: string[]; css: string[] } {
     js: urls(/^<script|\sas="script"|\srel="modulepreload"/),
     css: urls(/\srel="stylesheet"/),
   };
+}
+
+export function languageOf(html: string): string {
+  return /<html\b[^>]*\slang="([^"]+)"/.exec(html)?.[1] ?? '';
+}
+
+/** A letter of each script that a page in the language has. English names occur in every language. */
+const letters: Readonly<Record<string, readonly string[]>> = { en: ['a'], ar: ['a', 'ب'] };
+
+/**
+ * The font files that a page can load, as they are written in its stylesheets. A browser takes each
+ * letter from the first family of the theme that has it, for body text and for headings. All weights of
+ * that family count, although it loads only those on the page, so this is the most it can be.
+ */
+export function fontFiles(css: string, language: string): string[] {
+  const known = letters[language];
+  if (known === undefined) {
+    throw new Error(
+      `No letter of the language "${language}" is known, so this gate needs an update`,
+    );
+  }
+  const faces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, face = '']) => ({
+    family: familyName(/font-family:([^;]+)/.exec(face)?.[1] ?? ''),
+    file: /url\(["']?([^"')]+)/.exec(face)?.[1] ?? '',
+    has: (letter: string) => hasCharacter(face, letter.codePointAt(0) ?? 0),
+  }));
+  const files = [...css.matchAll(/--font-family-(?:body|heading):([^;}]+)/g)].flatMap(
+    ([, stack = '']) =>
+      known.flatMap((letter) => {
+        const usable = faces.filter((face) => face.has(letter));
+        const first = stack
+          .split(',')
+          .map(familyName)
+          .find((name) => usable.some(({ family }) => family === name));
+        return usable.filter(({ family }) => family === first).map(({ file }) => file);
+      }),
+  );
+  return [...new Set(files)];
+}
+
+const familyName = (name: string) => name.trim().replace(/^["']|["']$/g, '');
+
+/** Whether the `unicode-range` of a face has the character. A face without one has every character. */
+function hasCharacter(face: string, code: number): boolean {
+  const ranges = /unicode-range:([^;]+)/.exec(face)?.[1];
+  return (
+    ranges === undefined ||
+    ranges.split(',').some((range) => {
+      const [first = '', last = first] = range.trim().replace(/^U\+/i, '').split('-');
+      // `U+6??` is short for `U+600-6FF`.
+      const start = Number.parseInt(first.replaceAll('?', '0'), 16);
+      const end = Number.parseInt(last.replaceAll('?', 'F'), 16);
+      return start <= code && code <= end;
+    })
+  );
 }
 
 /**
@@ -160,22 +229,52 @@ function routeProblems(
     ...shells.map(
       ({ name }) => `${name}: is an error shell, so its size says nothing about ${route}`,
     ),
-    ...overBudget(budget, pages, route),
+    ...('byLanguage' in budget
+      ? overLanguageBudgets(budget.byLanguage, pages, route)
+      : overBudget(budget, pages, route)),
   ];
 }
 
-function overBudget(budget: Weight, measurements: readonly Measurement[], route: string): string[] {
+function overLanguageBudgets(
+  budgets: Readonly<Record<string, PageWeight>>,
+  pages: readonly Measurement[],
+  route: string,
+): string[] {
+  return [
+    ...pages
+      .filter(({ language = '' }) => !Object.hasOwn(budgets, language))
+      .map(({ name, language }) => `${name}: has no budget for the language "${language}"`),
+    ...Object.entries(budgets).flatMap(([language, budget]) =>
+      overBudget(
+        budget,
+        pages.filter((page) => page.language === language),
+        `${route} in "${language}"`,
+      ),
+    ),
+  ];
+}
+
+function overBudget(
+  budget: Weight & Partial<PageWeight>,
+  measurements: readonly Measurement[],
+  route: string,
+): string[] {
   const kilobytes = (bytes: number) => `${(bytes / 1000).toFixed(1)} kB`;
   if (measurements.length === 0) {
     return [`${route}: nothing was measured; a route without HTML needs "from: 'manifests'"`];
   }
   return measurements.flatMap(({ name, weight }) =>
-    (['js', 'css'] as const).flatMap((kind) => {
-      if (weight[kind] === 0 && budget[kind] > 0) {
+    (['js', 'css', 'font'] as const).flatMap((kind) => {
+      const { [kind]: size = 0 } = weight;
+      const { [kind]: limit } = budget;
+      if (limit === undefined) {
+        return [];
+      }
+      if (size === 0 && limit > 0) {
         return [`${name}: no ${kind} found, so this gate needs an update`];
       }
-      return weight[kind] > budget[kind]
-        ? [`${name}: ${kilobytes(weight[kind])} ${kind}, budget ${kilobytes(budget[kind])}`]
+      return size > limit
+        ? [`${name}: ${kilobytes(size)} ${kind}, budget ${kilobytes(limit)}`]
         : [];
     }),
   );

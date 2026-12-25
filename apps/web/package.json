@@ -29,6 +29,7 @@
     "@gaffyard/ui": "workspace:*",
     "@stylexjs/stylex": "catalog:",
     "next": "catalog:",
+    "next-intl": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "server-only": "catalog:",

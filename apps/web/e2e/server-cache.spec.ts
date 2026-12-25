@@ -46,30 +46,42 @@ const files = () =>
 
 const families = [
   '/api/tenant-theme/',
-  '/api/tenant-theme/sahra-',
+  '/api/tenant-theme/sahra.ar-',
   '/api/',
   '/_next/',
   '/_next/static/',
   '/en/',
   '/en/orders/',
+  '/ar/',
+  '/ar/orders/',
   '/',
 ] as const;
+/** Northlight, the default tenant, has no Arabic: there each path under `/ar` is an unknown page. */
+const hosts = ['localhost', 'sahra.localhost'];
 
-async function expectUncached(request: APIRequestContext, url: string, status = 404) {
-  const response = await request.get(`${origin}${url}`);
-  expect(response.status(), url).toBe(status);
-  expect(response.headers()['cache-control'] ?? '', url).not.toMatch(/s-maxage|public|immutable/);
+async function expectUncached(
+  request: APIRequestContext,
+  url: string,
+  host = 'localhost',
+  status = 404,
+) {
+  const response = await request.get(`${origin}${url}`, { headers: { host } });
+  const name = `${host}${url}`;
+  expect(response.status(), name).toBe(status);
+  expect(response.headers()['cache-control'] ?? '', name).not.toMatch(/s-maxage|public|immutable/);
 }
 
 /** An old stylesheet name, which gets the current CSS. */
 const staleName = (index: number) =>
-  `/api/tenant-theme/sahra-${index.toString(16).padStart(12, '0')}.css`;
+  `/api/tenant-theme/sahra.ar-${index.toString(16).padStart(12, '0')}.css`;
 
 test('requests for unknown paths and old stylesheet names store nothing', async ({ request }) => {
-  for (const family of families) {
-    await expectUncached(request, `${family}first`);
+  for (const host of hosts) {
+    for (const family of families) {
+      await expectUncached(request, `${family}first`, host);
+    }
   }
-  await expectUncached(request, staleName(requestsPerFamily), 200);
+  await expectUncached(request, staleName(requestsPerFamily), 'localhost', 200);
   const before = files();
   const logBefore = log;
   // A name that is no valid file name, and one that is too long for one.
@@ -78,15 +90,23 @@ test('requests for unknown paths and old stylesheet names store nothing', async 
     names.push(`junk${index}`);
   }
   const requests = [
-    ...families.flatMap((family) => names.map((name) => [`${family}${name}`, 404] as const)),
-    ...Array.from({ length: requestsPerFamily }, (_, index) => [staleName(index), 200] as const),
+    ...hosts.flatMap((host) =>
+      families.flatMap((family) => names.map((name) => [`${family}${name}`, host, 404] as const)),
+    ),
+    ...Array.from(
+      { length: requestsPerFamily },
+      (_, index) => [staleName(index), 'localhost', 200] as const,
+    ),
   ];
   // In groups, because the server refuses hundreds of connections at once.
   for (let start = 0; start < requests.length; start += 50) {
     const group = requests.slice(start, start + 50);
-    await Promise.all(group.map(([url, status]) => expectUncached(request, url, status)));
+    await Promise.all(
+      group.map(([url, host, status]) => expectUncached(request, url, host, status)),
+    );
   }
-  await expectUncached(request, '/en/%zz', 400);
+  await expectUncached(request, '/en/%zz', 'localhost', 400);
+  await expectUncached(request, '/ar/%zz', 'sahra.localhost', 400);
   // Next.js writes files after it has sent the response.
   await new Promise((resolve) => setTimeout(resolve, 1000));
   expect(files()).toEqual(before);

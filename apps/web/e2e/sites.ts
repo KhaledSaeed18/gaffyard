@@ -1,0 +1,103 @@
+import { type BrowserContext, expect, type Page } from '@playwright/test';
+
+/** What a visitor sees of each demo tenant in each language that it offers. */
+const english = {
+  locale: 'en',
+  dir: 'ltr',
+  tagline: 'Cinema and AV equipment for rent.',
+  exampleRate: 'Example day rate',
+  newTab: '(opens in new tab)',
+  notFound: 'Page not found',
+  goHome: 'Go to the home page',
+  modes: { light: 'Light', dark: 'Dark', system: 'System' },
+} as const;
+const arabic = {
+  locale: 'ar',
+  dir: 'rtl',
+  tagline: 'معدات السينما والصوت والصورة للإيجار.',
+  exampleRate: 'مثال على الأجرة اليومية',
+  newTab: '(يُفتح في علامة تبويب جديدة)',
+  notFound: 'الصفحة غير موجودة',
+  goHome: 'الانتقال إلى الصفحة الرئيسية',
+  modes: { light: 'فاتح', dark: 'داكن', system: 'حسب النظام' },
+} as const;
+
+/** Each with the page background of its theme. */
+export const northlight = {
+  slug: 'northlight',
+  name: 'Northlight Cine Rental',
+  origin: 'http://northlight.gaffyard.example:3300',
+  accent: 'rgb(29, 78, 216)',
+  defaultMode: 'system',
+  background: { light: 'rgb(241, 241, 241)', dark: 'rgb(27, 27, 27)' },
+  defaultLocale: 'en',
+  languages: ['en'],
+} as const;
+/** Its default mode is dark, whatever the system says. */
+export const sahra = {
+  slug: 'sahra',
+  name: 'Sahra Studio Rentals',
+  origin: 'http://sahra.gaffyard.example:3300',
+  accent: 'rgb(15, 118, 110)',
+  defaultMode: 'dark',
+  background: { light: 'rgb(240, 240, 247)', dark: 'rgb(16, 16, 24)' },
+  defaultLocale: 'ar',
+  languages: ['ar', 'en'],
+} as const;
+
+export const sites = [
+  {
+    ...english,
+    tenant: northlight,
+    title: 'Cinema and AV equipment rental | Northlight Cine Rental',
+    description: 'Cinema and AV equipment from Northlight Cine Rental.',
+    price: '$485.00',
+    // The example starts late in the evening in UTC, which is still the day before in the US.
+    rental: 'A rental of 3 days from January 3, 2027 costs $485.00 for each day.',
+  },
+  {
+    ...english,
+    tenant: sahra,
+    title: 'Cinema and AV equipment rental | Sahra Studio Rentals',
+    description: 'Cinema and AV equipment from Sahra Studio Rentals.',
+    price: 'AED 485.00',
+    rental: 'A rental of 3 days from January 4, 2027 costs AED 485.00 for each day.',
+  },
+  {
+    ...arabic,
+    tenant: sahra,
+    title: 'تأجير معدات السينما والصوت والصورة | Sahra Studio Rentals',
+    description: 'معدات السينما والصوت والصورة من Sahra Studio Rentals.',
+    price: '485.00 د.إ.',
+    rental: 'استئجار لمدة 3 أيام ابتداءً من 4 يناير 2027 يكلّف 485.00 د.إ. عن كل يوم.',
+  },
+] as const;
+
+/** The text of a page without the invisible marks around an amount, and with plain spaces. */
+export const plainText = (text: string) =>
+  text.replace(/[\u061c\u200e\u200f]/g, '').replace(/\s+/g, ' ');
+
+export async function choose(
+  mode: 'light' | 'dark' | 'system',
+  context: BrowserContext,
+  origin: string,
+) {
+  await context.addCookies([{ name: 'gy-mode', value: mode, url: origin }]);
+}
+
+/** Everything the browser complains about, among it violations of the Content-Security-Policy. */
+export function collectProblems(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('console', (message) => problems.push(message.text()));
+  page.on('pageerror', (error) => problems.push(String(error)));
+  return problems;
+}
+
+export async function expectHydrated(page: Page) {
+  await expect(async () => {
+    const hydrated = await page
+      .locator('h1')
+      .evaluate((heading) => Object.keys(heading).some((key) => key.startsWith('__react')));
+    expect(hydrated).toBe(true);
+  }).toPass();
+}
