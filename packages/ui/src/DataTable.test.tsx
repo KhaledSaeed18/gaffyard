@@ -294,7 +294,7 @@ describe('DataTable', () => {
     ['ar', 'المستودع الرئيسي'],
   ] as const)('does not break words on a narrow screen: %s', async (locale, text) => {
     await page.viewport(320, 600);
-    const columns = ['a', 'b', 'c', 'd'].map((key) => ({
+    const columns = ['a', 'b', 'c', 'd', 'e', 'f'].map((key) => ({
       key,
       header: 'المدينة',
       renderCell: () => <Text>{text}</Text>,

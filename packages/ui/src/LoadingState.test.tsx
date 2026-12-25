@@ -11,9 +11,16 @@ describe('LoadingState', () => {
   });
 
   it('leaves what other components announce alone when it goes away', async () => {
-    const screen = await renderInTheme(<LoadingState label="Loading locations" />);
-    await screen.rerender(<EmptyState title="No locations yet" headingLevel={2} />);
+    const empty = <EmptyState key="empty" title="No locations yet" headingLevel={2} />;
+    const screen = await renderInTheme([
+      <LoadingState key="loading" label="Loading locations" />,
+      empty,
+    ]);
     await expect.poll(announcements).toContain('No locations yet');
+    await screen.rerender([empty]);
+    // A message, also an empty one, is written in the next frame.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(announcements()).toContain('No locations yet');
   });
 
   it('is marked as busy and has its label in the page', async () => {
