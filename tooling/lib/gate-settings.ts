@@ -41,6 +41,21 @@ const agreedKnipSettings: readonly string[] = [
   'workspaces.packages/ui.postcss: true',
 ];
 
+/** Narrower inputs let Turborepo take an old result from its cache, although a file has changed. */
+const agreedTurboSettings: readonly string[] = [
+  'tasks.transit.dependsOn: ^transit',
+  'tasks.typecheck.dependsOn: transit',
+  'tasks.test.dependsOn: transit',
+  'tasks.integration.dependsOn: transit',
+  'tasks.build.dependsOn: transit, typecheck',
+  'tasks.build.inputs: $TURBO_DEFAULT$, .env*',
+  'tasks.budgets.dependsOn: build',
+  'tasks.budgets.inputs: $TURBO_DEFAULT$, .env*',
+  'tasks.doctor.dependsOn: build',
+  'tasks.test:e2e.dependsOn: build',
+  'tasks.test:e2e.inputs: $TURBO_DEFAULT$, .env*',
+];
+
 /** `pnpm check` runs every task, and only through `turbo run`, where one failure fails the command. */
 export function checkScriptProblems(manifest: { scripts?: { check?: string } }): string[] {
   const command = manifest.scripts?.check ?? '';
@@ -57,6 +72,22 @@ export function checkScriptProblems(manifest: { scripts?: { check?: string } }):
 
 export function knipProblems(config: unknown): string[] {
   return agreedListProblems('knip.json', settings(config, []), agreedKnipSettings, listedIn);
+}
+
+/** Settings of knip in a `package.json` count as much as those in `knip.json`. */
+export function knipKeyProblems(
+  manifests: readonly { readonly file: string; readonly content: object }[],
+): string[] {
+  return manifests
+    .filter(({ content }) => 'knip' in content)
+    .map(({ file }) => `${file}: the settings of knip belong in knip.json`);
+}
+
+export function turboProblems(config: unknown): string[] {
+  const found = settings(config, []).filter((line) =>
+    /^tasks\..+\.(?:inputs|dependsOn): /.test(line),
+  );
+  return agreedListProblems('turbo.json', found, agreedTurboSettings, listedIn);
 }
 
 /** One line for each setting, with the path to it. */

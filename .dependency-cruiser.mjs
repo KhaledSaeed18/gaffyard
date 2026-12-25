@@ -138,7 +138,7 @@ export default {
     {
       name: 'tenant-records-only-on-server',
       comment:
-        'The records of all tenants must not reach a browser (DEC-36). tenants.server.ts is guarded by server-only; next.config.ts, which cannot load it, reads env.schema.ts.',
+        'The records of all tenants must not reach a browser (DEC-36). tenants.server.ts is guarded by server-only; next.config.ts, which cannot load it, reads env.schema.ts. Modules of mock-api are not exempt, because a browser may load them: one that only a server loads is added here by name.',
       severity: 'error',
       from: {
         path: '^(apps|packages)/',
@@ -146,7 +146,6 @@ export default {
           `${web}/shared/tenant/tenants\\.server\\.ts$`,
           `${web}/env\\.schema\\.ts$`,
           '^apps/web/e2e/',
-          '^packages/mock-api/src/',
           '\\.test\\.ts$',
         ],
       },

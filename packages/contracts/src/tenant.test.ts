@@ -32,8 +32,12 @@ describe('tenantSchema', () => {
     },
   );
 
-  it.each(['api', '_next', 'en', 'ar', 'www'])('rejects the reserved slug %j', (slug) => {
+  it.each(['api', 'www', '_next'])('rejects the reserved slug %j', (slug) => {
     expect(accepts({ slug })).toBe(false);
+  });
+
+  it.each(['en', 'ar'])('accepts the slug %j, which no public path contains', (slug) => {
+    expect(accepts({ slug })).toBe(true);
   });
 
   it.each([

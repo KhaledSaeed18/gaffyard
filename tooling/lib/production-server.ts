@@ -7,6 +7,7 @@ export interface ProductionServer {
 }
 
 const millisecondsToStart = 30_000;
+const millisecondsToAnswer = 10_000;
 
 /**
  * Runs `next start` for the build in the current folder. It is for files such as stylesheets: the pages
@@ -47,7 +48,19 @@ export async function startProductionServer(): Promise<ProductionServer> {
 }
 
 async function read(url: URL): Promise<Uint8Array> {
-  const response = await fetch(url, { redirect: 'error' });
+  const signal = AbortSignal.timeout(millisecondsToAnswer);
+  try {
+    return await download(url, signal);
+  } catch (error) {
+    if (signal.aborted) {
+      throw new Error(`${url.pathname} got no answer within ${millisecondsToAnswer} ms`);
+    }
+    throw error;
+  }
+}
+
+async function download(url: URL, signal: AbortSignal): Promise<Uint8Array> {
+  const response = await fetch(url, { redirect: 'error', signal });
   if (!response.ok) {
     throw new Error(`${url.pathname} answers with status ${response.status}`);
   }

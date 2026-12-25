@@ -73,10 +73,6 @@ describe('budgetProblems', () => {
     [measured(200, 100, 'html'), budget],
     [measured(200, 100, 'manifests'), fromManifests],
     [[...measured(9, 0, 'error shell'), ...measured(200, 100, 'manifests')], fromManifests],
-    [
-      [...measured(999, 0, 'error shell'), ...measured(999, 0, 'manifests')],
-      'error shell' as const,
-    ],
   ])('accepts %j for %j', (measurements, limit) => {
     expect(budgetProblems([route], measurements, { [route]: limit })).toEqual([]);
   });
@@ -88,13 +84,6 @@ describe('budgetProblems', () => {
     ['a page without stylesheets', measured(200, 0, 'html'), budget, 'no css found'],
     ['too much in the manifests', measured(201, 1, 'manifests'), fromManifests, 'js, budget'],
     ['HTML where none was expected', measured(1, 1, 'html'), fromManifests, 'now has HTML'],
-    ['HTML instead of an error shell', measured(1, 1, 'html'), 'error shell' as const, 'no longer'],
-    [
-      'a page rendered on request instead of an error shell',
-      measured(1, 1, 'manifests'),
-      'error shell' as const,
-      'no longer',
-    ],
     [
       'a page rendered on request without the marker',
       measured(1, 1, 'manifests'),
@@ -111,6 +100,29 @@ describe('budgetProblems', () => {
     expect(budgetProblems([route], measurements, { [route]: limit })).toEqual([
       expect.stringContaining(message),
     ]);
+  });
+
+  describe('with the marker for an error shell', () => {
+    const problems = (route: string, sources: readonly ('html' | 'error shell' | 'manifests')[]) =>
+      budgetProblems(
+        [route],
+        sources.map((source) => ({ route, name: route, source, weight: { js: 999, css: 0 } })),
+        { [route]: 'error shell' },
+      );
+
+    it('accepts the error page of Next.js, whatever its size', () => {
+      expect(problems('/_global-error', ['error shell', 'manifests'])).toEqual([]);
+    });
+
+    it.each([[['html']], [['manifests']]] as const)('rejects it when it is %j', (sources) => {
+      expect(problems('/_global-error', sources)).toEqual([expect.stringContaining('no longer')]);
+    });
+
+    it('rejects every other page, also one that ends in notFound()', () => {
+      expect(problems('/[tenant]', ['error shell', 'manifests'])).toEqual([
+        expect.stringContaining('only /_global-error'),
+      ]);
+    });
   });
 
   it('rejects a route without a budget and a budget without a route', () => {

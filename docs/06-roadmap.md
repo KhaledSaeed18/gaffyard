@@ -43,15 +43,20 @@ PR 1 is a one-time exception to the size target of rule G3. The gates depend on 
 Risks for the next PRs:
 
 - **Theme studio and tenant assets:** `X-Frame-Options: DENY` blocks an iframe preview in the theme studio. Fonts, logos and stylesheets of a tenant on another origin will violate the Content-Security-Policy once it is enforced.
-- **PR 3, locales:** `ar` joins the table in `shared/i18n/locales.ts`. Until then the Gulf tenant, whose default locale is `ar`, is shown in English. The proxy already adds a missing locale prefix; next-intl's middleware has to take that over without losing the tenant rewrite.
+- **PR 3, locales:** `ar` joins the table in `shared/i18n/locales.ts`. Until then the Gulf tenant, whose default locale is `ar`, is shown in English. The proxy already adds a missing locale prefix; next-intl's middleware has to take that over without losing the tenant rewrite, in the one `proxy.ts`.
+- **PR 3, next-intl:** check whether it reads `X-Forwarded-Host`, which DEC-34 ignores, and whether it sets a cookie for the locale. A response with `Set-Cookie` is not kept by a CDN. Run `server-cache.spec.ts` with paths below `/ar/` too, and add `alternates.languages` beside the canonical address.
 - **PR 3, links:** typed routes know the internal paths with the tenant and not the public ones. They reject `/en` and accept any path with two or more segments, so the route helper is the only check of a link. The 404 page still needs a link to the home page.
 - **PR 3, copy:** the texts to move into the catalogs are in the metadata of `[tenant]/[locale]/layout.tsx`, the home page, `not-found.tsx` and `color-mode-switch.tsx`.
 - **PR 5, budgets:** an app shell adds to the JavaScript of every page, and 13 kB are left. So the shells need a decision about the budget first. `SegmentedControl` alone added 53 kB to the home page, because it brings Astryx's gesture and motion code.
 - **PR 3, Arabic digits:** pin the numbering system. If the locale data of Node.js and the browser differ, hydration can fail.
 - **PR 5, pages:** there is no `error.tsx` yet, and the page titles need a template with the name of the tenant.
 - **PR 4, root files:** the proxy redirects `/mockServiceWorker.js` to `/en/mockServiceWorker.js`, so the worker will not start. Each file at the root must be left out of the matcher when it is added; the same holds for `robots.txt`, `sitemap.xml`, the web app manifest and `/.well-known/`. The API prefix is left out already.
-- **PR 4, tenant records:** the mock API in the browser may need some tenant data, but the records in `packages/mock-api/src/tenants.ts` must not reach the browser (DEC-36). Give it its own data, or make a decision.
+- **PR 4, service worker file:** leave `/mockServiceWorker.js` out of the matcher with an exact match. The file is generated, so it needs an agreed exception in `biome.json`.
+- **PR 4, tenant records:** the handlers never import the records in `packages/mock-api/src/tenants.ts`, which must not reach the browser (DEC-36). The server layout passes the record of the current tenant as a prop, and the browser builds the mock API from it, as in `createMockApi({ tenant })`.
+- **PR 4, imports:** `mock-api-allowed-imports` does not allow MSW and Faker. Allow them with a decision, or keep MSW in `apps/web`.
+- **PR 4, paths:** the handlers match the prefix of the real API only, `/api/v1/`, so that `/api/tenant-theme/` still reaches the server. `app/api/[...path]` stays dynamic and answers with `no-store`.
 - **PR 4, mock API:** MSW under the Content-Security-Policy is untested, and the policy has no report endpoint.
+- **Storefront, structured data:** JSON-LD needs an inline script. Write one `JsonLd` component that escapes `<`, with an agreed exception of its own like that of DEC-35.
 - **Vercel previews:** the project must expose the system environment variables, and `VERCEL_URL` does not work with standard deployment protection.
 
 The Locations slice is complete only after PR 5, which adds the back-office shell it lives in and the signed-in roles its permissions are checked against.

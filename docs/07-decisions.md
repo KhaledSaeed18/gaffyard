@@ -164,7 +164,7 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 **Date.** 2026-12-25
 
-**Superseded in part by DEC-34** (`<tenant>.localhost` in every build) **and DEC-36** (what the hash covers, when the stylesheet is generated, what `useTheme` sees).
+**Superseded in part by DEC-34** (`<tenant>.localhost` in every build) **and DEC-36** (what the hash covers, when the stylesheet is generated, what an old name of it gets, what `useTheme` sees).
 
 **Context.** Astryx injects runtime theme CSS only after hydration, so a tenant accent flashes unless the server sends its CSS. That CSS is about 220 kB raw (12 kB gzip), too large to inline.
 
@@ -516,7 +516,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
   - `app/api/[...path]` answers every unknown path below `/api/` with a plain 404 that no cache stores. M0 PR 4 gives it the error format of the API.
   - The proxy leaves out only `/_next/static/`, `/_next/image`, `/api/` and `/favicon.ico`. Any other path below `/_next/` ends in the 404 of the tenant, for which one page is stored in all.
   - A rewrite in `next.config.ts` sends unknown names below `/_next/static/` to the same plain 404.
-  - `api`, `_next`, `www` and the locales are reserved, so no tenant can have them as its slug.
+  - `api` and `www` are reserved, so no tenant can have them as its slug. `_next` is no DNS label and is rejected for that reason. The locales are not reserved: a slug never appears in a public path, only in the path that the proxy rewrites to, where it always comes before the locale. Reserving them would also make an existing tenant invalid when its slug becomes the code of a new locale.
 - A path that is no valid URL, such as `/en/%zz`, gets status 400 from the proxy. Next.js would answer with 500 as soon as an app has a route with a parameter; `main` had none and answered 404.
 
 **Rulings of the tech lead, for later.**
@@ -533,7 +533,10 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 - When a page inside `[tenant]/[locale]` calls `notFound()`, Next.js sends an empty page with status 404 in this setup, and the browser renders the rest. Until the scripts have run, the page is blank and white, also in dark mode, and it stays blank without JavaScript. Only then does the visitor see the 404 of the tenant.
   - This will also apply to real pages that call `notFound()`, for example for a product that does not exist.
   - It does not apply to `/_not-found`, the page of Next.js for paths outside a tenant, such as `/favicon.ico`. That one is prerendered and readable without scripts, but it has no tenant.
-- `next start --hostname 127.0.0.1` does not work with this proxy: every page redirects without end. Next.js 16.5.3 gives the proxy `localhost` as the host of the URL, compares the rewritten URL with `127.0.0.1`, and sends the request through the proxy a second time. Without the option, or with `0.0.0.0`, it works.
+- An app that is bound to a loopback address does not work with this proxy: every page redirects without end.
+  - That is so for `next start --hostname 127.0.0.1`, for any other `127.x.x.x`, for `::1`, and for a standalone build with `HOSTNAME=127.0.0.1`. It is also so when a reverse proxy on the same machine is in front.
+  - The cause is in Next.js 16.5.3. It turns a loopback host into `localhost` in the URL that the proxy gets, compares the rewritten URL with the address it was started with, takes the rewrite for one to another server, and sends the request through the proxy a second time.
+  - To accept connections from the same machine only, use `--hostname localhost`, and `localhost` as the upstream of the reverse proxy too. Or keep the default, or `0.0.0.0`, behind a firewall.
 - Below `/api/` and `/_next/static/`, where the proxy does not run, a malformed path still gets status 500 from Next.js. Nothing is stored for it.
 
 **Evidence.**
@@ -552,7 +555,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 - `dangerouslySetInnerHTML` is allowed in `shared/theme/inline-script.tsx` and nowhere else. It is the one inline script of the project. Its text is a constant in that file, without any data of a tenant or a visitor, and the component takes no props, so it cannot run other code.
 - The other usual ways to add a script or HTML are rejected by lint: the `script` element, `next/script`, an assignment to `innerHTML` or `outerHTML`, and `insertAdjacentHTML`. Doc 05 section 11 lists what stays possible.
-- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else, and `cookieStore` is not allowed at all. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
+- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else, and the browser's `cookieStore` is not allowed at all. A variable of that name is, because the docs of Next.js use it for the result of `cookies()`. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
 - The cookie `gy-mode` holds `light`, `dark` or `system`. "System" is stored too, because the default mode of a tenant can be another one. The demo tenant Sahra has the default mode dark, so that the tests cover this.
 - Where a browser refuses access to cookies, as in a sandboxed frame, the page shows the default mode and a choice lasts until the page is left.
 - The script sets `data-theme` and also `data-astryx-scheme`. The second is private to Astryx, but the rules of a generated palette for coloured cards and secondary text depend on it. Without it, those parts follow the operating system until React starts.
@@ -585,12 +588,12 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 - The server gives the browser the theme object of the tenant, marked as built and without icons. The icons come from `neutral`; all presets have the same ones, and a unit test checks it.
 - The hash in the URL covers the generated CSS and nothing else. DEC-21 named the inputs (accent, Astryx version, brand theme version). The CSS follows from all of them, and also from the preset and the generator, and nobody has to remember to raise a version.
 - The layout loads the stylesheet with `preinit` from `react-dom`, which puts a blocking `<link>` into the static HTML. A `<link>` element would need a lint exception.
-- The route of the stylesheet runs on request, and the generated theme is remembered with `'use cache'`. It must not have `generateStaticParams`: with it, Next.js stores the answer for every name that anyone asks for, a 404 or a redirect included.
-  - The current file name of a tenant gets the CSS, which can be cached forever.
-  - An old file name of a known tenant is redirected (307, not cached) to the current one. HTML that is older than a change of the accent or than a deployment therefore keeps its styles, because the name of the theme in it stays the same.
+- The route of the stylesheet runs on request, and the generated theme is remembered with `'use cache'`. It must not have `generateStaticParams`: with it, Next.js stores the answer for every name that anyone asks for, a 404 included.
+  - The current file name of a tenant gets the CSS, which a browser and a CDN may keep for a year. The header has `s-maxage` as well as `max-age`, because Vercel's CDN keeps the response of a function only with it. Without it, every first visit would wait for a function before the first paint.
+  - An old file name of a known tenant gets the current CSS too, with `no-store`. HTML that is older than a change of the accent or than a deployment therefore keeps its styles, because the name of the theme in it stays the same. It is not a redirect to the current name: during a deployment, an old and a new server could send the browser back and forth.
   - Any other name is a 404 that no cache stores.
 - The preset `gothic` cannot be chosen for a tenant, because it has no light version and there is no way yet to fix the mode of a tenant. With another mode, its dark surfaces would get the accent colours for light ones. It stays registered with the CLI.
-- The records of all tenants stay on the server. `shared/tenant/tenants.server.ts`, guarded by `server-only`, is the one source for server code; a client component gets the few values it shows as props. dependency-cruiser rejects any other import of the records or of `preset-themes.ts`, and an end-to-end test looks for the ids, names, hosts and accents of the tenants in the scripts of the build. `env.schema.ts` reads the records as well, because `next.config.ts` cannot load a guarded module.
+- The records of all tenants stay on the server. `shared/tenant/tenants.server.ts`, guarded by `server-only`, is the one source for server code; a client component gets the few values it shows as props. dependency-cruiser rejects an import of the records or of `preset-themes.ts` by any other file, except tests. That includes the other modules of `packages/mock-api`, through which the records could reach a browser; one that only a server loads can be added to the rule by its name. An end-to-end test looks for the ids, names, hosts and accents of the tenants in the scripts of the build. `env.schema.ts` reads the records as well, because `next.config.ts` cannot load a guarded module.
 - The absolute URLs in the metadata of a page start with the primary host of its tenant, the first one in its record. The home page names it as the canonical address.
 - The generated theme files are committed, and the gate `themes` generates them again and compares.
 
@@ -605,7 +608,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 **Evidence.**
 
-- `apps/web/src/astryx-themes.test.ts`, `apps/web/src/shared/tenant/tenant-theme.test.ts`, `apps/web/e2e/tenants.spec.ts` (cache headers and the redirect; nothing is painted before the stylesheet is there), `apps/web/e2e/client-bundle.spec.ts`.
+- `apps/web/src/astryx-themes.test.ts`, `apps/web/src/shared/tenant/tenant-theme.test.ts`, `apps/web/e2e/tenants.spec.ts` (cache headers and an old name; nothing is painted before the stylesheet is there), `apps/web/e2e/client-bundle.spec.ts`.
 
 ### DEC-37 — Size budgets
 
@@ -692,7 +695,8 @@ It found these gaps:
 
 ### Not yet verified
 
-- Anything on Vercel or behind a CDN: preview builds, caching, the service worker, and tenant resolution on preview deployments.
+- Anything on Vercel or behind a CDN: preview builds, caching, the service worker, and tenant resolution on preview deployments. That Vercel's CDN keeps the stylesheet of a tenant because of `s-maxage` is known from its docs only.
+- An app bound to a loopback address (DEC-34) on Linux, and a real nginx in front of the app.
 - Demo-link override: a way for a link to select a tenant on a host that is not in the host map. Not built (DEC-34).
 - Safari and Firefox; every browser check used headless Chromium. That includes the flash tests.
 - A tenant that is not in the seed data, and so is not known when the app is built.

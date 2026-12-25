@@ -1,10 +1,15 @@
 /**
  * Checks of the repository as a whole that no linter makes: exact versions everywhere (rule G6), one
  * stylesheet with a fixed content (rule U5), one Biome configuration with the agreed exceptions, the
- * agreed gates in `pnpm check` and settings of knip, and no test file that every runner passes over.
+ * agreed gates in `pnpm check` and settings of knip and Turborepo, and no test file that every runner passes over.
  */
 import { biomeConfigProblems } from './lib/biome-config.ts';
-import { checkScriptProblems, knipProblems } from './lib/gate-settings.ts';
+import {
+  checkScriptProblems,
+  knipKeyProblems,
+  knipProblems,
+  turboProblems,
+} from './lib/gate-settings.ts';
 import { readRepositoryFile, report, repositoryFiles } from './lib/repository-files.ts';
 import { globalStylesheet, stylesheetProblems } from './lib/stylesheets.ts';
 import { testFileProblems } from './lib/test-files.ts';
@@ -22,6 +27,8 @@ const problems = [
   ...biomeConfigProblems(JSON.parse(readRepositoryFile('biome.json'))),
   ...checkScriptProblems(JSON.parse(readRepositoryFile('package.json'))),
   ...knipProblems(JSON.parse(readRepositoryFile('knip.json'))),
+  ...knipKeyProblems(manifests),
+  ...turboProblems(JSON.parse(readRepositoryFile('turbo.json'))),
   // A second configuration in a subfolder would replace the rules there.
   ...files
     .filter((file) => /(?:^|\/)\.?biome\.jsonc?$/.test(file) && file !== 'biome.json')

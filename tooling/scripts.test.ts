@@ -75,7 +75,7 @@ describe('check-suppressions', () => {
 describe('check-repository', () => {
   beforeEach(() => {
     copy('tooling/check-repository.ts', 'tooling/lib');
-    copy('biome.json', 'knip.json', 'package.json', 'pnpm-workspace.yaml');
+    copy('biome.json', 'knip.json', 'package.json', 'pnpm-workspace.yaml', 'turbo.json');
     copy('apps/web/src/app/globals.css');
   });
 
@@ -96,6 +96,8 @@ describe('check-repository', () => {
     ['biome.json', '{ "linter": { "enabled": false } }'],
     ['knip.json', '{ "ignore": ["**"] }'],
     ['package.json', '{ "scripts": { "check": "turbo run lint" } }'],
+    ['packages/ui/package.json', '{ "knip": { "ignore": ["**"] } }'],
+    ['turbo.json', '{ "tasks": { "//#themes": { "inputs": ["package.json"] } } }'],
   ])('fails for %s with %j', (file, content) => {
     write(file, content);
     const { status, output } = run('check-repository.ts');

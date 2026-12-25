@@ -15,10 +15,19 @@ export function temporaryFolder(purpose: string): string {
   for (const name of readdirSync(parent)) {
     const owner = ownName.exec(name)?.[1];
     if (owner && !isRunning(Number(owner))) {
-      rmSync(path.join(parent, name), { recursive: true, force: true });
+      removeIfPossible(path.join(parent, name));
     }
   }
   return mkdtempSync(path.join(parent, `gaffyard-${process.pid}-${purpose}-`));
+}
+
+/** On a shared machine the folder can be that of another user, which must not fail a gate. */
+function removeIfPossible(folder: string): void {
+  try {
+    rmSync(folder, { recursive: true, force: true });
+  } catch {
+    // It stays for its owner to delete.
+  }
 }
 
 function isRunning(processId: number): boolean {

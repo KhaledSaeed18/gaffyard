@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import knip from '../../knip.json' with { type: 'json' };
 import manifest from '../../package.json' with { type: 'json' };
-import { checkScriptProblems, knipProblems } from './gate-settings.ts';
+import turbo from '../../turbo.json' with { type: 'json' };
+import {
+  checkScriptProblems,
+  knipKeyProblems,
+  knipProblems,
+  turboProblems,
+} from './gate-settings.ts';
 
 const { check } = manifest.scripts;
 const problemsOf = (command: string) => checkScriptProblems({ scripts: { check: command } });
@@ -46,5 +52,34 @@ describe('knipProblems', () => {
     ],
   ])('notices %s', (_name, config) => {
     expect(knipProblems(config)).not.toEqual([]);
+  });
+});
+
+describe('knipKeyProblems', () => {
+  it('accepts a manifest without settings of knip, and no other', () => {
+    const problems = knipKeyProblems([
+      { file: 'package.json', content: manifest },
+      { file: 'apps/web/package.json', content: { knip: { ignore: ['src/unused.ts'] } } },
+    ]);
+    expect(problems).toEqual([expect.stringContaining('apps/web/package.json: ')]);
+  });
+});
+
+describe('turboProblems', () => {
+  const change = (task: string, value: object) => ({
+    ...turbo,
+    tasks: { ...turbo.tasks, [task]: value },
+  });
+
+  it('accepts the settings of the project', () => {
+    expect(turboProblems(turbo)).toEqual([]);
+  });
+
+  it.each([
+    ['narrower inputs of a root task', change('//#themes', { inputs: ['package.json'] })],
+    ['other inputs of a package task', change('budgets', { ...turbo.tasks.budgets, inputs: [] })],
+    ['a dependency that is gone', change('budgets', { inputs: turbo.tasks.budgets.inputs })],
+  ])('notices %s', (_name, config) => {
+    expect(turboProblems(config)).not.toEqual([]);
   });
 });

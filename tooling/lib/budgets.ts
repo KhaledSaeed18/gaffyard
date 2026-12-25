@@ -11,7 +11,8 @@ interface Weight {
  * - `Weight`: every prerendered page of the route, by the scripts and stylesheets in its HTML.
  * - `from: 'manifests'`: the route has no HTML of its own in the build, because it is rendered on
  *   request or ends in `notFound()`. Next.js's manifests say what it loads.
- * - `'error shell'`: only the empty page that Next.js sends when rendering failed. Not measured.
+ * - `'error shell'`: only the empty page that Next.js sends when rendering failed. Not measured, so it
+ *   is for `/_global-error` alone. A page that ends in `notFound()` still loads its scripts.
  */
 export type Budget = Weight | (Weight & { readonly from: 'manifests' }) | 'error shell';
 
@@ -143,6 +144,9 @@ function routeProblems(
   const pages = from('html');
   const shells = from('error shell');
   if (budget === 'error shell') {
+    if (route !== '/_global-error') {
+      return [`${route}: only /_global-error may be marked as an error shell`];
+    }
     return pages.length === 0 && shells.length > 0
       ? []
       : [`${route}: is no longer only an error shell, so it needs a budget`];

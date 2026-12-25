@@ -143,7 +143,7 @@ What `pnpm check` enforces, as of M0 PR 2. "Partly" means that a tool catches th
 These gates have a committed test of themselves, which fails when the gate stops working (DEC-33):
 
 - **Lint rules and boundary rules:** fixtures that must be rejected (`lint:fixtures`, `depcruise:fixtures`). The script behind `lint:fixtures` has a test too.
-- **`knip.json` and the list of gates in `pnpm check`:** compared with a fixed list, like the exceptions in `biome.json`.
+- **`knip.json`, the list of gates in `pnpm check`, and `inputs` and `dependsOn` in `turbo.json`:** compared with a fixed list, like the exceptions in `biome.json`. A `package.json` with settings of knip is rejected.
 - **Suppression check, repository check, plain-Node check, doctor gate, budgets and check of the generated themes:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
 - **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
 
@@ -214,10 +214,10 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 - **Elements and props:** a tag name in a variable, `createElement`, and `style` or `className` passed through a spread.
 - **Style values:** a raw value in a local `const`, in `defineVars` or in `createTheme`; named colours, `color-mix()` and viewport units in `stylex.create`; the units `ch` and `in`; computed values such as `6 + 7`; computed style keys.
 - **Stylesheets:** `CSSStyleSheet.insertRule`, and `preinit` from `react-dom` with another stylesheet.
-- **Scripts and HTML:** `dangerouslySetInnerHTML` passed through a spread, `preinit` and `preload` from `react-dom` with a script, `document.createElement('script')`, and `Object.assign(element, { innerHTML })` or `Reflect.set`.
-- **Cookies:** `Object.assign(document, { cookie })`, `Reflect.set(document, 'cookie', …)`, and `cookieStore` that was destructured from `window`.
+- **Scripts and HTML:** `dangerouslySetInnerHTML` passed through a spread, `preinit` and `preload` from `react-dom` with a script, `import 'next/script.js'`, `document.createElement('script')`, `<iframe srcDoc>`, `new Function(…)`, `insertAdjacentHTML?.(…)`, ``el[`innerHTML`]``, and `Object.assign(element, { innerHTML })` or `Reflect.set`.
+- **Cookies:** `Object.assign(document, { cookie })`, and `Reflect.set(document, 'cookie', …)`.
 - **Budgets:** `next/dynamic` with `ssr: false` and other scripts that load later, and a number raised without a decision.
-- **Gates:** the command of a gate in a `package.json`, such as `budgets` or `test:e2e`, can be changed to something that always passes. Only the list of gates in `pnpm check` is fixed.
+- **Gates:** the command of a gate in a `package.json`, such as `budgets` or `test:e2e`, can be changed to something that always passes. Only the list of gates in `pnpm check` and the `inputs` and `dependsOn` of `turbo.json` are fixed.
 - **StyleX import:** `require`, and StyleX destructured or assigned to another name.
 - **Network:** `const g = globalThis; g.fetch(…)`, `Reflect.get(globalThis, 'fetch')`, `document.defaultView?.fetch`, `globalThis.window.fetch`, and `fetch` destructured in a parameter; `declare const fetch` in `domain`. `sendBeacon`, `EventSource` and `WebSocket` are not covered, because rule D2 names `fetch`; the first use of one needs a decision.
 - **Formatting:** `toLocaleDateString` that was destructured first, and `global.Intl`.

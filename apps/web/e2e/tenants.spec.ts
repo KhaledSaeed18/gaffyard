@@ -109,7 +109,7 @@ test('an unknown locale is a 404 of the tenant', async ({ request }) => {
   expect(french.status()).toBe(404);
 });
 
-test('the stylesheet of a tenant can be cached forever, and an old name leads to it', async ({
+test('the stylesheet of a tenant can be cached forever, and an old name has its content', async ({
   page,
   request,
 }) => {
@@ -119,14 +119,18 @@ test('the stylesheet of a tenant can be cached forever, and an old name leads to
   const current = await request.get(href ?? '');
   expect(current.status()).toBe(200);
   expect(current.headers()).toMatchObject({
-    'cache-control': 'public, max-age=31536000, immutable',
+    'cache-control': 'public, max-age=31536000, s-maxage=31536000, immutable',
     'content-type': 'text/css; charset=utf-8',
   });
-  const oldName = '/api/tenant-theme/northlight-000000000000.css';
-  const old = await request.get(oldName, { maxRedirects: 0 });
-  expect(old.status()).toBe(307);
-  expect(old.headers()).toMatchObject({ 'cache-control': 'no-store', location: href });
-  expect(await (await request.get(oldName)).text()).toBe(await current.text());
+  const old = await request.get('/api/tenant-theme/northlight-000000000000.css', {
+    maxRedirects: 0,
+  });
+  expect(old.status()).toBe(200);
+  expect(old.headers()).toMatchObject({
+    'cache-control': 'no-store',
+    'content-type': 'text/css; charset=utf-8',
+  });
+  expect(await old.text()).toBe(await current.text());
 
   for (const name of ['nobody-000000000000.css', 'northlight.css', 'northlight']) {
     const unknown = await request.get(`/api/tenant-theme/${name}`);

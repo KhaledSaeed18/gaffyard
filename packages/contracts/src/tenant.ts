@@ -12,14 +12,10 @@ const dnsLabel = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
 
 /**
  * A slug is the first segment of a path inside the app and the first label of a host. These would be
- * taken for something else there: the API, a folder of the framework, a locale, the product's own site.
+ * taken for something else there: the API and the product's own site. The locales are not reserved,
+ * because no public path contains a slug (DEC-34).
  */
-const reservedSlugs: ReadonlySet<string> = new Set([
-  'api',
-  '_next',
-  ...localeSchema.options,
-  'www',
-]);
+const reservedSlugs: ReadonlySet<string> = new Set(['api', 'www']);
 const tenantSlugSchema = z
   .string()
   .regex(new RegExp(`^${dnsLabel}$`))

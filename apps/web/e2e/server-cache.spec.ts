@@ -61,10 +61,15 @@ async function expectUncached(request: APIRequestContext, url: string, status = 
   expect(response.headers()['cache-control'] ?? '', url).not.toMatch(/s-maxage|public|immutable/);
 }
 
-test('requests for unknown paths store nothing', async ({ request }) => {
+/** An old stylesheet name, which gets the current CSS. */
+const staleName = (index: number) =>
+  `/api/tenant-theme/sahra-${index.toString(16).padStart(12, '0')}.css`;
+
+test('requests for unknown paths and old stylesheet names store nothing', async ({ request }) => {
   for (const family of families) {
     await expectUncached(request, `${family}first`);
   }
+  await expectUncached(request, staleName(requestsPerFamily), 200);
   const before = files();
   const logBefore = log;
   // A name that is no valid file name, and one that is too long for one.
@@ -72,12 +77,14 @@ test('requests for unknown paths store nothing', async ({ request }) => {
   for (let index = 0; index < requestsPerFamily; index += 1) {
     names.push(`junk${index}`);
   }
-  for (const family of families) {
-    // In groups, because the server refuses hundreds of connections at once.
-    for (let start = 0; start < names.length; start += 50) {
-      const group = names.slice(start, start + 50);
-      await Promise.all(group.map((name) => expectUncached(request, `${family}${name}`)));
-    }
+  const requests = [
+    ...families.flatMap((family) => names.map((name) => [`${family}${name}`, 404] as const)),
+    ...Array.from({ length: requestsPerFamily }, (_, index) => [staleName(index), 200] as const),
+  ];
+  // In groups, because the server refuses hundreds of connections at once.
+  for (let start = 0; start < requests.length; start += 50) {
+    const group = requests.slice(start, start + 50);
+    await Promise.all(group.map(([url, status]) => expectUncached(request, url, status)));
   }
   await expectUncached(request, '/en/%zz', 400);
   // Next.js writes files after it has sent the response.
