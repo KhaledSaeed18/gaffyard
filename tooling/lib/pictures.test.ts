@@ -84,6 +84,8 @@ describe('pictureConfigProblems', () => {
     ['packages/ui/package.json', '"vitest run"', '"vitest run src"'],
     [uiConfig, '...vitestComparison,', ''],
     [uiConfig, 'guardPictures()', ''],
+    [uiConfig, '...pictureBrowserArguments', ''],
+    [webConfig, ', ...pictureBrowserArguments', ''],
     [uiConfig, '{src,test}/**/*.test.tsx', 'src/**/*.test.tsx'],
     [showcases, 'it.each(showcasePictures)(', 'it.each(showcasePictures.slice(0, 1))('],
     [showcases, 'it.each(showcasePictures)(', 'it.skip.each(showcasePictures)('],

@@ -1,7 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
-import { pictureBrowser, playwrightPictures } from '../../tooling/visual/settings.ts';
+import {
+  pictureBrowser,
+  pictureBrowserArguments,
+  playwrightPictures,
+} from '../../tooling/visual/settings.ts';
 
 const baseURL = 'http://localhost:3300';
+/** The hosts of the demo tenants have no DNS entry. The browser sends them as they are. */
+const hostRule = '--host-resolver-rules=MAP *.example 127.0.0.1';
 
 /** Runs against the production build in `.next`: `pnpm build` comes first (Turborepo does this). */
 export default defineConfig({
@@ -22,7 +28,10 @@ export default defineConfig({
     {
       name: 'visual',
       testMatch: 'visual.spec.ts',
-      use: { contextOptions: pictureBrowser },
+      use: {
+        contextOptions: pictureBrowser,
+        launchOptions: { args: [hostRule, ...pictureBrowserArguments] },
+      },
       dependencies: ['server-cache'],
       fullyParallel: true,
     },
@@ -30,8 +39,7 @@ export default defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     baseURL,
-    // The hosts of the demo tenants have no DNS entry. The browser sends them as they are.
-    launchOptions: { args: ['--host-resolver-rules=MAP *.example 127.0.0.1'] },
+    launchOptions: { args: [hostRule] },
   },
   webServer: {
     command: 'pnpm start',

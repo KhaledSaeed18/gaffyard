@@ -896,6 +896,9 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 - **Pixels at a smooth edge count too.** By default pixelmatch leaves out pixels that it takes for anti-aliasing. With that, a radius of 11, 12 or 13 px instead of 10 failed no picture of a component, and a line of 1 px could change its colour. Vitest has an option against it, `includeAA: true`. Playwright has none, so the suite of the pages takes a second picture after `toHaveScreenshot` and compares it with the file byte by byte.
   - Rejected: only the second picture. `toHaveScreenshot` waits until the page is stable and shows where a difference is.
   - Rejected: a threshold of 0.01, the first choice. It let changes of 2 levels of grey, 4 of red, 3 of green and 7 of blue pass, out of 256. Playwright's default of 0.2 lets 52, 93, 75 and 157 pass.
+- **Text is drawn without subpixel smoothing** (`--disable-lcd-text`). Linux uses it by default, with coloured edges, and they were not the same on every run. So the pictures do not show how text is smoothed for a visitor on Linux. macOS does not use it, and its pictures did not change.
+  - Measured in CI, each page 20 times: with it, one of the 36 differed by 2 pixels in 5 of its 20 pictures, and another picture of the same page did not help. Without it, all 720 were the same byte by byte.
+  - Rejected: a threshold for the pages, which was the way back if exact pictures were unstable. It would hide real differences too.
 - The settings are in `tooling/visual/settings.ts`, and a second time in `tooling/lib/pictures.ts`. `repository` compares the two. In the configurations and tests of the two suites it also rejects options that hide a difference, such as `mask:`, and options that leave tests out, such as `grep` or `exclude`. It requires both suites, their calls that compare, and the commands `test:e2e` of the app and `test` of `packages/ui`.
 - **Each suite counts what it compared** and fails when a picture of the list is not among it: Playwright with a reporter, for a run of all tests, and Vitest with a last test.
 - A higher number needs a decision record. An unstable picture is a problem of the page or of the test.
@@ -907,7 +910,7 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 **Evidence.**
 
 - The pull request lists changes that failed, among them 1 px of a radius and one level of each colour channel.
-- The pull request also lists five runs of CI in a row that passed with these settings. Two of its runs took the 36 pictures of pages, and the files were the same byte by byte.
+- The pull request also lists five runs of CI in a row that passed with these settings.
 
 ### DEC-51 — New pictures are made on purpose
 

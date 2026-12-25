@@ -44,6 +44,12 @@ export const pictureBrowser = {
   reducedMotion: 'reduce',
 } as const;
 
+/**
+ * For the start of the browser. Linux draws text with coloured edges, for the subpixels of a screen, and
+ * they are not the same on every run. Without them it draws grey edges, as macOS does (DEC-50).
+ */
+export const pictureBrowserArguments = ['--disable-lcd-text'] as const;
+
 /** Systems that draw text differently, so each has pictures of its own: CI and the development machine. */
 export const picturePlatforms = ['linux', 'darwin'] as const;
 export const pictureModes = ['light', 'dark'] as const;

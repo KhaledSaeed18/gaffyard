@@ -7,7 +7,12 @@ import reactCompiler from 'babel-plugin-react-compiler';
 import { defineConfig, type Plugin } from 'vitest/config';
 import { stylexBabelOptions } from '../../tooling/stylex/options.mjs';
 import { guardPictures } from '../../tooling/visual/guards.ts';
-import { pictureBrowser, vitestComparison, vitestPictures } from '../../tooling/visual/settings.ts';
+import {
+  pictureBrowser,
+  pictureBrowserArguments,
+  vitestComparison,
+  vitestPictures,
+} from '../../tooling/visual/settings.ts';
 
 const packageRoot = import.meta.dirname;
 
@@ -53,7 +58,10 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright({ contextOptions: pictureBrowser }),
+      provider: playwright({
+        contextOptions: pictureBrowser,
+        launchOptions: { args: [...pictureBrowserArguments] },
+      }),
       instances: [{ browser: 'chromium' }],
       screenshotFailures: false,
       expect: {

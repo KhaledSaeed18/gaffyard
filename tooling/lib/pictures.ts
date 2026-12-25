@@ -6,6 +6,7 @@
 import {
   exactPicture,
   pagePictures,
+  pictureBrowserArguments,
   pictureFiles,
   pictureModes,
   picturePages,
@@ -37,6 +38,7 @@ const agreedSettings: readonly string[] = [
   'vitestComparison.comparatorOptions.threshold: 0',
   'vitestComparison.comparatorOptions.includeAA: true',
   'vitestComparison.comparatorOptions.allowedMismatchedPixels: 0',
+  'pictureBrowserArguments: --disable-lcd-text',
   'picturePlatforms: linux, darwin',
   'pictureModes: light, dark',
   'picturePages.home: ',
@@ -72,6 +74,7 @@ const currentSettings = {
   exactPicture,
   vitestPictures,
   vitestComparison,
+  pictureBrowserArguments,
   picturePlatforms,
   pictureModes,
   picturePages,
@@ -104,6 +107,7 @@ const agreedText: Readonly<Record<string, readonly string[]>> = {
     '...playwrightPictures,',
     "testMatch: 'visual.spec.ts',",
     'contextOptions: pictureBrowser',
+    'launchOptions: { args: [hostRule, ...pictureBrowserArguments] },',
   ],
   'apps/web/e2e/count-reporter.ts': [
     'uncomparedPictures(this.#compared, process.argv.slice(2))',
@@ -122,6 +126,7 @@ const agreedText: Readonly<Record<string, readonly string[]>> = {
     '...vitestPictures,',
     "include: ['{src,test}/**/*.test.tsx'],",
     'contextOptions: pictureBrowser',
+    'launchOptions: { args: [...pictureBrowserArguments] },',
     '...vitestComparison,',
   ],
   'packages/ui/test/showcases.test.tsx': [
