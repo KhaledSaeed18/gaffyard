@@ -1,8 +1,12 @@
 # 07 — Decisions, evidence and open points
 
-## 1. Decisions that are yours
+## How decisions are recorded
 
-I chose a default for each so planning could continue. Change any of them and the affected documents are updated. The owner accepted the defaults other than the name (Y1) on 2026-12-25.
+Owner decisions carry `Y` ids and engineering decisions carry `DEC-` ids. Each new decision is appended with its date, context, decision and consequences. Rules in doc 05 change only through a `DEC-` entry.
+
+## 1. Decisions reserved for the product owner
+
+The tech lead chose a default for each so planning could continue. If the owner changes any of them, the affected documents are updated. The owner accepted the defaults other than the name (Y1) on 2026-12-25.
 
 | # | Question | Default chosen | What it affects |
 |---|---|---|---|
@@ -11,7 +15,7 @@ I chose a default for each so planning could continue. Change any of them and th
 | Y3 | Launch languages | English and Arabic | Locale catalogs, right-to-left testing on every screen |
 | Y4 | Demo tenants | One US house (USD, English, Pacific time) and one Gulf house (AED, Arabic default, Gulf time) | Seed data, pricing and tax examples |
 | Y5 | Backend language, later | TypeScript, so `contracts` and `domain` are reused as-is | M8; nothing before it |
-| Y6 | Hosting and repository | Vercel previews; private GitHub repository | CI and deployment setup in M0 |
+| Y6 | Hosting and repository | Public GitHub repository, as instructed by the owner on 2026-12-25; Vercel previews to be set up in M0 | CI and deployment setup in M0 |
 | Y7 | Tailwind | Not used | Rule U5; reversing it later is possible but dilutes the Astryx showcase |
 | Y8 | Canary Astryx packages (`charts`, `lab`) | Not used in production code | Charts use Recharts; the timeline is custom |
 
@@ -48,23 +52,23 @@ Preferred Arabic transliteration: غافيارد.
 
 | # | Decision | Reason |
 |---|---|---|
-| D1 | Next.js 16 App Router on Turbopack | Astryx's first-class path: its docs site and all Next examples; server/client boundaries of components are tested upstream |
-| D2 | Astryx prebuilt CSS; StyleX only for our own layout styles | Simplest supported path; 17 of 58 templates need the StyleX compiler anyway |
-| D3 | StyleX compiled through `@stylexjs/postcss-plugin` with `withStylex`, no Babel config file, pending the spike | StyleX's documented Next.js setup; keeps SWC on. Astryx's example uses a Babel config file instead, so both are tested |
-| D4 | TypeScript 6.0.x | Next.js 16.5 supports TypeScript 7 only behind an experimental flag; typescript-eslint does not support 7 yet |
-| D5 | Biome for lint and format; dependency-cruiser and knip for architecture | `next lint` is gone; Biome has Next and React rule domains but cannot express layered boundaries |
-| D6 | Client-side data fetching against an in-browser mock API during the client-first phase | The mock database lives in the browser; queries are written so server prefetch is a later per-route switch |
-| D7 | Contract-first REST with Zod schemas as the source of truth | Keeps the backend choice open; schemas double as form validation |
-| D8 | Business rules in a framework-free `domain` package | The same code runs in the mock now and the server later; fully unit-testable |
-| D9 | The mock API enforces production rules (validation, permissions, transitions) | Otherwise the UI is built against behaviour that will not exist |
-| D10 | TanStack Query, TanStack Form, nuqs, Zustand (three stores) | One tool per kind of state; all current and compatible with React 19 |
-| D11 | Product components in `packages/ui`, registered as an Astryx integration | Our components become discoverable through the same CLI agents already use |
-| D12 | Feature folders with one public entry; features never import each other | Lets milestones run in parallel and keeps change local |
-| D13 | Component tests in Vitest Browser Mode; journeys in Playwright | Vitest's recommended approach for components; async Server Components can only be tested end to end |
-| D14 | Order commercial status separate from warehouse allocation status | Matches how Rentman and Current RMS model partial pickups and returns |
-| D15 | Quotes do not reserve stock unless an explicit, expiring hold is placed | The default behaviour across the tools researched |
-| D16 | Overbooking prevented by default, with a per-model shortage limit | Safer default (Booqable's model); Current RMS allows overbooking by default and users must opt out |
-| D17 | Node.js 24 LTS (≥ 24.15) | Required by Vitest 5; satisfies Astryx CLI and MSW 3 |
+| DEC-01 | Next.js 16 App Router on Turbopack | Astryx's first-class path: its docs site and all Next examples; server/client boundaries of components are tested upstream |
+| DEC-02 | Astryx prebuilt CSS; StyleX only for the project's own layout styles | Simplest supported path; 17 of 58 templates need the StyleX compiler anyway |
+| DEC-03 | StyleX compiled through `@stylexjs/postcss-plugin` with `withStylex`, no Babel config file, pending the spike | StyleX's documented Next.js setup; keeps SWC on. Astryx's example uses a Babel config file instead, so both are tested |
+| DEC-04 | TypeScript 6.0.x | Next.js 16.5 supports TypeScript 7 only behind an experimental flag; typescript-eslint does not support 7 yet |
+| DEC-05 | Biome for lint and format; dependency-cruiser and knip for architecture | `next lint` is gone; Biome has Next and React rule domains but cannot express layered boundaries |
+| DEC-06 | Client-side data fetching against an in-browser mock API during the client-first phase | The mock database lives in the browser; queries are written so server prefetch is a later per-route switch |
+| DEC-07 | Contract-first REST with Zod schemas as the source of truth | Keeps the backend choice open; schemas double as form validation |
+| DEC-08 | Business rules in a framework-free `domain` package | The same code runs in the mock now and the server later; fully unit-testable |
+| DEC-09 | The mock API enforces production rules (validation, permissions, transitions) | Otherwise the UI is built against behaviour that will not exist |
+| DEC-10 | TanStack Query, TanStack Form, nuqs, Zustand (three stores) | One tool per kind of state; all current and compatible with React 19 |
+| DEC-11 | Product components in `packages/ui`, registered as an Astryx integration | The project's components become discoverable through the same CLI agents already use |
+| DEC-12 | Feature folders with one public entry; features never import each other | Lets milestones run in parallel and keeps change local |
+| DEC-13 | Component tests in Vitest Browser Mode; journeys in Playwright | Vitest's recommended approach for components; async Server Components can only be tested end to end |
+| DEC-14 | Order commercial status separate from warehouse allocation status | Matches how Rentman and Current RMS model partial pickups and returns |
+| DEC-15 | Quotes do not reserve stock unless an explicit, expiring hold is placed | The default behaviour across the tools researched |
+| DEC-16 | Overbooking prevented by default, with a per-model shortage limit | Safer default (Booqable's model); Current RMS allows overbooking by default and users must opt out |
+| DEC-17 | Node.js 24 LTS (≥ 24.15) | Required by Vitest 5; satisfies Astryx CLI and MSW 3 |
 
 ## 3. What was verified, and how
 
@@ -73,7 +77,7 @@ Preferred Arabic transliteration: غافيارد.
 - Version 0.7.35, beta; peers React ≥ 19 and `@stylexjs/stylex` ^0.19; CLI needs Node ≥ 22.13; themes pin the exact core version.
 - 58 page templates under `packages/cli/assets/templates/pages`; 17 import `@stylexjs/stylex`, 9 import `recharts`.
 - `apps/example-nextjs-stylex` compiles app StyleX with a Babel config and the StyleX PostCSS plugin on default `next dev` / `next build`.
-- `apps/example-nextjs-source` (compiling Astryx itself) is documented as webpack-only; we do not use it.
+- `apps/example-nextjs-source` (compiling Astryx itself) is documented as webpack-only; the project does not use it.
 - Runtime tenant theming: `themePalette` from `@astryxdesign/core/palette` with a pinned recipe; `<Theme mode>`; nested themes; `data-theme` on `<html>` for first paint.
 - Right-to-left is automatic from the locale once `<html dir>` matches.
 - Core `Table` ships plugin hooks for sorting, filtering, selection, pagination, infinite scroll, grouping, tree data, row expansion, sticky columns, column resize and settings, and virtualisation.
@@ -97,7 +101,7 @@ Preferred Arabic transliteration: غافيارد.
 
 Not confirmed by any doc, so tested in the spike: `next/font` beside a Babel config under Turbopack; MSW 3 under Turbopack; React Compiler with the StyleX loader; next-intl translations inside `'use cache'`.
 
-One inconsistency to be aware of: the research agent read Astryx's README at a `facebook/astryx` URL and reported two READMEs disagreeing about the source-build setup. I read `meta/astryx` directly; since we do not use the source build, this does not affect the plan.
+One inconsistency to be aware of: the research agent read Astryx's README at a `facebook/astryx` URL and reported two READMEs disagreeing about the source-build setup. The `meta/astryx` repository was read directly; since the project does not use the source build, this does not affect the plan.
 
 ### Rental domain (research agent; vendor help centres and rental houses' published terms)
 

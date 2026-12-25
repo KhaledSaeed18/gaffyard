@@ -6,7 +6,7 @@ The vocabulary, records, lifecycles and rules of a rental house, as this product
 
 One word per concept, used in code, API and UI copy.
 
-| Term | Meaning | Industry synonyms we do not use |
+| Term | Meaning | Industry synonyms not used here |
 |---|---|---|
 | Model | A kind of equipment in the catalog (a specific camera body) | product |
 | Asset | One physical, serialized unit of a model | stock item, serial |
