@@ -53,7 +53,7 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright({ contextOptions: pictureBrowser }),
+      provider: playwright({ contextOptions: pictureBrowser, launchOptions: { args: process.env['LCD_OFF'] ? ['--disable-lcd-text'] : [] } }),
       instances: [{ browser: 'chromium' }],
       screenshotFailures: false,
       expect: {

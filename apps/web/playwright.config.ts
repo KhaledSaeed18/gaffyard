@@ -22,7 +22,7 @@ export default defineConfig({
     {
       name: 'visual',
       testMatch: 'visual.spec.ts',
-      use: { contextOptions: pictureBrowser },
+      use: { contextOptions: pictureBrowser, launchOptions: { args: ['--host-resolver-rules=MAP *.example 127.0.0.1', ...(process.env['LCD_OFF'] ? ['--disable-lcd-text'] : [])] } },
       dependencies: ['server-cache'],
       fullyParallel: true,
     },
