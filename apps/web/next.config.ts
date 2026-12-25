@@ -29,7 +29,8 @@ const nextConfig: NextConfig = {
   experimental: {
     agentUpgrade: false,
     // The default is 20 kB. Turbopack then gives the page and the 404 page of its layout a copy each of
-    // the code they share, 16 kB after gzip on every page, to save five requests (DEC-42).
+    // the code they share, 16 kB after gzip on every page, to save six or seven requests. With 10,000,
+    // 6 kB of it stay. Measure again at every upgrade of Next.js (DEC-42).
     turbopackChunking: { minChunkSize: 5000 },
     optimizePackageImports: ['@astryxdesign/core'],
   },

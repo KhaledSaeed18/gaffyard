@@ -25,7 +25,7 @@ import { type ProductionServer, startProductionServer } from './lib/production-s
 import { report } from './lib/repository-files.ts';
 
 // About 5% above the measured size (DEC-37, DEC-42): 256.8 kB JavaScript for the English home page, of
-// which the limit has not changed, 268.9 for the Arabic one, 230.9 for the 404 page and 137.4 for the
+// which the limit has not changed, 269.1 for the Arabic one, 230.9 for the 404 page and 137.4 for the
 // page of Next.js. For the CSS of the home page that is the size with the heaviest theme preset; the
 // demo tenants are lighter. The manifests do not have the stylesheet of the tenant (about 10 kB), so
 // the CSS of the 404 page is without it, nor the catalogue of Astryx for Arabic (12 kB).

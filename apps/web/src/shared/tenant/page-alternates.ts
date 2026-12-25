@@ -6,21 +6,20 @@ import { localePath, type PagePath } from '@/shared/lib/routes';
 
 /**
  * Tells search engines the one address of a page, because a tenant can have several hosts, and the same
- * page in the other languages that the tenant offers. Next.js puts `metadataBase` in front.
+ * page in every language that the tenant offers. `x-default` is for visitors with another language. Next.js puts `metadataBase` in front.
  */
 export function pageAlternates(
-  offered: Tenant['locales'],
+  { locales: offered, defaultLocale }: Pick<Tenant, 'locales' | 'defaultLocale'>,
   current: Locale,
   page: PagePath,
 ): NonNullable<Metadata['alternates']> {
-  const canonical = localePath(current, page);
-  if (offered.length === 1) {
-    return { canonical };
-  }
   return {
-    canonical,
-    languages: Object.fromEntries(
-      offered.map((locale) => [locales[locale].lang, localePath(locale, page)]),
-    ),
+    canonical: localePath(current, page),
+    languages: {
+      ...Object.fromEntries(
+        offered.map((locale) => [locales[locale].lang, localePath(locale, page)]),
+      ),
+      'x-default': localePath(defaultLocale, page),
+    },
   };
 }

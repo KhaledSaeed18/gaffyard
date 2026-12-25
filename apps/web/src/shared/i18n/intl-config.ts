@@ -1,3 +1,4 @@
+import 'server-only';
 import type { Locale } from '@gaffyard/contracts/locale';
 import type { Locale as FormatLocale, Formats, IntlError } from 'next-intl';
 import { locales } from './locales';
@@ -25,7 +26,8 @@ declare module 'next-intl' {
 }
 
 /**
- * All that messages and formatters depend on. Nothing comes from the machine: the locale has the
+ * All that messages and formatters depend on. For the server only, because it has every catalogue
+ * (DEC-39). Nothing comes from the machine: the locale has the
  * digits, and the time zone is that of the tenant, wherever the server or the visitor is.
  */
 export function intlConfig(locale: Locale, timeZone: string) {

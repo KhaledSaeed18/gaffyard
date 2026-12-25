@@ -162,6 +162,16 @@ export default {
       to: { path: `${web}/shared/theme/preset-themes\\.ts$` },
     },
     {
+      name: 'message-catalogues-only-on-server',
+      comment: 'Client code gets its texts as props. A catalogue would send all of them (DEC-39).',
+      severity: 'error',
+      from: {
+        path: `${web}/`,
+        pathNot: [`${web}/shared/i18n/(?:intl-config\\.ts$|messages/)`, '\\.test\\.ts$'],
+      },
+      to: { path: `${web}/shared/i18n/messages/` },
+    },
+    {
       name: 'no-dev-dependencies-in-source',
       comment: 'Shipped code must not need a package that is only installed for development.',
       severity: 'error',

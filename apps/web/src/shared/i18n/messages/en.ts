@@ -27,7 +27,5 @@ export const en = {
   },
   language: {
     label: 'Language',
-    en: 'English',
-    ar: 'العربية',
   },
 } as const;

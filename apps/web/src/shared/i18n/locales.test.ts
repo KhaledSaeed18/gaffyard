@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { isLocale, locales } from './locales';
 
 describe('locales', () => {
-  it('gives each locale a language, a direction and a format with pinned digits', () => {
+  it('gives each locale a name, a language, a direction and a format with pinned digits', () => {
     expect(locales).toEqual({
-      en: { lang: 'en', dir: 'ltr', format: 'en-u-nu-latn' },
-      ar: { lang: 'ar', dir: 'rtl', format: 'ar-u-nu-latn' },
+      en: { name: 'English', lang: 'en', dir: 'ltr', format: 'en-u-nu-latn' },
+      ar: { name: 'العربية', lang: 'ar', dir: 'rtl', format: 'ar-u-nu-latn' },
     });
   });
 

@@ -62,8 +62,18 @@ describe('the fonts of a theme', () => {
 
   it.each(themePresetSchema.options)('have it in the Arabic theme of %s only', (preset) => {
     const { css } = createTenantTheme({ ...input, preset, locale: 'ar' });
-    expect(css.match(/--font-family-(?:body|heading): [^,;]+, Fustat, /g)).toHaveLength(2);
-    expect(createTenantTheme({ ...input, preset }).css).not.toContain('Fustat');
+    // Code stays in its own font, and `var()` leads to one of the stacks above.
+    const withoutFont = [...css.matchAll(/(--font-family-\w+|font-family):\s*([^;}]+)/g)].filter(
+      ([, name = '', stack = '']) =>
+        name !== '--font-family-code' && !stack.startsWith('var(') && !stack.includes(', Fustat, '),
+    );
+    expect(withoutFont.map(([declaration]) => declaration)).toEqual([]);
+    // Nothing else differs from the English theme.
+    const english = createTenantTheme({ ...input, preset }).css;
+    expect(english).not.toContain('Fustat');
+    expect(css.replaceAll(', Fustat', '').replaceAll('northlight-ar', 'northlight-en')).toBe(
+      english,
+    );
   });
 });
 

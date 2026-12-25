@@ -8,8 +8,8 @@ import { tenantForHost } from './shared/tenant/tenants.server';
  * The host is part of the key of every shared cache, so one URL never has the pages of two tenants
  * (DEC-21). A path without a locale is redirected to the same path with the default one of the tenant,
  * whatever the languages of the browser are, so the answer for a URL is always the same. next-intl has
- * a middleware for this, which is not used: it reads `X-Forwarded-Host`, sets a cookie and knows
- * nothing of tenants (DEC-38).
+ * a middleware for this, which is not used: by default it reads `X-Forwarded-Host` and sets a cookie,
+ * and it knows nothing of tenants (DEC-38).
  *
  * This is NOT a security boundary. Anyone can send any `Host` header, and requests the matcher leaves
  * out do not come through here. The tenant found here selects a look and nothing else: the API takes

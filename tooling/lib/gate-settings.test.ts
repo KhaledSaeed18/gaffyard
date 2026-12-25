@@ -6,6 +6,7 @@ import {
   checkScriptProblems,
   knipKeyProblems,
   knipProblems,
+  nestedTurboProblems,
   turboProblems,
 } from './gate-settings.ts';
 
@@ -65,6 +66,15 @@ describe('knipKeyProblems', () => {
   });
 });
 
+describe('nestedTurboProblems', () => {
+  it('accepts the configuration in the root and no other', () => {
+    expect(nestedTurboProblems(['turbo.json', 'apps/web/my-turbo.json'])).toEqual([]);
+    expect(
+      nestedTurboProblems(['apps/web/turbo.json', 'packages/ui/turbo.jsonc', 'turbo.jsonc']),
+    ).toHaveLength(3);
+  });
+});
+
 describe('turboProblems', () => {
   const change = (task: string, value: object) => ({
     ...turbo,
@@ -91,6 +101,7 @@ describe('turboProblems', () => {
       'a file that no longer counts for every task',
       { ...turbo, globalDependencies: ['tooling/**'] },
     ],
+    ['other outputs', change('build', { ...turbo.tasks.build, outputs: ['.next/**'] })],
     ['no files that count for every task', { ...turbo, globalDependencies: undefined }],
     [
       'a variable that counts for no task',

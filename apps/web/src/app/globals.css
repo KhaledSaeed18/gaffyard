@@ -1,6 +1,7 @@
 /*
- * The only stylesheet of the project (rule U5). The fonts are those of the presets a tenant can have;
- * a browser downloads a font file only when a page uses it. The theme itself comes from the tenant's
+ * The only stylesheet of the project (rule U5). The fonts are those of the presets a tenant can have,
+ * and `gothic`, which no tenant can have: it brings Fustat, the font of every Arabic page (DEC-41).
+ * A browser downloads a font file only when a page uses it. The theme itself comes from the tenant's
  * own stylesheet.
  */
 @import "@astryxdesign/core/reset.css";

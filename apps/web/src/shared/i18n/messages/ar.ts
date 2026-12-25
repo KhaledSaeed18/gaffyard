@@ -7,9 +7,9 @@ export const ar = {
   home: {
     title: 'تأجير معدات السينما والصوت والصورة | {tenant}',
     tagline: 'معدات السينما والصوت والصورة للإيجار.',
-    exampleRate: 'مثال على الأجرة اليومية',
+    exampleRate: 'مثال على سعر الإيجار اليومي',
     exampleRental:
-      'استئجار لمدة {days, plural, zero {# يوم} one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}} ابتداءً من {start, date, long} يكلّف <rate></rate> عن كل يوم.',
+      'الاستئجار لمدة {days, plural, zero {# يوم} one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}} ابتداءً من {start, date, long} يكلّف <rate></rate> عن كل يوم.',
     sourceCode: 'الشيفرة المصدرية',
   },
   notFound: {
@@ -25,7 +25,5 @@ export const ar = {
   },
   language: {
     label: 'اللغة',
-    en: 'English',
-    ar: 'العربية',
   },
 } as const satisfies Catalogue;

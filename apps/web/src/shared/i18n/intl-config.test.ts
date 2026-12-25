@@ -1,7 +1,10 @@
 import type { Locale } from '@gaffyard/contracts/locale';
 import { createFormatter, createTranslator, IntlErrorCode } from 'next-intl';
-import { describe, expect, it } from 'vitest';
-import { intlConfig } from './intl-config';
+import { describe, expect, it, vi } from 'vitest';
+
+// Next.js replaces this package in a build. On its own it only throws.
+vi.mock('server-only', () => ({}));
+const { intlConfig } = await import('./intl-config');
 
 const formatter = (locale: Locale, timeZone = 'Asia/Dubai') =>
   createFormatter(intlConfig(locale, timeZone));

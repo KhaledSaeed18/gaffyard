@@ -87,6 +87,7 @@ describe('check-repository', () => {
   it.each([
     ['packages/ui/biome.json', '{}'],
     ['apps/web/.biome.jsonc', '{}'],
+    ['apps/web/turbo.json', '{ "extends": ["//"] }'],
     ['packages/ui/package.json', '{"dependencies":{"a":"^1.0.0"}}'],
     ['tooling/new/package.json', '{"dependencies":{"a":"^1.0.0"}}'],
     ['packages/ui/src/Money.spec.tsx', ''],

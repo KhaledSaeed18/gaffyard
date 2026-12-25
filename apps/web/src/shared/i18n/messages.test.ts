@@ -1,7 +1,10 @@
 import type { Locale } from '@gaffyard/contracts/locale';
 import { createTranslator } from 'next-intl';
-import { describe, expect, it } from 'vitest';
-import { intlConfig } from './intl-config';
+import { describe, expect, it, vi } from 'vitest';
+
+// Next.js replaces this package in a build. On its own it only throws.
+vi.mock('server-only', () => ({}));
+const { intlConfig } = await import('./intl-config');
 
 const locales = ['en', 'ar'] as const satisfies readonly Locale[];
 const config = (locale: Locale) => intlConfig(locale, 'Asia/Dubai');
@@ -43,6 +46,32 @@ function argumentsOf(locale: Locale, text: string): string[] {
     .map(([name]) => name);
 }
 
+/** Each plural of a message, with the names of its forms. */
+function pluralsOf(text: string): { type: 'cardinal' | 'ordinal'; forms: string[] }[] {
+  return [...text.matchAll(/\{\s*\w+\s*,\s*(plural|selectordinal)\s*,/g)].map((match) => {
+    let depth = 0;
+    let names = '';
+    for (const character of text.slice(match.index + match[0].length)) {
+      if (character === '}') {
+        depth -= 1;
+      }
+      if (depth < 0) {
+        break;
+      }
+      if (depth === 0) {
+        names += character === '}' ? ' ' : character.replace('{', ' ');
+      }
+      if (character === '{') {
+        depth += 1;
+      }
+    }
+    return {
+      type: match[1] === 'plural' ? 'cardinal' : 'ordinal',
+      forms: names.split(/\s+/).filter((name) => name !== '' && !name.startsWith('offset:')),
+    };
+  });
+}
+
 describe('the catalogues', () => {
   const [english, arabic] = locales.map((locale) => new Map(messagesOf(config(locale).messages)));
 
@@ -57,17 +86,27 @@ describe('the catalogues', () => {
     expect(argumentsOf('ar', translation)).toEqual(argumentsOf('en', text));
   });
 
-  it.each(locales)('have every plural form of the language: %s', (locale) => {
-    const { pluralCategories } = new Intl.PluralRules(locale).resolvedOptions();
-    const plurals = messagesOf(config(locale).messages).filter(([, text]) =>
-      /,\s*(?:plural|selectordinal)\s*,/.test(text),
+  it.each(locales)('have every form in each plural of the language: %s', (locale) => {
+    const plurals = messagesOf(config(locale).messages).flatMap(([key, text]) =>
+      pluralsOf(text).map(({ type, forms }) => ({ key, type, forms })),
     );
     expect(plurals).not.toEqual([]);
-    for (const [key, text] of plurals) {
-      const forms = pluralCategories.filter((form) => new RegExp(`\\b${form}\\s*\\{`).test(text));
-      expect(forms, key).toEqual(pluralCategories);
+    for (const { key, type, forms } of plurals) {
+      const { pluralCategories } = new Intl.PluralRules(locale, { type }).resolvedOptions();
+      expect(forms, key).toEqual(expect.arrayContaining(pluralCategories));
     }
   });
+});
+
+it('finds the forms of every plural in a message, also of one inside another', () => {
+  const inner = '{b, plural, one {# {name}} other {#}}';
+  expect(
+    pluralsOf(`{a, plural, =0 {no} one {${inner}} other {#}} {c, selectordinal, few {#rd}}`),
+  ).toEqual([
+    { type: 'cardinal', forms: ['=0', 'one', 'other'] },
+    { type: 'cardinal', forms: ['one', 'other'] },
+    { type: 'ordinal', forms: ['few'] },
+  ]);
 });
 
 describe('plurals', () => {
@@ -90,7 +129,7 @@ describe('plurals', () => {
     [103, '103 أيام'],
   ])('uses the Arabic form for %i', (days, text) => {
     expect(rental('ar', days)).toBe(
-      `استئجار لمدة ${text} ابتداءً من 4 يناير 2027 يكلّف AED 485.00 عن كل يوم.`,
+      `الاستئجار لمدة ${text} ابتداءً من 4 يناير 2027 يكلّف AED 485.00 عن كل يوم.`,
     );
   });
 

@@ -24,7 +24,7 @@ export async function LanguageSwitch({ page, current, offered }: LanguageSwitchP
       {others.map((locale) => (
         <Link key={locale} href={localePath(locale, page)}>
           {/* Tells a screen reader which voice to use. Astryx's components take no `lang`. */}
-          <bdi lang={locales[locale].lang}>{t(locale)}</bdi>
+          <bdi lang={locales[locale].lang}>{locales[locale].name}</bdi>
         </Link>
       ))}
     </HStack>

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { devices, expect, type Page, test } from '@playwright/test';
 import {
   choose,
   collectProblems,
@@ -37,10 +37,11 @@ for (const site of sites) {
       site.description,
     );
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', home);
-    const { languages, origin } = tenant;
-    expect(await alternates(page)).toEqual(
-      languages.length > 1 ? languages.map((language) => [language, `${origin}/${language}`]) : [],
-    );
+    const { languages, origin, defaultLocale } = tenant;
+    expect(await alternates(page)).toEqual([
+      ...languages.map((language) => [language, `${origin}/${language}`]),
+      ['x-default', `${origin}/${defaultLocale}`],
+    ]);
   });
 
   test(`${name} has a 404 page in its language`, async ({ page }) => {
@@ -216,6 +217,19 @@ test('only an Arabic page loads the Arabic font, and all fonts are our own', asy
   expect(arabicFonts().length).toBeGreaterThan(0);
   expect(fonts.filter((url) => !url.startsWith(`${sahra.origin}/_next/`))).toEqual([]);
   await expect(page.locator('body')).toHaveCSS('font-variant-ligatures', 'no-common-ligatures');
+});
+
+/** For these screens Astryx repeats the font tokens of a theme, so the Arabic font could get lost. */
+test('an Arabic page has the Arabic font on a phone too', async ({ browser }) => {
+  const context = await browser.newContext({ ...devices['Pixel 7'] });
+  const page = await context.newPage();
+  await page.goto(`${sahra.origin}/ar`);
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+  await expect(page.getByText('معدات السينما والصوت والصورة للإيجار.')).toHaveCSS(
+    'font-family',
+    /^Figtree, Fustat, /,
+  );
+  await context.close();
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {

@@ -32,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('home');
   return {
     title: t('title', { tenant: tenant.name }),
-    alternates: pageAlternates(tenant.locales, locale, routes.home),
+    alternates: pageAlternates(tenant, locale, routes.home),
   };
 }
 

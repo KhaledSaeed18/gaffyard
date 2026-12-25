@@ -21,11 +21,12 @@ pattern copy() {
 }
 
 pattern copy_name() {
-  r"^[\"']?(?:label|title|description|placeholder|alt|tooltip|caption|heading|summary|message|aria-(?:label|description|placeholder|roledescription|valuetext)|[a-z][A-Za-z]*(?:Label|Title|Description|Placeholder|Tooltip|Text|Message|Caption|Heading))[\"']?$"
+  r"^[\"']?(?:label|title|subtitle|header|subheading|hint|content|description|placeholder|alt|tooltip|caption|heading|summary|message|aria-(?:label|description|placeholder|roledescription|valuetext)|[a-z][A-Za-z]*(?:Label|Title|Description|Placeholder|Tooltip|Text|Message|Caption|Heading))[\"']?$"
 }
 
 or {
-  JsxText() as $copy where { $copy <: r"^[\s\S]*\p{L}[\s\S]*$" },
+  // `&nbsp;` has letters in the source and none on the page.
+  JsxText() as $copy where { ! $copy <: r"^(?:\P{L}|&(?:[A-Za-z]+|#[xX][0-9A-Fa-f]+);)*$" },
   JsxExpressionChild(expression=$copy) where { $copy <: copy() },
   JsxAttribute(name=$name, initializer=$copy) where {
     $name <: copy_name(),

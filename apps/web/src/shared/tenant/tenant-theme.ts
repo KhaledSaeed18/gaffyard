@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { themePalette } from '@astryxdesign/core/palette';
-import { type DefinedTheme, defineTheme, generateThemeCSS } from '@astryxdesign/core/theme';
+import { type DefinedTheme, generateThemeCSS } from '@astryxdesign/core/theme';
 import type { Locale } from '@gaffyard/contracts/locale';
 import type { ThemePreset } from '@gaffyard/contracts/tenant';
 import { isLocale } from '@/shared/i18n/locales';
@@ -21,16 +21,22 @@ interface TenantThemeInput {
 const scriptFonts: Readonly<Record<Locale, string | undefined>> = { en: undefined, ar: 'Fustat' };
 
 /**
- * Right after the font of the theme, which keeps the Latin letters and digits, and before the system
- * fonts, which have Arabic letters of their own.
+ * Puts the font right after the first one of every stack, which keeps the Latin letters and digits, and
+ * before the system fonts, which have Arabic letters of their own.
+ *
+ * It goes through the whole theme, because the stacks are in more places than the tokens: Astryx
+ * repeats the tokens for small touch screens, and some presets name a font in the rules for large
+ * headings.
  */
-function withFont(theme: DefinedTheme, font: string): DefinedTheme {
-  const names = ['--font-family-body', '--font-family-heading'] as const;
-  const stacks = names.map((name) => {
-    const [first, ...others] = String(theme.tokens[name]).split(', ');
-    return [name, [first, font, ...others].join(', ')];
+function withFont<Theme extends Omit<DefinedTheme, 'icons'>>(theme: Theme, font: string): Theme {
+  return JSON.parse(JSON.stringify(theme), (key, value) => {
+    const isStack = /^(?:fontFamily|--font-family-(?:body|heading))$/.test(key);
+    if (!isStack || typeof value !== 'string' || value.startsWith('var(')) {
+      return value;
+    }
+    const [first, ...others] = value.split(', ');
+    return [first, font, ...others].join(', ');
   });
-  return defineTheme({ name: theme.name, extends: theme, tokens: Object.fromEntries(stacks) });
 }
 
 /**
@@ -48,12 +54,12 @@ export function createTenantTheme({ slug, accent, preset, locale }: TenantThemeI
   readonly theme: DefinedTheme;
 } {
   const font = scriptFonts[locale];
-  const latinTheme = extendPreset[preset]({
+  const { icons: _icons, ...latinTheme } = extendPreset[preset]({
     name: `tenant-${slug}-${locale}`,
     // The recipe is pinned, so that an Astryx upgrade does not change the shades of a brand colour.
     palette: themePalette({ accent, recipe: 'astryx-oklch-v2' }),
   });
-  const { icons: _icons, ...theme } = font ? withFont(latinTheme, font) : latinTheme;
+  const theme = font ? withFont(latinTheme, font) : latinTheme;
   const { prose, component } = generateThemeCSS(theme);
   // The layers in which Astryx itself puts the two parts of a theme.
   const css = `@layer reset, astryx-base, astryx-theme;\n@layer reset {\n${prose}\n}\n@layer astryx-theme {\n${component}\n}\n`;

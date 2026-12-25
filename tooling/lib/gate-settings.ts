@@ -59,6 +59,7 @@ const agreedTurboSettings: readonly string[] = [
   'tasks.integration.dependsOn: transit',
   'tasks.build.dependsOn: transit, typecheck',
   `tasks.build.env: ${deploymentVariables}`,
+  'tasks.build.outputs: .next/**, !.next/cache/**, !.next/dev/**',
   'tasks.build.inputs: $TURBO_DEFAULT$, .env*',
   'tasks.budgets.dependsOn: build',
   `tasks.budgets.env: ${deploymentVariables}`,
@@ -98,9 +99,16 @@ export function knipKeyProblems(
 
 export function turboProblems(config: unknown): string[] {
   const found = settings(config, []).filter((line) =>
-    /^(?:global\w+|tasks\..+\.(?:inputs|dependsOn|env|passThroughEnv)): /.test(line),
+    /^(?:global\w+|tasks\..+\.(?:inputs|dependsOn|env|passThroughEnv|outputs)): /.test(line),
   );
   return agreedListProblems('turbo.json', found, agreedTurboSettings, listedIn);
+}
+
+/** A second configuration in a package would change the settings of its tasks. */
+export function nestedTurboProblems(files: readonly string[]): string[] {
+  return files
+    .filter((file) => /(?:^|\/)turbo\.jsonc?$/.test(file) && file !== 'turbo.json')
+    .map((file) => `${file}: the only configuration of Turborepo is turbo.json in the root`);
 }
 
 /** One line for each setting, with the path to it. */
