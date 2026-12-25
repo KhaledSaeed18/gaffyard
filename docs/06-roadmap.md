@@ -18,14 +18,15 @@ Purpose: prove the stack and put every quality gate in place before any feature 
 10. CI pipeline (doc 03 section 10) and PR template; security headers with the Content-Security-Policy in Report-Only mode (DEC-30); preview deployments, once the owner has authorised Vercel.
 11. **Reference slice:** "Locations" in the back office — list with URL-driven filter, sort and pagination; create and edit form; delete with confirmation; all five states; permissions; both locales; all test layers. This slice is the pattern every later feature copies.
 
-The work after the spikes is delivered as five PRs, in this order:
+The work after the spikes is delivered as five PRs in this order, and one that was made alongside the last two:
 
 | PR | Content | Items above |
 |---|---|---|
 | 1 | Workspace foundation and gates | 2, 3, 10, and from 9 the `packages/ui` integration skeleton and `Money` |
 | 2 (done) | Themes, mode and tenant theming; the final route skeleton `[tenant]/[locale]`, moved here from PR 3 (DEC-34); size budgets (DEC-37) | 4, and the minimal tenant seed module it needs |
 | 3 (done) | Internationalisation and right-to-left (DEC-38 to DEC-42) | 6, with the search for Latin letters on Arabic pages in place of a pseudo-locale (DEC-39) |
-| 4 | Mock API, data layer and the Locations reference slice | 8 (the full mock API), 11, and the other components of 9 |
+| 4 | Mock API, data layer and the Locations reference slice | 8 (the full mock API), 11 |
+| Alongside 4 and 5 (done) | The other shared components (DEC-48) and visual regression (DEC-49 to DEC-51) | 9 |
 | 5 | App shells and mock sign-in | 5, 7 |
 
 What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
@@ -33,7 +34,8 @@ What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
 | Part | Where it lands |
 |---|---|
 | Bundle size budgets | Done in PR 2 (DEC-37) |
-| Contract tests; visual regression on the first real screen | PR 4 |
+| Contract tests | PR 4 |
+| Visual regression | Done in a PR of its own (DEC-49), for the home page, the 404 page and the components. PR 4 and PR 5 add their pages, one line each (doc 05, section 8) |
 | Lighthouse budgets | PR 5, when the shells exist |
 | Preview deployments | As soon as the owner has authorised Vercel; not tied to a PR |
 | Branch protection on `main` | The owner's repository setting |

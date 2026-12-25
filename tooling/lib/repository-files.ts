@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const repositoryRoot = path.join(import.meta.dirname, '../..');
@@ -22,6 +22,10 @@ export function repositoryFiles(): string[] {
 
 export function readRepositoryFile(file: string): string {
   return readFileSync(path.join(repositoryRoot, file), 'utf8');
+}
+
+export function repositoryFileSize(file: string): number {
+  return statSync(path.join(repositoryRoot, file)).size;
 }
 
 /** Ends a check: prints the problems and fails, or prints what was checked. */

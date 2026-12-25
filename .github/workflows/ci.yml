@@ -36,4 +36,21 @@ jobs:
 
       - run: pnpm --filter @gaffyard/ui exec playwright install --with-deps chromium
 
-      - run: pnpm check
+      - id: check
+        run: pnpm check
+
+      # The check never writes a picture. After a failure this takes all of them again, so that a person
+      # can look at them and commit them (doc 05, section 8).
+      - name: Take the pictures again
+        if: failure() && steps.check.outcome == 'failure'
+        run: pnpm pictures:update
+
+      - name: Offer them for download
+        if: failure() && steps.check.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-linux
+          path: |
+            apps/web/e2e/pictures/linux
+            packages/ui/test/pictures/linux
+          retention-days: 7

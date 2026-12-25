@@ -153,7 +153,7 @@ That maps 55 of 58 templates to a real screen: 54 in the client-first phase, and
 | Component | Use |
 |---|---|
 | `AppShell`, `SideNav`, `TopNav`, `MobileNav`, `Breadcrumbs` | All shells; `mobileNav` breakpoint for warehouse tablets and phones |
-| `Table` + plugin hooks (sorting, filtering, selection, pagination, infinite scroll, grouping, tree data, row expansion, sticky columns, column resize/settings, row and column virtualisation) | Every data grid; one shared composition in the project's UI package |
+| `Table` + plugin hooks (sorting, filtering, selection, pagination, infinite scroll, grouping, tree data, row expansion, sticky columns, column resize/settings, row and column virtualisation) | Every data grid; `DataTable` in the project's UI package is the shared composition. It has sorting and pagination; the others are added when a screen needs them (DEC-48) |
 | `PowerSearch` | Structured filters on assets, orders, customers |
 | `CommandPalette`, `Kbd` | Global jump-to and actions in the staff apps |
 | `Calendar`, `DateRangeInput`, `DateTimeInput`, `TimeInput` | Rental period selection, maintenance scheduling |
@@ -162,7 +162,7 @@ That maps 55 of 58 templates to a real screen: 54 in the client-first phase, and
 | `Chat`, `Markdown`, `Citation` | Messaging and the gear advisor (answers cite catalog items) |
 | `TransferList`, `TreeList`, `Tokenizer`, `Typeahead`, `MultiSelector` | Kit building, category tree, customer and asset pickers |
 | `Dialog`, `AlertDialog`, `Drawer`, `BottomSheet`, `Popover`, `HoverCard` | Confirmations, side detail panels, mobile scan sheets, asset previews |
-| `Toast`, `Banner`, `EmptyState`, `Skeleton`, `Spinner` | The standard loading, empty, error and success states (doc 05) |
+| `Toast`, `Banner`, `EmptyState`, `Skeleton`, `Spinner` | The standard loading, empty, error and success states (doc 05). `LoadingState` and `ErrorState` of the project's UI package for the first and the third, `EmptyState` as it is (DEC-48) |
 | `Field`, `FormLayout`, `FieldStatus`, `InputGroup`, `FileInput`, `NumberInput`, `Switch`, `RadioList`, `CheckboxList`, `SelectableCardGroup`, `SegmentedControl` | All forms |
 | `Resizable`, `Layout`, `Section`, `Grid`, `Stack` | Split views (order + conversation), page structure |
 | `CodeDiff`, `MetadataList` | Audit log entries showing before / after |
@@ -186,7 +186,7 @@ Astryx lets any package contribute components, templates, themes, docs and agent
 - `astryx search` and `astryx component <Name>` answer for the project's components exactly as for core ones.
 - The project's page patterns become templates agents can scaffold (`astryx template order-detail <path>`).
 - The app needs no configuration: a workspace dependency with a manifest is linked automatically.
-- CI runs two commands, because neither catches every breakage alone (DEC-27). `astryx integration check --strict --next` compares each component's documented props with its TypeScript props and fails on a documented import path that `exports` does not declare. `astryx integration verify` fails when a consumer cannot resolve a documented component. Without `--next`, `check --strict` passes with a wrong import path. `--next` enables checks planned for the next minor release, so an Astryx upgrade can add new failures. With `--next`, each component also needs an example: a template in `packages/ui/templates` that uses it.
+- CI runs two commands, because neither catches every breakage alone (DEC-27). `astryx integration check --strict --next` compares each component's documented props with its TypeScript props and fails on a documented import path that `exports` does not declare. `astryx integration verify` fails when a consumer cannot resolve a documented component. Without `--next`, `check --strict` passes with a wrong import path. `--next` enables checks planned for the next minor release, so an Astryx upgrade can add new failures. With `--next`, each component also needs an example: a template in `packages/ui/templates` that uses it. Each template is also compared with a picture of it (DEC-49), so it shows the states that matter, has fixed data and no clock.
 - The project's `agentDocs` are merged into the block `astryx init` writes. The limit is 8 lines of 240 characters per package, so they point to the engineering rules rather than hold them.
 
 ## 8. Agent workflow

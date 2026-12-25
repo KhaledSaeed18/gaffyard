@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { pictureBrowser, playwrightPictures } from '../../tooling/visual/settings.ts';
 
 const baseURL = 'http://localhost:3300';
 
@@ -8,10 +9,23 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   reporter: 'list',
+  ...playwrightPictures,
+  snapshotPathTemplate: '{testDir}/pictures/{platform}/{arg}{ext}',
   projects: [
     // Compares the files of the build before and after, so nothing else may run at the same time.
     { name: 'server-cache', testMatch: 'server-cache.spec.ts' },
-    { name: 'browser', testIgnore: 'server-cache.spec.ts', dependencies: ['server-cache'] },
+    {
+      name: 'browser',
+      testIgnore: ['server-cache.spec.ts', 'visual.spec.ts'],
+      dependencies: ['server-cache'],
+    },
+    {
+      name: 'visual',
+      testMatch: 'visual.spec.ts',
+      use: { contextOptions: pictureBrowser },
+      dependencies: ['server-cache'],
+      fullyParallel: true,
+    },
   ],
   use: {
     ...devices['Desktop Chrome'],

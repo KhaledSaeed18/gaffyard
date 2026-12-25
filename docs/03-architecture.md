@@ -28,7 +28,7 @@ Versions are the current stable releases on 2026-12-25. The exact pins are in th
 | Architecture checks | dependency-cruiser (layer and feature boundaries, cycles) + knip (unused files, exports, dependencies) | current |
 | Unit tests | Vitest, Node project | 5.x |
 | Component tests | Vitest Browser Mode (Playwright provider, real Chromium) | 5.x |
-| End-to-end, accessibility, visual | Playwright + axe, against `next build` + `next start` | 1.65.2, exact |
+| End-to-end, accessibility, visual | Playwright + axe, against `next build` + `next start`; pictures of components with Vitest Browser Mode (DEC-49) | 1.65.2, exact |
 | Hosting | Vercel (preview per PR) | — |
 
 ## 2. Repository layout
@@ -43,7 +43,7 @@ gaffyard/
 │  ├─ mock-api/                 MSW handlers, in-memory database, seed data (uses contracts + domain)
 │  └─ ui/                       Product components on Astryx, registered as an Astryx integration
 ├─ tooling/                     The gates behind `pnpm check` with their fixtures, lint plugins, shared
-│                               StyleX and coverage settings
+│                               StyleX, coverage and picture settings
 ├─ docs/                        These documents, decision records
 ├─ AGENTS.md                    Project rules and commands; points to apps/web/AGENTS.md
 ├─ CLAUDE.md                    One line, `@AGENTS.md`
@@ -200,11 +200,11 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 
 One command, `pnpm check`, runs every gate locally and in CI. There is no pre-commit hook: the whole check takes seconds when cached (a run in CI, where nothing is cached, takes over a minute), and a hook that covers less would suggest more than it proves.
 
-CI on every PR. Steps 6 and 11, Lighthouse in step 12 and the locale parts of step 10 arrive with the code they check (doc 06):
+CI on every PR. Step 6, Lighthouse in step 12 and the locale parts of step 10 arrive with the code they check (doc 06):
 
 1. Install with frozen lockfile.
 2. Typecheck all packages.
-3. The generated theme files are what the Astryx CLI generates (`themes`): a script generates them again in a temporary folder and compares. Biome lint and format check with warnings as errors, over the app and every package including `packages/ui`; the committed failing fixtures of each GritQL plugin and restriction must still fail; the suppression check (rule T9); exact versions with nothing that replaces them, one stylesheet, one Biome configuration with the agreed exceptions, the agreed list of gates in `pnpm check` and settings of knip and Turborepo, and no test file that no runner collects.
+3. The generated theme files are what the Astryx CLI generates (`themes`): a script generates them again in a temporary folder and compares. Biome lint and format check with warnings as errors, over the app and every package including `packages/ui`; the committed failing fixtures of each GritQL plugin and restriction must still fail; the suppression check (rule T9); exact versions with nothing that replaces them, one stylesheet, one Biome configuration with the agreed exceptions, the agreed list of gates in `pnpm check` and settings of knip and Turborepo, no test file that no runner collects, and the agreed settings and complete pictures of step 11.
 4. Architecture boundaries on resolved paths (including the API client restriction, rule D2), circular dependency, unused export and unused dependency checks. The dependency-cruiser exit code is the number of errors, so CI tests for non-zero. Each boundary rule has a fixture that must fail.
 5. Unit tests (`domain`, `contracts`, `web`, and the gate scripts in `tooling`), `contracts` and `domain` in plain Node.js, with the coverage gate on `domain`. Thresholds are defined once and applied to both root and package runs, because a root Vitest run ignores a package's own threshold.
 6. Contract tests (mock handlers vs schemas).
@@ -212,7 +212,7 @@ CI on every PR. Steps 6 and 11, Lighthouse in step 12 and the locale parts of st
 8. Production build.
 9. The Astryx doctor gate script (DEC-22), `astryx integration check --strict --next` and `astryx integration verify` (DEC-27).
 10. End-to-end tests with accessibility checks, in both locales. They include the theme-mode flash test (DEC-20), the test that unknown paths fill no cache (DEC-34), the search for tenant data in the scripts (DEC-36), the check that a `packages/ui` component keeps its styles in a production build (DEC-19) and the two-tab mock store test (DEC-23).
-11. Visual regression on key screens, light and dark.
+11. Visual regression (DEC-49): each page of the list in `apps/web/e2e/visual.spec.ts` and each template of `packages/ui`, compared with a picture in the repository, in light and dark and in both directions. The pages run with step 10, the templates with step 7.
 12. Size budgets for JavaScript, CSS and fonts (`budgets`, DEC-37, DEC-42): for every page of the build, a script adds up, after gzip, what the browser loads first. The home page has a budget for each language. Later also Lighthouse budgets.
 
 Lint, enforcement and toolchain details are in DEC-24 and DEC-27; what the gates cannot see is in doc 05 section 11. A second workflow runs `pnpm audit --prod` every week and does not block PRs. A preview deployment for each PR needs the owner's Vercel authorisation and is not set up yet (doc 06).

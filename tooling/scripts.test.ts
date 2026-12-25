@@ -74,7 +74,9 @@ describe('check-suppressions', () => {
 
 describe('check-repository', () => {
   beforeEach(() => {
-    copy('tooling/check-repository.ts', 'tooling/lib');
+    copy('tooling/check-repository.ts', 'tooling/lib', 'tooling/visual');
+    copy('vitest.config.ts', 'apps/web/package.json', 'apps/web/playwright.config.ts');
+    copy('packages/ui/package.json', 'packages/ui/vitest.config.ts');
     copy('biome.json', 'knip.json', 'package.json', 'pnpm-workspace.yaml', 'turbo.json');
     copy('apps/web/src/app/globals.css');
   });
@@ -99,6 +101,9 @@ describe('check-repository', () => {
     ['package.json', '{ "scripts": { "check": "turbo run lint" } }'],
     ['packages/ui/package.json', '{ "knip": { "ignore": ["**"] } }'],
     ['turbo.json', '{ "tasks": { "//#themes": { "inputs": ["package.json"] } } }'],
+    ['apps/web/playwright.config.ts', 'export default {};'],
+    ['apps/web/e2e/visual.spec.ts', 'const options = { maxDiffPixels: 100 };'],
+    ['packages/ui/test/pictures/linux/gone-sahra-dark.png', ''],
   ])('fails for %s with %j', (file, content) => {
     write(file, content);
     const { status, output } = run('check-repository.ts');

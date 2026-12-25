@@ -20,6 +20,7 @@
     "depcruise:fixtures": "node tooling/check-boundary-fixtures.ts",
     "knip": "knip --treat-config-hints-as-errors",
     "plain-node": "node tooling/check-plain-node.ts",
+    "pictures:update": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight turbo run pictures:update",
     "themes": "node tooling/check-themes.ts",
     "themes:build": "pnpm --filter @gaffyard/web themes:build",
     "test": "vitest run --coverage",

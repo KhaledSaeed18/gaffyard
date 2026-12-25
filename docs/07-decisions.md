@@ -818,6 +818,95 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 
 - `tooling/lib/budgets.test.ts`, `tooling/scripts.test.ts`. The pull request of M0 PR 3 shows the failing gate for a heavier font and for a language without a budget.
 
+### DEC-48 — The shared components of M0
+
+**Date.** 2026-12-25
+
+**Context.** Doc 06 asks for a `DataTable` composition, `PageHeader`, `StatusBadge`, and state components for loading, empty and error. The first screen that needs them is the Locations slice.
+
+**Decision.**
+
+- **`DataTable`** has the states of a list, sorting by one column, and cursor pagination. It keeps no state: the server sorts and pages (rule D7), and both are in the URL. It has no props for filters, selection or row clicks, because no screen needs them yet.
+  - `rows` is `undefined` until the first answer. The headers stay in place while rows load, so nothing moves.
+  - An error stands above old rows, or takes the place of the table when there are none.
+  - Only the page before and the page after can be reached, because a cursor leads nowhere else. A total is shown if the server sends one.
+- **`PageHeader`** is the title, the description and the actions. Breadcrumbs belong to the shells.
+- **`StatusBadge`** is Astryx's `StatusDot` with its text, not a `Badge`: Astryx advises against a solid badge that repeats in every row.
+- **`LoadingState` and `ErrorState`** announce themselves. `ErrorState` is Astryx's `Banner` as an alert with a button to try again.
+- **There is no component of our own for the empty state.** Astryx's `EmptyState` does all of it, and a wrapper would only rename it (rule U6). `DataTable` requires one, so no list forgets it.
+- **The tests of `packages/ui` run the React Compiler,** as the app does. Astryx's table plugins read their settings through a ref, so a table can work without the compiler and stand still with it.
+
+**Consequences.**
+
+- `ErrorState` does not know the codes of the API. The feature chooses the text by the code.
+- A column of buttons needs a header text too, with `isHeaderHidden`.
+
+**Evidence.**
+
+- `packages/ui/src/*.test.tsx`: axe on each state in light and dark, in both directions; sorting, trying again and sideways scrolling by keyboard.
+
+### DEC-49 — Pictures of pages and of components, for two systems
+
+**Date.** 2026-12-25
+
+**Context.** Doc 03 asks for visual regression in `pnpm check`. macOS and the Linux of CI draw text differently, so one set of pictures cannot serve both. Docker was not available.
+
+**Decision.**
+
+- **Pages: Playwright,** against the production build, in `apps/web/e2e/visual.spec.ts`. Each page is compared for each site and language, in light and dark, at 360, 768 and 1280 px. The two narrow ones are touch devices.
+- **Components: every template of `packages/ui`,** in `packages/ui/test/showcases.test.tsx`. Vitest Browser Mode takes the pictures through Playwright, in the looks of both demo tenants. A new template gets its pictures without a change of the test.
+  - Rejected: a route in the app for the templates. It would need a budget and would ship to production.
+  - Rejected: a second server that only shows the templates. Browser Mode is one already.
+- **Each system has a set of its own, and both are in the repository:** `pictures/linux` for CI and `pictures/darwin` for the development machine. A third system has none, so its check fails.
+  - Rejected: pictures for Linux only. The check on the development machine would then compare nothing, and `pnpm check` would not mean the same as in CI.
+- `repository` fails when the two sets do not have the same names, when a template has no picture, when nothing is compared with a picture, and for a picture of more than 200 kB.
+- Fixed for every picture: time zone, browser language, one device pixel for each CSS pixel, reduced motion. Both tools stop animations and wait until two pictures in a row are the same. The fonts come from the repository's packages.
+
+**Consequences.**
+
+- A change that can be seen needs new pictures from both systems (DEC-51). Someone without a Mac cannot make those for `darwin`.
+- 64 pictures for each system. SIZES
+- A new version of the browser, of macOS or of the runner image can change them all.
+
+**Evidence.**
+
+- `tooling/lib/pictures.test.ts`, `tooling/scripts.test.ts`.
+
+### DEC-50 — How different a picture may be
+
+**Date.** 2026-12-25
+
+**Decision.**
+
+- **0 pixels may differ.** A pixel differs when its colour distance is more than **0.01** on the scale of pixelmatch, from 0 to 1. That is about 3 of 256 levels of grey. Playwright's default of 0.2 lets about 53 levels pass.
+- Both numbers are in `tooling/visual/settings.ts`, for both tools, and a second time in `tooling/lib/pictures.ts`. `repository` compares the two. It also rejects the options that hide a difference, such as `maxDiffPixelRatio` or `mask:`, in the tests and settings of the two suites, and any other command for `test:e2e` of the app and `test` of `packages/ui`.
+- A higher number needs a decision record. An unstable picture is a problem of the page or of the test.
+
+**Consequences.**
+
+- Two kinds of change pass: pixels that pixelmatch takes for anti-aliasing, and a small change of blue, which counts little in its formula. The accent `#1d4edf` in place of `#1d4ed8` passed; `#2456dc` failed. The end-to-end tests compare the accent exactly.
+
+**Evidence.**
+
+- The pull request lists changes that failed: 1 px, 2 px between dot and text, a text colour, another font, and a mirrored icon in right-to-left only.
+
+### DEC-51 — New pictures are made on purpose
+
+**Date.** 2026-12-25
+
+**Decision.**
+
+- **The check never writes a picture.** A missing one is a failure, on every machine (`updateSnapshots: 'none'` in Playwright, `update: 'none'` in Vitest; on a development machine, both write it by default).
+- **`pnpm pictures:update` takes them for the system it runs on.** It is not part of `pnpm check`.
+- **CI takes the pictures for Linux.** When the check fails, the job runs the same command and offers the result as the artifact `pictures-linux`. It has no permission to write to the repository. A person downloads it, looks at it and commits it (doc 05, section 8).
+  - Rejected: a job that commits. Nobody would have to look.
+  - Rejected: a workflow started by hand. GitHub offers one only when it is on `main` already.
+
+**Consequences.**
+
+- The first run of a pull request that changes how something looks is red.
+- The pictures are taken after any failure of the check, also one that has nothing to do with them. That makes a failed run longer.
+
 ## 6. Spike results (M0)
 
 Two spikes ran on 2026-12-25 on macOS with Node 24.15.0 and headless Chromium. The core spike was then verified by an independent re-run; where the report and the verification disagree, the verification is used.
@@ -872,7 +961,9 @@ It found these gaps:
 - Anything on Vercel or behind a CDN: preview builds, caching, the service worker, and tenant resolution on preview deployments. That Vercel's CDN keeps the stylesheet of a tenant because of `s-maxage` is known from its docs only.
 - An app bound to a loopback address (DEC-34) on Linux, to one other than `127.0.0.1` and `::1`, or as a standalone build with `HOSTNAME=127.0.0.1`, and a real nginx in front of the app.
 - Demo-link override: a way for a link to select a tenant on a host that is not in the host map. Not built (DEC-34).
-- Safari and Firefox; every browser check used headless Chromium. That includes the flash tests.
+- Safari and Firefox; every browser check used headless Chromium. That includes the flash tests and the pictures (DEC-49).
+- How a page looks on a real phone or tablet, and at a device pixel ratio other than 1. The pictures use a desktop browser that acts as one.
+- How the components of `packages/ui` look with Arabic texts of their own, in the brand theme and in the five presets that no picture shows. Their templates are in English, also in the right-to-left pictures.
 - A tenant that is not in the seed data, and so is not known when the app is built.
 - Two builds that run side by side, as during a rollout. That HTML with an old stylesheet name still gets its styles is tested with one build.
 - How long Safari keeps the cookie of the colour mode. It may limit cookies that a script writes to about seven days.
@@ -884,7 +975,7 @@ It found these gaps:
 - What a CDN does with a 404 that has no `Cache-Control`.
 - The Arabic copy: no native speaker has read it. That has to happen before a real tenant uses it.
 - A screen reader, in either language.
-- Texts that are longer than the English ones, which a pseudo-locale would show.
+- Texts that are longer than the English ones, which a pseudo-locale would show. The pictures do not show cut-off text either, unless the text of today is too long.
 - Latency and failure injection, and `409` version conflicts, in the mock API.
 
 ## 7. What was verified by reading, and how
