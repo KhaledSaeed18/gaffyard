@@ -25,12 +25,22 @@ export default {
       required: true,
       description: 'The only level 1 heading of the page.',
     },
-    { name: 'description', type: 'string', description: 'One sentence about the page.' },
+    {
+      name: 'description',
+      type: 'string | undefined',
+      description: 'One sentence about the page.',
+    },
     {
       name: 'actions',
       type: 'ReactNode',
       description:
-        'Buttons for the page as a whole, the main one last. They go below the title when they do not fit beside it.',
+        'Buttons for the page as a whole, the main one last. They go below the title and the description when they do not fit beside them.',
+    },
+    {
+      name: 'ref',
+      type: 'Ref<HTMLHeadingElement>',
+      description:
+        'The title. With it the title can take the focus, for example after a change of the page.',
     },
   ],
 };

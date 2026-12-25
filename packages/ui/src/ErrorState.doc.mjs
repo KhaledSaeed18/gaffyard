@@ -26,7 +26,7 @@ export default {
         name: 'Retry',
         category: 'Keyboard',
         description:
-          'The button keeps the focus while the next attempt runs, says that it is busy, and ignores more presses.',
+          'The button keeps the focus while the next attempt runs, says that it is busy, and ignores more presses. When the content comes, the button is gone: move the focus to the content. DataTable does that itself.',
       },
     ],
   },
@@ -37,7 +37,11 @@ export default {
       required: true,
       description: 'What did not work: `Locations could not be loaded`.',
     },
-    { name: 'description', type: 'string', description: 'What the reader can do about it.' },
+    {
+      name: 'description',
+      type: 'string | undefined',
+      description: 'What the reader can do about it.',
+    },
     {
       name: 'retry',
       type: '{ label: string; onRetry: () => void; isPending?: boolean }',

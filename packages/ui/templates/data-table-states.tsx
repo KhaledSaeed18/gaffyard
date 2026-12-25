@@ -30,6 +30,7 @@ const table = {
     <EmptyState
       title="No location matches the filters"
       description="Remove a filter to see more."
+      headingLevel={2}
       actions={<Button label="Clear filters" />}
       isCompact
     />

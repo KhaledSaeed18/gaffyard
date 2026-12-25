@@ -13,7 +13,12 @@ export default {
       {
         guidance: true,
         description:
-          'Keep sort and page in the URL, and pass the rows of the query as they are (rules D4 and D7).',
+          'Keep the sort order and the cursors of the pages so far in the URL. A page number is not enough, because a cursor leads forward only. Pass the rows of the query as they are (rules D4 and D7).',
+      },
+      {
+        guidance: true,
+        description:
+          'Keep the old rows while others load, with `isRefreshing`. `rows` is `undefined` before the first answer only.',
       },
       {
         guidance: true,
@@ -39,6 +44,12 @@ export default {
           'Loading is announced politely, an error at once. While rows load, the table is marked as busy. With pages, each row knows its number in the whole list.',
       },
       {
+        name: 'Focus',
+        category: 'Keyboard',
+        description:
+          'The focus stays when the content changes: on the page button that was pressed, or on the table as a whole when the focused control is gone, for example after trying again.',
+      },
+      {
         name: 'Narrow screens',
         category: 'Keyboard',
         description:
@@ -55,10 +66,10 @@ export default {
     },
     {
       name: 'columns',
-      type: 'readonly DataTableColumn<Row>[]',
+      type: 'readonly DataTableColumn<Row, NoInfer<SortKey>>[]',
       required: true,
       description:
-        '`key`, `header` and `renderCell(row)`; optional `width` (from `proportional()` or `pixel()` of the Astryx Table), `align`, `isSortable`, and `isHeaderHidden` for a column of buttons.',
+        '`key`, `header` and `renderCell(row)`; optional `width` (from `proportional()` or `pixel()` of the Astryx Table), `align`, `sortKey` for a column that can be sorted, and `isHeaderHidden` for a column of buttons.',
     },
     {
       name: 'rows',
@@ -84,11 +95,11 @@ export default {
       type: 'ReactElement',
       required: true,
       description:
-        'An `EmptyState` that says why there are no rows. No records yet and no match for the filters are two different texts.',
+        'An `EmptyState` that says why there are no rows, with `headingLevel={2}` below the title of a page. No records yet and no match for the filters are two different texts.',
     },
     {
       name: 'isRefreshing',
-      type: 'boolean',
+      type: 'boolean | undefined',
       default: 'false',
       description: 'While other rows are on their way and the old ones stay visible.',
     },
@@ -96,19 +107,19 @@ export default {
       name: 'error',
       type: 'ErrorStateProps',
       description:
-        'The props of `ErrorState`. It takes the place of the table when `rows` is undefined, and stands above the old rows otherwise.',
+        'The props of `ErrorState`. It takes the place of the table when `rows` is undefined, and stands above the old rows otherwise. The pagination stays in both cases.',
     },
     {
       name: 'sorting',
-      type: '{ sort: DataTableSort | undefined; onChange: (sort: DataTableSort | undefined) => void }',
+      type: '{ sort: DataTableSort<SortKey> | undefined; onChange: (sort: DataTableSort<SortKey> | undefined) => void }',
       description:
-        'The order of `rows` as `{ key, direction }`, and what a header button changes. `undefined` is the order of the server.',
+        'The order of `rows` as `{ key, direction }`, with the `sortKey` of a column, and what a header button changes. `undefined` is the order of the server.',
     },
     {
       name: 'pagination',
       type: '{ page: number; pageSize: number; hasMore: boolean; totalItems?: number; onPageChange: (page: number) => void }',
       description:
-        'For cursor pagination: `onPageChange` gets the page before or after the current one, never another. `hasMore` is false when the server sent no next cursor.',
+        'For cursor pagination: `onPageChange` gets the number of the page before or after the current one. The caller finds the cursor for it. The buttons do nothing while rows load. `hasMore` is false when the server sent no next cursor.',
     },
   ],
 };

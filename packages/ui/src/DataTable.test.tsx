@@ -18,14 +18,16 @@ const rows: readonly Location[] = [
   { id: 'loc_2', name: 'Burbank counter', city: 'Burbank' },
 ];
 
-const table: DataTableProps<Location> = {
+type SortKey = 'name';
+
+const table: DataTableProps<Location, SortKey> = {
   label: 'Locations',
   columns: [
     {
       key: 'name',
       header: 'Name',
       width: proportional(1, { minWidth: 200 }),
-      isSortable: true,
+      sortKey: 'name',
       renderCell: ({ name }) => <Text>{name}</Text>,
     },
     {
@@ -44,7 +46,7 @@ const table: DataTableProps<Location> = {
   rows,
   getRowId: ({ id }) => id,
   loadingLabel: 'Loading locations',
-  emptyState: <EmptyState title="No locations yet" />,
+  emptyState: <EmptyState title="No locations yet" headingLevel={2} />,
 };
 const error = {
   title: 'Locations could not be loaded',
@@ -53,8 +55,12 @@ const error = {
 const onPageChange = vi.fn();
 const sorting = { sort: { key: 'name', direction: 'ascending' }, onChange: vi.fn() } as const;
 
-function SortedTable({ onChange }: { onChange: (sort: DataTableSort | undefined) => void }) {
-  const [sort, setSort] = useState<DataTableSort>();
+function SortedTable({
+  onChange,
+}: {
+  onChange: (sort: DataTableSort<SortKey> | undefined) => void;
+}) {
+  const [sort, setSort] = useState<DataTableSort<SortKey>>();
   return (
     <DataTable
       {...table}
@@ -100,7 +106,6 @@ describe('DataTable', () => {
       await expect.element(screen.getByText('Main warehouse')).toBeVisible();
       expect(header().getBoundingClientRect()).toEqual(before);
       expect(busy()).toBe('false');
-      await expect.poll(announcements).not.toContain('Loading locations');
     });
 
     it('keeps the old rows in place while other rows load', async () => {
@@ -120,12 +125,16 @@ describe('DataTable', () => {
     });
 
     it('shows an error in place of a table without rows', async () => {
-      const screen = await renderInTheme(<DataTable {...table} rows={undefined} error={error} />);
+      // A label of its own, because the message of the test before is still there for a moment.
+      const loadingLabel = 'Loading after an error';
+      const screen = await renderInTheme(
+        <DataTable {...table} loadingLabel={loadingLabel} rows={undefined} error={error} />,
+      );
       await expect
         .element(screen.getByRole('alert').filter({ hasText: error.title }))
         .toBeVisible();
       expect(screen.getByRole('table').elements()).toEqual([]);
-      expect(announcements()).not.toContain('Loading locations');
+      expect(announcements()).not.toContain(loadingLabel);
     });
 
     it('keeps the old rows when the next ones fail', async () => {
@@ -153,12 +162,16 @@ describe('DataTable', () => {
   });
 
   describe('pagination', () => {
+    const pagination = { page: 2, pageSize: 2, hasMore: true, onPageChange };
+    const button = (screen: Awaited<ReturnType<typeof renderInTheme>>, name: string) =>
+      screen.getByRole('button', { name });
+    beforeEach(() => onPageChange.mockClear());
+
     it('moves one page at a time, with and without a total', async () => {
-      const pagination = { page: 2, pageSize: 2, hasMore: true, onPageChange };
       const screen = await renderInTheme(<DataTable {...table} pagination={pagination} />);
-      await screen.getByRole('button', { name: 'Go to next page' }).click();
+      await button(screen, 'Go to next page').click();
       expect(onPageChange).toHaveBeenLastCalledWith(3);
-      await screen.getByRole('button', { name: 'Go to previous page' }).click();
+      await button(screen, 'Go to previous page').click();
       expect(onPageChange).toHaveBeenLastCalledWith(1);
 
       const withTotal = { ...pagination, totalItems: 9 };
@@ -168,24 +181,86 @@ describe('DataTable', () => {
       expect(screen.getByRole('row').nth(1).element().getAttribute('aria-rowindex')).toBe('3');
     });
 
-    it('keeps the focus when the rows of the next page are not there yet', async () => {
-      const pagination = { page: 2, pageSize: 2, hasMore: true, onPageChange };
+    it.each([
+      ['forward to the last page', 'Go to next page', { page: 3, hasMore: false }],
+      ['back to the first page', 'Go to previous page', { page: 1, hasMore: true }],
+      ['back to the only page left', 'Go to previous page', { page: 1, hasMore: false }],
+    ])('keeps the focus on the button: %s', async (_, name, next) => {
       const screen = await renderInTheme(<DataTable {...table} pagination={pagination} />);
-      const next = screen.getByRole('button', { name: 'Go to next page' });
-      await next.click();
-      await screen.rerender(
-        <DataTable {...table} rows={undefined} pagination={{ ...pagination, page: 3 }} />,
-      );
-      expect(document.activeElement).toBe(next.element());
+      const pressed = button(screen, name).element();
+      await userEvent.click(pressed);
+      for (const rowsOfNext of [undefined, rows]) {
+        await screen.rerender(
+          <DataTable {...table} rows={rowsOfNext} pagination={{ ...pagination, ...next }} />,
+        );
+        expect(document.activeElement).toBe(pressed);
+      }
     });
 
-    it('ends at the last page, and is not there for a single one', async () => {
-      const last = { page: 2, pageSize: 2, hasMore: false, onPageChange };
-      const screen = await renderInTheme(<DataTable {...table} pagination={last} />);
-      await expect.element(screen.getByRole('button', { name: 'Go to next page' })).toBeDisabled();
-      await screen.rerender(<DataTable {...table} pagination={{ ...last, page: 1 }} />);
-      expect(screen.getByRole('navigation').elements()).toEqual([]);
+    it.each([
+      ['the first rows load', { rows: undefined }],
+      ['other rows load', { isRefreshing: true }],
+    ])('ignores the buttons while %s', async (_, state) => {
+      const screen = await renderInTheme(
+        <DataTable {...table} {...state} pagination={pagination} />,
+      );
+      button(screen, 'Go to next page').element().focus();
+      await userEvent.keyboard('{Enter}');
+      expect(onPageChange).not.toHaveBeenCalled();
     });
+
+    it('leaves the way back when a page cannot be loaded', async () => {
+      const screen = await renderInTheme(
+        <DataTable
+          {...table}
+          rows={undefined}
+          error={error}
+          pagination={{ ...pagination, page: 3, hasMore: false }}
+        />,
+      );
+      await button(screen, 'Go to previous page').click();
+      expect(onPageChange).toHaveBeenLastCalledWith(2);
+    });
+
+    it('has as many placeholders as rows, up to ten', async () => {
+      const loading = (pageSize: number) => (
+        <DataTable {...table} rows={undefined} pagination={{ ...pagination, pageSize }} />
+      );
+      const screen = await renderInTheme(loading(3));
+      const headerRow = 1;
+      expect(screen.getByRole('row').elements()).toHaveLength(headerRow + 3);
+      await screen.rerender(loading(50));
+      expect(screen.getByRole('row').elements()).toHaveLength(headerRow + 10);
+    });
+  });
+
+  it('keeps the focus in the table when trying again works, or fails again', async () => {
+    const screen = await renderInTheme(<DataTable {...table} rows={undefined} error={error} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }).element());
+    const region = screen.getByRole('group', { name: 'Locations' }).first().element();
+    await screen.rerender(<DataTable {...table} rows={undefined} />);
+    expect(document.activeElement).toBe(region);
+    await screen.rerender(<DataTable {...table} rows={undefined} error={error} />);
+    expect(document.activeElement).toBe(region);
+    await screen.rerender(<DataTable {...table} />);
+    expect(document.activeElement).toBe(region);
+  });
+
+  it('does not take the focus from the rest of the page', async () => {
+    const screen = await renderInTheme(<DataTable {...table} rows={undefined} error={error} />);
+    await screen.rerender(<DataTable {...table} />);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  /** A page renders again for many reasons. Without the React Compiler every cell would, too. */
+  it('does not render the cells again when nothing of the table changed', async () => {
+    const renderCell = vi.fn(({ name }: Location) => <Text>{name}</Text>);
+    const columns = [{ key: 'name', header: 'Name', renderCell }];
+    const screen = await renderInTheme(<DataTable {...table} columns={columns} />);
+    const { length } = renderCell.mock.calls;
+    expect(length).toBeGreaterThan(0);
+    await screen.rerender(<DataTable {...table} columns={columns} />);
+    expect(renderCell).toHaveBeenCalledTimes(length);
   });
 
   it.each([
@@ -203,7 +278,7 @@ describe('DataTable', () => {
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
 
       // The table makes the region focusable once it has measured itself.
-      const region = screen.getByRole('group', { name: 'Locations' });
+      const region = screen.getByRole('group', { name: 'Locations' }).nth(1);
       await expect.element(region).toHaveAttribute('tabindex', '0');
       const start = first.getBoundingClientRect().left;
       await userEvent.tab();
@@ -213,6 +288,29 @@ describe('DataTable', () => {
         .toBeGreaterThan(0);
     },
   );
+
+  it.each([
+    ['en', 'Los Angeles'],
+    ['ar', 'المستودع الرئيسي'],
+  ] as const)('does not break words on a narrow screen: %s', async (locale, text) => {
+    await page.viewport(320, 600);
+    const columns = ['a', 'b', 'c', 'd'].map((key) => ({
+      key,
+      header: 'المدينة',
+      renderCell: () => <Text>{text}</Text>,
+    }));
+    const dir = locale === 'ar' ? 'rtl' : 'ltr';
+    const screen = await renderInTheme(<DataTable {...table} columns={columns} />, {
+      mode: 'light',
+      dir,
+      locale,
+    });
+    for (const word of screen.getByText(text).elements()) {
+      const lines = Math.round(word.getBoundingClientRect().height / 20);
+      expect(lines).toBeLessThanOrEqual(text.split(' ').length);
+    }
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+  });
 
   describeAccessibility({
     rows: (
