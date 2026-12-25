@@ -37,5 +37,7 @@ RULES:
 
 INTEGRATIONS:
 - `@gaffyard/ui`: Use Money from @gaffyard/ui for every monetary amount; never format currency by hand.
+- `@gaffyard/ui`: Use DataTable from @gaffyard/ui for every list of records, with PageHeader above it and StatusBadge for a status; it has the loading, empty, error and stale states.
+- `@gaffyard/ui`: Use LoadingState and ErrorState from @gaffyard/ui for other content that loads, and EmptyState from Astryx.
 To remove this block, run `astryx init --remove-agents`, which removes it from the agent files at the project root and in the folder you run it in; from any other file it leaves, delete everything from ASTRYX:START to ASTRYX:END.
 <!-- ASTRYX:END -->

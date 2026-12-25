@@ -478,7 +478,13 @@ importers:
       '@astryxdesign/core':
         specifier: 'catalog:'
         version: 0.7.35(@stylexjs/stylex@0.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@astryxdesign/theme-gothic':
+        specifier: 'catalog:'
+        version: 0.7.35(@astryxdesign/core@0.7.35(@stylexjs/stylex@0.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react@19.3.1)
       '@astryxdesign/theme-neutral':
+        specifier: 'catalog:'
+        version: 0.7.35(@astryxdesign/core@0.7.35(@stylexjs/stylex@0.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react@19.3.1)
+      '@astryxdesign/theme-stone':
         specifier: 'catalog:'
         version: 0.7.35(@astryxdesign/core@0.7.35(@stylexjs/stylex@0.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react@19.3.1)
       '@babel/core':
@@ -511,6 +517,9 @@ importers:
       axe-core:
         specifier: 'catalog:'
         version: 4.14.1
+      babel-plugin-react-compiler:
+        specifier: 'catalog:'
+        version: 1.0.0
       playwright:
         specifier: 'catalog:'
         version: 1.65.2
