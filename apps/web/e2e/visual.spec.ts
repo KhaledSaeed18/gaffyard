@@ -32,12 +32,6 @@ for (const { name, path, site: siteName, mode, width, height, isTouch } of pageP
         readFileSync(testInfo.snapshotPath(file, { kind: 'screenshot' })),
       );
       if (!isSame) {
-        const again: boolean[] = [];
-        for (let n = 0; n < 5; n += 1) {
-          const shot = await page.screenshot(exactPicture);
-          again.push(shot.equals(readFileSync(testInfo.snapshotPath(file, { kind: 'screenshot' }))));
-        }
-        console.log(`EXPERIMENT ${name} again: ${again.join(' ')}`);
         writeFileSync(testInfo.outputPath(`${name}-exact.png`), exact);
       }
       expect(isSame, 'the picture is the same byte by byte').toBe(true);
