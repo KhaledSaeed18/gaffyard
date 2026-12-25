@@ -9,11 +9,11 @@ Purpose: prove the stack and put every quality gate in place before any feature 
 1. **Done, with gaps listed:** run the spike list in doc 03 section 12 on throwaway branches; results in doc 07 section 6, decisions DEC-18 to DEC-30. Still open: a Vercel preview and the Lighthouse baseline.
 2. Create the workspace: `apps/web`, `packages/{contracts,domain,mock-api,ui,config}`, strict TypeScript, Biome, dependency-cruiser, knip, Vitest projects, Playwright, set up as in DEC-24 and DEC-27.
 3. Install Astryx at one exact version; the StyleX loader (DEC-19) and the doctor gate (DEC-22); create `CLAUDE.md`, then `astryx init --all`; Claude Code plugin; `AGENTS.md` with project rules.
-4. Brand theme extending neutral, the six other presets registered, light/dark/system through the pre-paint script (DEC-20), tenant resolved from the host with its accent stylesheet (DEC-21), no first-paint flash.
+4. Brand theme extending neutral, the six other presets registered, light/dark/system through the pre-paint script (DEC-20), tenant resolved from the host, with `DEFAULT_TENANT` for unknown hosts, and its accent stylesheet from seed data (DEC-21), no first-paint flash for seeded tenants.
 5. Four application shells from the shell templates, with navigation, breadcrumbs, mobile navigation and the command palette frame.
 6. Locale routing for English and Arabic with correct direction; the `ar` catalog and an Arabic font (DEC-28); the route helper (DEC-26); formatters; pseudo-locale.
 7. Mock sign-in with seeded users and a role switcher; `AuthPort`; `can()`; route gating in `proxy.ts`.
-8. Mock API skeleton: the service-worker host with the Route Handler fallback (DEC-23), store, seed, per-record persistence, reset, latency and failure injection, contract-test harness.
+8. Mock API skeleton: the service-worker host with its start-failure state, and the Route Handler host for builds that select it (DEC-23), store, seed, per-record persistence, reset, latency and failure injection, contract-test harness.
 9. `packages/ui` as an Astryx integration with its first components: `DataTable` composition, `PageHeader`, `Money`, `StatusBadge`, state components for loading, empty and error.
 10. Full CI pipeline (doc 03 section 10) and PR template; security headers with the Content-Security-Policy in Report-Only mode (DEC-30); preview deployments.
 11. **Reference slice:** "Locations" in the back office — list with URL-driven filter, sort and pagination; create and edit form; delete with confirmation; all five states; permissions; both locales; all test layers. This slice is the pattern every later feature copies.
@@ -96,7 +96,9 @@ Exit criteria: no open accessibility or right-to-left defects above minor; budge
 
 Choose the backend stack; implement `contracts` with `domain`; database and migrations; real authentication and sessions; payments with provider-hosted card fields; file storage and virus scanning; email and SMS; realtime events; identity verification; the advisor on a real model; platform console and tenant billing; security review and penetration test; observability; data import from existing tools.
 
-The front end changes in three places only: the adapters behind the ports, server prefetch on storefront routes, and removal of the mock worker from production builds.
+The front end changes in four places only: the adapters behind the ports, server prefetch on storefront routes, the source of the tenant stylesheet's settings (from seed data to the server, DEC-21), and removal of the mock worker from production builds.
+
+Exit criterion fixed so far: an edited tenant accent renders without a flash (DEC-21).
 
 ## Sequencing notes
 

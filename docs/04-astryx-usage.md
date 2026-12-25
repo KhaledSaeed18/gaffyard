@@ -41,7 +41,7 @@ Rules:
 |---|---|
 | Product brand theme | `defineTheme({extends: neutralTheme, …})` in `src/themes/gaffyard/`, built with `astryx theme build`, registered with `astryx theme add` |
 | Tenant picks a look | The seven stock themes are presets; the generated `astryx-themes` module maps slug → theme |
-| Tenant brand colour | `themePalette({accent, neutral, recipe: 'astryx-oklch-v2'})` from `@astryxdesign/core/palette`, generated on first request from the tenant's accent and linked in `<head>` as a stylesheet with a hashed URL (DEC-21); the recipe is pinned so shades stay stable across upgrades |
+| Tenant brand colour | `themePalette({accent, neutral, recipe: 'astryx-oklch-v2'})` from `@astryxdesign/core/palette`, generated on first request from the tenant's accent and linked in `<head>` as a stylesheet with a hashed URL; until M8, an accent edited in the theme studio is applied at runtime after hydration instead (DEC-21); the recipe is pinned so shades stay stable across upgrades |
 | Light / dark / system | `<Theme mode>`; the choice is stored in a cookie, a pre-paint script sets `<html data-theme>` from it, and the provider sets the real mode in `useLayoutEffect` (DEC-20) |
 | Dark sidebar inside a light app, storefront vs console | Nested `<Theme>` providers |
 | Compact warehouse screens vs roomy storefront | Density as a theme change (`--spacing-*`, `--size-element-*`), never per-page overrides |
@@ -52,7 +52,7 @@ Rules:
 
 - Astryx component strings: `InternationalizationProvider` from `@astryxdesign/core/i18n` with the shipped locale catalogs. The Arabic catalog ships as `ar-SA` and is registered under the project's locale key, `messages={{ ar: arSA }}`; registered as `ar-SA` with locale `ar`, it silently falls back to English (DEC-28).
 - Direction: Astryx derives `rtl` from the locale and mirrors layout, icons, arrow keys and overlay sides once `<html dir>` matches. `lang` and `dir` are set on `<html>` on the server.
-- Two things do not follow the locale by themselves (DEC-28): the theme fonts have no Arabic glyphs, so an Arabic font is added, and Recharts does not mirror, so the chart wrapper owns right-to-left.
+- Two things do not follow the locale by themselves (DEC-28): the theme fonts have no Arabic glyphs, so a self-hosted Arabic font is added, which Latin-only pages do not download, and Recharts does not mirror, so the chart wrapper owns right-to-left.
 - Product copy uses the project's own i18n library (doc 03); the two systems share one locale value.
 - Launch locales: English and Arabic. A pseudo-locale is used in tests to catch hardcoded strings and truncation.
 

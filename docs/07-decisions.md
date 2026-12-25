@@ -164,18 +164,22 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 **Decision.**
 
-- `proxy.ts` resolves the tenant from the host and passes it to the app as a root param.
+- `proxy.ts` resolves the tenant from the host through a host map and passes it to the app as a root param.
+- Local development uses `<tenant>.localhost` subdomains. A host that is not in the map, such as plain `localhost` or a Vercel preview URL, resolves to the tenant named by the validated environment value `DEFAULT_TENANT`.
+- In the client-first phase (M0 to M7) the stylesheet route reads tenant settings from the seed data, whose module can be imported on the server.
 - The tenant accent CSS, from `themePalette`, is generated on first request and served from a stylesheet URL that contains a hash of the accent, the Astryx version and the brand theme version. Long-lived caching is therefore safe.
 - `defineVars` keys that start with `--` are banned (rule U16). The distinct class prefix protects class names only; such a key is used as written and could override an Astryx token.
 
 **Consequences.**
 
 - The host is part of a shared cache's key, so unlike a cookie it cannot serve one visitor's variant to another. For the same reason the development tenant switcher changes host instead of setting a cookie.
-- A new tenant or a changed accent needs no deployment. Known tenants can still be prerendered.
+- Once tenant settings are on the server (M8), a new tenant or a changed accent needs no deployment. Known tenants can still be prerendered.
 - The accent comes from the tenant record, and the stylesheet route serves only the current hash of an accent.
 - The browser is given the theme marked as built, so it does not inject a second copy.
 - JavaScript that reads token values (`useTheme`) sees the brand theme's values, not the tenant's.
-- In the spike the tenant record was a constant on the server. In the client-first phase the mock store is in the browser, so an accent edited there is not visible to the server; how the theme studio's changes reach the first paint is still to be designed.
+- Seeded tenants do not flash in the client-first phase. An accent edited in the theme studio is saved in the browser's mock store, which the server cannot read, and is applied after hydration with runtime `themePalette`. A brief flash for a tenant whose accent was edited locally is an accepted limitation of the mock phase.
+- The limitation ends in M8: tenant settings move to the server and the stylesheet URL's hash changes on save. A flash-free edited accent is an M8 exit criterion (doc 06).
+- In the spike the tenant record was a constant on the server, and an unknown host resolved to a hard-coded tenant. The host map, `DEFAULT_TENANT` and the seed-data source are requirements for the real implementation, not verified behaviour.
 
 **Evidence.**
 
@@ -221,9 +225,11 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 **Decision.**
 
 - The MSW service worker is the default host: each visitor has private data that survives reloads.
-- A Next.js Route Handler is the fallback. It is selected by a validated environment variable and excluded from builds that do not use it.
-- The API client waits for the worker. The UI is never gated on it, because that broke instant navigation.
-- The worker's start promise is remembered, because React Strict Mode starts it twice. A start failure shows a recoverable error and falls back; the failed promise is not kept.
+- A Next.js Route Handler is the alternative host. It is included only in builds whose validated host variable selects it.
+- There is no runtime fallback between hosts.
+- The API client waits for the worker. The UI is never gated while the worker starts, because that broke instant navigation.
+- The worker's start promise is remembered, because React Strict Mode starts it twice.
+- In a service-worker build, a failed or blocked worker start shows a blocking, recoverable error state. It says what happened, offers a retry action that clears the remembered start promise, and notes that a build using the route host exists for environments without service workers.
 - Persistence is safe with two tabs open: writes are per record, not whole snapshots, and a two-tab test proves it.
 - Handlers stay plain `Request → Response` functions shared by all hosts and by the contract tests.
 
@@ -231,7 +237,7 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 - The Route Handler's data is shared by all visitors and lost on a restart, so it is not suitable as the main demo host.
 - `msw/browser` does not resolve in the server graph, so its dynamic import sits directly behind a `typeof window` check.
-- Still to be designed: what a failed worker start falls back to at run time. A build that uses the service worker does not contain the Route Handler, so that handler cannot be the target unless the build opts in.
+- An environment without service workers needs a separate build that selects the route host.
 - The spike code did not meet the requirements on build exclusion, start failure and two open tabs (findings (b), (c) and (d)). They are requirements for the real implementation, not verified behaviour.
 
 **Evidence.**
@@ -353,7 +359,7 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 - Numbers with a unit or sign outside charts need the same isolation or formatting through `Intl`; the spike showed "27.3 k" as "k 27.3".
 - The font files examined were those of `neutral` and `stone`; the other stock themes were not added in the spike.
-- The font and the way it is loaded are chosen with the internationalisation work in M0.
+- The font is chosen in M0's internationalisation PR (doc 06), within these constraints: self-hosted, with no runtime request to a third-party font host; a variable font preferred; loaded so that Latin-only pages do not download it; and within rule U5.
 
 **Evidence.**
 
@@ -451,7 +457,8 @@ This check has no file of its own; this list is its record. Every claim that was
 
 ### Not yet verified
 
-- Anything on Vercel or behind a CDN: preview builds, caching, the service worker, and tenant hosts on preview deployments.
+- Anything on Vercel or behind a CDN: preview builds, caching, the service worker, and tenant resolution on preview deployments.
+- Demo-link override: a way for a link to select a tenant on a host that is not in the host map, outside production builds. To be designed in PR 2 of M0 (doc 06).
 - Safari and Firefox; every browser check used headless Chromium.
 - Linux, until the first CI run.
 - A Content-Security-Policy (DEC-30), including together with MSW.
@@ -505,7 +512,7 @@ Read directly: Booqable, Flex, Lensrentals, Rule, AbelCine, Procam, ShareGrid, V
 |---|---|---|---|
 | Astryx is beta and releases often; APIs may change | High | Rework on upgrade | Exact pins, upgrade only at milestone starts, `astryx upgrade` codemods, visual baselines to catch regressions |
 | The project's StyleX loader breaks on a Next.js or StyleX upgrade (it depends on Turbopack's rule syntax and on StyleX option names) | Medium | Blocked upgrade or missing styles | Both setups passed the spike, so the fallback is the one Astryx's example uses; production-build style test; replaced by `withStylex` once released (DEC-19) |
-| The MSW service worker cannot register, or behaves differently on a hosted preview | Medium | Demo without data | Worked locally in development and production builds; handlers are plain `Request → Response` functions; fallback host is a Route Handler (DEC-23) |
+| The MSW service worker cannot register, or behaves differently on a hosted preview | Medium | Demo without data | Worked locally in development and production builds; handlers are plain `Request → Response` functions; recoverable error state with retry; a build can select the Route Handler host instead (DEC-23) |
 | Availability timeline is a large custom component | High | Schedule | Design spike in M1; built on Astryx virtualisation hooks; isolated in `packages/ui` |
 | The mock drifts from what a real server will do | Medium | Rework in M8 | Rule D6, contract tests, logic shared through `domain` |
 | Domain details are wrong for real houses | Medium | Product fit | Policies are configuration, not code; validate with a practitioner before M8 |

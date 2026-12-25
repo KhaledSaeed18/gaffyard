@@ -4,7 +4,7 @@ Gaffyard is a multi-tenant platform for cinema and AV equipment rental houses. E
 
 ## Status
 
-Planning is complete. The foundation milestone (M0) is starting; there is no application code yet.
+Planning and the technical spikes of the foundation milestone (M0) are complete; no application code has been merged yet.
 
 ## Documentation
 

@@ -21,7 +21,7 @@ Versions are the current stable releases on 2026-12-25; exact pins are set in M0
 | URL state | nuqs | 2.x |
 | Client state | Zustand (three stores only, rule D5) | 5.x |
 | Schemas | Zod | 4.x |
-| Mock API | MSW service worker, with a Route Handler as fallback host (DEC-23); deterministic seed data (Faker) | 3.x |
+| Mock API | MSW service worker, or a Route Handler in builds that select it (DEC-23); deterministic seed data (Faker) | 3.x |
 | Product copy i18n | next-intl | 4.x |
 | Charts | Recharts behind a wrapper | 3.x |
 | Lint + format | Biome (with its `next` and `react` rule domains and small GritQL plugins, DEC-24) | 2.x |
@@ -63,7 +63,7 @@ app/                            Routing only (rule A6)
       ops/                      Staff operations console
       admin/                    Back office
       layout.tsx, error.tsx, not-found.tsx
-  api/                          Tenant accent stylesheet; fallback mock API host (DEC-21, DEC-23)
+  api/                          Tenant accent stylesheet; mock API host in builds that select it (DEC-21, DEC-23)
 features/                       One folder per business capability
   catalog/  gear-list/  booking/  quotes/  orders/  fulfilment/
   inventory/  availability/  maintenance/  incidents/  customers/
@@ -123,12 +123,12 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 | Host | Used for | Data |
 |---|---|---|
 | MSW service worker | Default: development and the hosted demo | Private to each visitor; survives reloads through IndexedDB |
-| Next.js Route Handler | Fallback, for clients without service workers and for checks made with plain HTTP | Shared by all visitors of a server instance; lost on restart |
+| Next.js Route Handler | Builds that select it, for clients without service workers and for checks made with plain HTTP | Shared by all visitors of a server instance; lost on restart |
 | MSW in Node (`msw/node`) | Contract tests | Reset and reseeded for each test |
 
-- The host is selected by a validated environment variable. The Route Handler is excluded from builds that do not use it.
+- The host is selected per build by a validated environment variable. The Route Handler is included only in builds that select it, and there is no runtime fallback between hosts.
 - The API client waits for the worker before its first request. The UI is never gated on the worker: a component that hid its children until the worker was ready broke Next.js's instant-navigation check.
-- The worker's start promise is remembered, because React Strict Mode starts it twice in development. A failed start is not remembered; it shows a recoverable error and falls back.
+- The worker's start promise is remembered, because React Strict Mode starts it twice in development. The UI is not held back while the worker starts, but a failed or blocked start shows a blocking, recoverable error state: what happened, a retry action that clears the remembered promise, and a note that a build using the route host exists for environments without service workers.
 - An in-memory relational store with deterministic seed data (fixed seed), persisted to IndexedDB in the browser, with a visible "reset demo data" action. Writes are per record, never a whole snapshot, so two open tabs do not overwrite each other; a two-tab test proves it.
 - Handlers are thin: parse with `contracts`, authorise and compute with `domain`, respond. Rule D6 applies: same validation, permissions, transitions and errors as production.
 - Configurable latency and failure injection (per-endpoint error rate, forced `409`, offline) so loading, error and conflict states are developed and tested deliberately.
@@ -137,10 +137,12 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 ## 6. Multi-tenancy
 
 - A tenant is one rental house. Every business record carries `tenantId`; the session fixes the tenant.
-- Resolution is by host (`{tenant}.<domain>` or a custom domain) in `proxy.ts`, which passes the tenant to the app as a root param (DEC-21). Client-first phase: seeded demo tenants, resolved the same way; the development switcher moves to the other tenant's host instead of storing the tenant in a cookie, so that one URL never has two versions of its HTML. The host selects the branding; the API still takes the tenant from the session (section 4).
+- Resolution is by host (`{tenant}.<domain>` or a custom domain) in `proxy.ts`, which looks the host up in the host map and passes the tenant to the app as a root param (DEC-21).
+- Local development uses `<tenant>.localhost`. A host that is not in the map, such as plain `localhost` or a Vercel preview URL, resolves to the tenant named by the validated environment value `DEFAULT_TENANT`.
+- Client-first phase: seeded demo tenants, resolved the same way; the development switcher moves to the other tenant's host instead of storing the tenant in a cookie, so that one URL never has two versions of its HTML. The host selects the branding; the API still takes the tenant from the session (section 4).
 - `TenantContext` provides branding (theme preset, accent seed, logo), currency, time zone, default locale, business hours, enabled features and policy settings (deposit, damage waiver, buffer times).
 - Tenant-specific look is applied only through the theme (doc 04 section 3), never through conditional styles.
-- The tenant accent is served as a stylesheet linked in `<head>`, so the first paint already has the tenant's colours. It is generated from `themePalette` on first request. Its URL contains a hash of the accent, the Astryx version and the brand theme version, so it can be cached for a long time (DEC-21).
+- The tenant accent is served as a stylesheet linked in `<head>`, so the first paint already has the tenant's colours. It is generated from `themePalette` on first request. Its URL contains a hash of the accent, the Astryx version and the brand theme version, so it can be cached for a long time (DEC-21). Until M8 it reads tenant settings from the seed data; an accent edited in the theme studio is applied in the browser after hydration, with a brief flash that is an accepted limitation of the mock phase.
 - JavaScript that reads token values (`useTheme`) sees the brand theme's values, not the tenant's; charts use CSS variables instead.
 
 ## 7. Authentication and authorisation
@@ -221,7 +223,7 @@ The spikes ran on 2026-12-25 on macOS with headless Chromium. Evidence is in doc
 | 1 | StyleX compilation of app code under Turbopack, with Astryx layers ordered correctly, and its effect on build time | Done | DEC-19 |
 | 2 | `next/font` does not conflict with Babel-based transforms | Done | No conflict under Turbopack, with either StyleX setup. Latin theme fonts come from the theme's `fonts.css`; Arabic needs an added font (DEC-28) |
 | 3 | React Compiler together with Astryx components and the StyleX loader | Done | Works; skipped components are silent (DEC-29) |
-| 4 | MSW 3 service worker under Turbopack in development and on a Vercel preview, including handler hot reload; the Route Handler as fallback host | Partly done | Both hosts work locally in development and production builds (DEC-23); a Vercel preview was not tried |
+| 4 | MSW 3 service worker under Turbopack in development and on a Vercel preview, including handler hot reload; the Route Handler as the alternative host | Partly done | Both hosts work locally in development and production builds (DEC-23); a Vercel preview was not tried |
 | 5 | `astryx theme add`, `theme build` and runtime `themePalette` together for tenant branding, with no flash on first paint | Done | DEC-20, DEC-21 |
 | 6 | Astryx integration manifest for `packages/ui` in a pnpm workspace, and which `integration check --strict` findings fail the build | Done | DEC-27; doc 04 section 7 |
 | 7 | next-intl with Cache Components and root params, Arabic right-to-left end to end | Done | DEC-28; charts and Arabic fonts need project work |
