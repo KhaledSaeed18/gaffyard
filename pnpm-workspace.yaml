@@ -1,0 +1,50 @@
+packages:
+  - apps/*
+  - packages/*
+
+# `pnpm add` takes versions from the catalog only. That each version is exact, and that no package.json
+# has one of its own, is checked by tooling/check-repository.ts.
+catalogMode: strict
+savePrefix: ''
+engineStrict: true
+
+# A version is installed only when it is at least a day old (in minutes). An exception is a decision:
+# pnpm does not add one itself.
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+# All @astryxdesign/* packages move together, and 0.7.35 came out on the day it was adopted.
+minimumReleaseAgeExclude:
+  - '@astryxdesign/cli@0.7.35'
+  - '@astryxdesign/core@0.7.35'
+  - '@astryxdesign/theme-neutral@0.7.35'
+
+catalog:
+  '@astryxdesign/cli': 0.7.35
+  '@astryxdesign/core': 0.7.35
+  '@astryxdesign/theme-neutral': 0.7.35
+  '@babel/core': 7.29.7
+  '@biomejs/biome': 2.6.12
+  '@playwright/test': 1.65.2
+  '@stylexjs/babel-plugin': 0.19.2
+  '@stylexjs/postcss-plugin': 0.19.2
+  '@stylexjs/stylex': 0.19.2
+  '@types/babel__core': 7.20.5
+  '@types/node': 24.19.5
+  '@types/react': 19.3.4
+  '@types/react-dom': 19.3.0
+  '@vitejs/plugin-react': 6.4.0
+  '@vitest/browser-playwright': 5.1.2
+  '@vitest/coverage-v8': 5.1.2
+  axe-core: 4.14.1
+  babel-plugin-react-compiler: 1.0.0
+  dependency-cruiser: 18.9.1
+  knip: 6.58.0
+  next: 16.5.3
+  playwright: 1.65.2
+  react: 19.3.1
+  react-dom: 19.3.1
+  turbo: 2.11.17
+  typescript: 6.0.3
+  vitest: 5.1.2
+  vitest-browser-react: 2.3.0
+  zod: 4.6.7

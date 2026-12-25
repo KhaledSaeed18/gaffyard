@@ -1,0 +1,14 @@
+// The other StyleX rules, and `astryx doctor`, recognise StyleX by the name `stylex`.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsImport(),
+  JsExportFromClause(),
+  JsExportNamedFromClause(),
+  JsImportCallExpression()
+} as $statement where {
+  $statement <: contains r"^[\"']@stylexjs/stylex[\"']$",
+  $statement <: not r"^import (?:type )?\* as stylex from [\"']@stylexjs/stylex[\"'];?$",
+  register_diagnostic(span=$statement, message="[stylex-namespace-import] Import StyleX only as: import * as stylex from '@stylexjs/stylex'.", severity="error")
+}

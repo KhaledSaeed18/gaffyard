@@ -1,0 +1,146 @@
+const web = '^apps/web/src';
+
+/** @type {import('dependency-cruiser').IConfiguration} */
+export default {
+  forbidden: [
+    {
+      name: 'no-circular',
+      comment: 'Rule A9: no circular dependencies.',
+      severity: 'error',
+      from: {},
+      to: { circular: true },
+    },
+    {
+      name: 'no-unresolvable',
+      comment: 'An import that does not resolve would escape every other rule.',
+      severity: 'error',
+      from: {},
+      to: { couldNotResolve: true },
+    },
+    {
+      name: 'features-not-to-app',
+      comment: 'Rule A1: app -> features -> shared -> packages.',
+      severity: 'error',
+      from: { path: `${web}/features/` },
+      to: { path: `${web}/app/` },
+    },
+    {
+      name: 'shared-not-to-features-or-app',
+      comment: 'Rule A1. Only shared/compositions may import features (rule A3).',
+      severity: 'error',
+      from: { path: `${web}/shared/`, pathNot: `${web}/shared/compositions/` },
+      to: { path: `${web}/(features|app)/` },
+    },
+    {
+      name: 'compositions-only-from-app',
+      comment: 'Rule A1: a composition sits above features, so only app may import it.',
+      severity: 'error',
+      from: { path: `${web}/`, pathNot: `${web}/(app|shared/compositions)/` },
+      to: { path: `${web}/shared/compositions/` },
+    },
+    {
+      name: 'compositions-not-to-app',
+      comment: 'Rule A1.',
+      severity: 'error',
+      from: { path: `${web}/shared/compositions/` },
+      to: { path: `${web}/app/` },
+    },
+    {
+      name: 'src-root-is-not-a-layer',
+      comment:
+        'Rule A1: a file outside app, features and shared could otherwise connect any two of them, wherever it is in the repository.',
+      severity: 'error',
+      from: { pathNot: `${web}/(app|features|shared)/` },
+      to: { path: `${web}/(app|features)/` },
+    },
+    {
+      name: 'known-layers-only',
+      comment:
+        'Rule A1: the layers import each other, workspace packages, npm packages and the listed root files of src, and no other file of the repository. A new root file is a decision.',
+      severity: 'error',
+      from: { path: `${web}/(app|features|shared)/` },
+      to: {
+        // Node.js built-ins have no file extension.
+        path: '\\.\\w+$',
+        pathNot: [
+          `${web}/((app|features|shared)/|(env|astryx-themes)\\.ts$)`,
+          '^packages/',
+          '(^|/)node_modules/',
+        ],
+      },
+    },
+    {
+      name: 'packages-not-to-apps',
+      comment: 'Rule A1: a workspace package never imports an app.',
+      severity: 'error',
+      from: { path: '^packages/' },
+      to: { path: '^apps/' },
+    },
+    {
+      name: 'feature-only-through-index',
+      comment: 'Rule A2: a feature is imported only through its index.ts.',
+      severity: 'error',
+      from: { path: `${web}/`, pathNot: `${web}/features/` },
+      to: { path: `${web}/features/[^/]+/`, pathNot: `${web}/features/[^/]+/index\\.ts$` },
+    },
+    {
+      name: 'feature-not-to-other-feature',
+      comment: 'Rule A3: a feature never imports another feature, not even its index.ts.',
+      severity: 'error',
+      from: { path: `${web}/features/([^/]+)/` },
+      to: { path: `${web}/features/`, pathNot: `${web}/features/$1/` },
+    },
+    {
+      name: 'api-client-only-from-api',
+      comment:
+        'Rule D2: only features/*/api and shared/api use the API client. Checked here and not in Biome, because a relative import gets around a lint pattern (DEC-24).',
+      severity: 'error',
+      from: { path: `${web}/`, pathNot: `${web}/(features/[^/]+|shared)/api/` },
+      to: { path: `${web}/shared/api/api-client(\\.ts$|/)` },
+    },
+    {
+      name: 'contracts-allowed-imports',
+      comment: 'Rule A4. A list of what is allowed, so that every new package is a decision.',
+      severity: 'error',
+      from: { path: '^packages/contracts/src/', pathNot: '\\.test\\.ts$' },
+      to: { pathNot: ['^packages/contracts/src/', 'node_modules/zod/'] },
+    },
+    {
+      name: 'domain-allowed-imports',
+      comment: 'Rule A4: domain builds on contracts and nothing else.',
+      severity: 'error',
+      from: { path: '^packages/domain/src/', pathNot: '\\.test\\.ts$' },
+      to: { pathNot: '^packages/(domain|contracts)/src/' },
+    },
+    {
+      name: 'pure-package-tests-allowed-imports',
+      comment: 'Rule A4: their tests may also use Vitest.',
+      severity: 'error',
+      from: { path: '^packages/(domain|contracts)/src/.*\\.test\\.ts$' },
+      to: { pathNot: ['^packages/(domain|contracts)/src/', 'node_modules/(zod|vitest)/'] },
+    },
+    {
+      name: 'no-dev-dependencies-in-source',
+      comment: 'Shipped code must not need a package that is only installed for development.',
+      severity: 'error',
+      from: {
+        path: ['^apps/web/src/', '^packages/[^/]+/src/'],
+        pathNot: '\\.(test|doc)\\.(ts|tsx|mjs)$',
+      },
+      to: {
+        dependencyTypes: ['npm-dev'],
+        dependencyTypesNot: ['npm', 'npm-peer', 'type-only'],
+      },
+    },
+  ],
+  options: {
+    doNotFollow: { path: 'node_modules' },
+    exclude: { path: '(^|/)(\\.next|coverage|test-results)/' },
+    tsPreCompilationDeps: true,
+    tsConfig: { fileName: 'apps/web/tsconfig.json' },
+    enhancedResolveOptions: {
+      exportsFields: ['exports'],
+      conditionNames: ['import', 'browser', 'node', 'default', 'types'],
+    },
+  },
+};

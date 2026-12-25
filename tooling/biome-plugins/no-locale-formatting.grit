@@ -1,0 +1,25 @@
+// Rule I2. `noRestrictedGlobals` covers the bare `Intl`; this covers reading it off a global object, and
+// the methods that format without it.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsStaticMemberExpression(member=$name) where { $name <: r"^toLocale(?:Date|Time)?String$" },
+  JsComputedMemberExpression(member=$name) where {
+    $name <: r"^[\"']toLocale(?:Date|Time)?String[\"']$"
+  },
+  JsStaticMemberExpression(object=$global, member=$name) where {
+    $global <: r"^(?:globalThis|window|self)$",
+    $name <: r"^Intl$"
+  },
+  JsComputedMemberExpression(object=$global, member=$name) where {
+    $global <: r"^(?:globalThis|window|self)$",
+    $name <: r"^[\"']Intl[\"']$"
+  },
+  JsVariableDeclarator(id=$pattern, initializer=$source) where {
+    $pattern <: JsObjectBindingPattern() where { $pattern <: contains `Intl` as $name },
+    $source <: contains r"^(?:globalThis|window|self)$"
+  }
+} where {
+  register_diagnostic(span=$name, message="[no-locale-formatting] Format numbers, money and dates with the shared formatters (rule I2).", severity="error")
+}

@@ -1,0 +1,19 @@
+// Rule I3: styles must mirror in right-to-left locales.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  `stylex.create($styles)`,
+  `stylex.keyframes($styles)`
+} where {
+  $styles <: contains bubble JsPropertyObjectMember(name=$property, value=$value) where {
+    or {
+      $property <: r"^(?:left|right|(?:margin|padding|scrollMargin|scrollPadding)(?:Left|Right)|border(?:Left|Right)(?:Color|Style|Width)?|border(?:Top|Bottom)(?:Left|Right)Radius)$",
+      and {
+        $property <: r"^(?:textAlign|float|clear)$",
+        $value <: contains r"^[\"'](?:left|right)[\"']$"
+      }
+    },
+    register_diagnostic(span=$property, message="[no-physical-properties] Use the logical property or value, for example marginInlineStart or start (rule I3).", severity="error")
+  }
+}

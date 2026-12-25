@@ -4,7 +4,7 @@ Client-first, server-ready. The front end is built against a real HTTP contract 
 
 ## 1. Stack
 
-Versions are the current stable releases on 2026-12-25; exact pins are set in M0.
+Versions are the current stable releases on 2026-12-25. The exact pins are in the catalog of `pnpm-workspace.yaml`.
 
 | Concern | Choice | Version line |
 |---|---|---|
@@ -28,7 +28,7 @@ Versions are the current stable releases on 2026-12-25; exact pins are set in M0
 | Architecture checks | dependency-cruiser (layer and feature boundaries, cycles) + knip (unused files, exports, dependencies) | current |
 | Unit tests | Vitest, Node project | 5.x |
 | Component tests | Vitest Browser Mode (Playwright provider, real Chromium) | 5.x |
-| End-to-end, accessibility, visual | Playwright + axe, against `next build` + `next start` | 1.66+ |
+| End-to-end, accessibility, visual | Playwright + axe, against `next build` + `next start` | 1.65.2, exact |
 | Hosting | Vercel (preview per PR) | — |
 
 ## 2. Repository layout
@@ -41,13 +41,18 @@ gaffyard/
 │  ├─ contracts/                Zod schemas, API route table, error codes, permission keys
 │  ├─ domain/                   Pure business logic: pricing, availability, state machines, money, permissions
 │  ├─ mock-api/                 MSW handlers, in-memory database, seed data (uses contracts + domain)
-│  ├─ ui/                       Product components on Astryx, registered as an Astryx integration
-│  └─ config/                   Shared tsconfig, Biome, Vitest and Playwright presets
+│  └─ ui/                       Product components on Astryx, registered as an Astryx integration
+├─ tooling/                     The gates behind `pnpm check` with their fixtures, lint plugins, shared
+│                               StyleX and coverage settings
 ├─ docs/                        These documents, decision records
-├─ AGENTS.md / CLAUDE.md        Project rules; point to the managed Astryx block, which is written
-│                               where the CLI runs (apps/web); exact layout confirmed in M0 PR 1
-└─ turbo.json, pnpm-workspace.yaml, biome.json
+├─ AGENTS.md                    Project rules and commands; points to apps/web/AGENTS.md
+├─ CLAUDE.md                    One line, `@AGENTS.md`
+└─ turbo.json, pnpm-workspace.yaml, tsconfig.base.json, biome.json, .dependency-cruiser.mjs, knip.json
 ```
+
+`mock-api` is added in M0 PR 4. The managed Astryx block is in `apps/web/AGENTS.md` and `apps/web/CLAUDE.md`, because `astryx init` writes only to the folder it runs in (DEC-27).
+
+`contracts` and `domain` run in plain Node.js without a build step: relative imports carry the `.ts` extension, and a gate imports every module of both with `node` alone (rule A4).
 
 A later `apps/api` implements `contracts` using `domain`. If the server is not written in TypeScript, `contracts` is exported as OpenAPI and `domain` becomes its executable specification through its test suite.
 
@@ -89,6 +94,10 @@ proxy.ts                        Locale and tenant resolution, route gating
 env.ts                          Schema-validated environment
 ```
 
+`app`, `features` and `shared` are the only layers. They may import `env.ts` and `astryx-themes.ts` from the root of `src` and nothing else there, and a file outside the layers may not import `app` or `features`. A new file at the root is therefore a change to the boundary rules.
+
+`NEXT_PUBLIC_SITE_URL` is required for a production build and has a default only in development. On Vercel it is derived from the platform's own variables: the production domain, or the branch URL of a preview.
+
 ## 3. Rendering strategy
 
 | Phase | Storefront | Portal, ops, admin |
@@ -106,12 +115,12 @@ Defined in `packages/contracts` before any screen is built.
 |---|---|
 | Style | REST over JSON, base path `/api/v1`, plural resource nouns, tenant taken from the session, never from the URL |
 | Ids | Prefixed, sortable, opaque: `ord_…`, `ast_…`; separate human numbers (`Q-2026-00042`) |
-| Lists | Cursor pagination (`cursor`, `limit`), `sort`, typed `filter[...]` parameters; response `{items, nextCursor, total?}` |
-| Errors | RFC 9457 problem details with a stable machine `code` and optional `fieldErrors` |
+| Lists | Cursor pagination (`cursor`, `limit`), `sort`, typed `filter[...]` parameters; response `{items, nextCursor, total?}`, with `nextCursor: null` on the last page. `limit` is a string of digits from 1 to 100 and defaults to 25 |
+| Errors | RFC 9457 problem details with a stable machine `code`. Optional: `fieldErrors`, a `Record<path, {code, message}[]>` keyed by the dotted path of the request field, and `correlationId`, which finds this occurrence in logs and error reports |
 | Concurrency | Each mutable resource has a `version`; updates send it and get `409` on conflict |
 | Idempotency | `Idempotency-Key` header on payment, stock and status-transition mutations |
-| Money | `{amount, currency}` in minor units |
-| Time | ISO-8601 UTC; rental periods `[start, end)` |
+| Money | `{amount, currency}` in minor units. The number of minor-unit digits comes from the ISO 4217 table in `contracts`, never from `Intl`, whose display digits differ for 16 circulating currencies (IQD, HUF and IDR, for example) |
+| Time | ISO-8601 UTC, always with milliseconds and `Z`, as `Date.prototype.toISOString` writes it, so that string order is time order; rental periods `[start, end)` |
 | State changes | Explicit action endpoints (`POST /orders/{id}/check-out`), never free-form status patches |
 | Realtime (later) | Server-sent events channel for order, stock and message changes; the client treats events as invalidation hints |
 
@@ -165,25 +174,25 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 
 ## 9. Cross-cutting
 
-- **Errors:** an error boundary per route segment; typed `ApiError` drives inline `Banner`, field errors or `Toast`; unknown errors go to the reporting port with a correlation id.
+- **Errors:** an error boundary per route segment; typed `ApiError` drives inline `Banner`, field errors or `Toast`; unknown errors go to the reporting port with a correlation id, the `correlationId` of the problem details when the API sent one.
 - **Ports for outside services:** no vendor SDK is imported outside its adapter.
   - Each port is named here; its interface and mock adapter are written when the first screen needs it, not before (DEC-32).
   - Used by screens planned for the client-first phase: auth, payments, file storage, error reporting, analytics, feature flags and the advisor model.
   - Deferred until a screen needs them: identity verification, email and SMS delivery, accounting sync, and crew and vehicle scheduling.
-- **Security now:** security headers, with the Content-Security-Policy in Report-Only mode; sanitised rich text; schema-validated environment; no secrets in the client. A strict `script-src` conflicts with static rendering in Next.js 16; the choice is open and is made before M7 (DEC-30). With the server: session cookies, CSRF protection, rate limits, audit trail.
+- **Security now:** security headers on every response, set in `next.config.ts` from `security-headers.ts`: `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy` (camera for this origin only, for scanning) and a Content-Security-Policy in Report-Only mode. An end-to-end test checks the headers and that the home page breaks no rule of the policy. `Strict-Transport-Security` is left to the host: Vercel sends it for each custom domain, without `includeSubDomains`. Another host must be configured to do the same. Also: sanitised rich text; schema-validated environment; no secrets in the client. A strict `script-src` conflicts with static rendering in Next.js 16; the choice is open and is made before M7 (DEC-30). With the server: session cookies, CSRF protection, rate limits, audit trail.
 - **Observability:** web-vitals and client errors reported from `instrumentation-client.ts` through the reporting port.
 
 ## 10. Quality pipeline
 
-Local: pre-commit hook runs format, lint and typecheck on staged files.
+One command, `pnpm check`, runs every gate locally and in CI. There is no pre-commit hook: the whole check takes seconds when cached (a run in CI, where nothing is cached, takes over a minute), and a hook that covers less would suggest more than it proves.
 
-CI on every PR, all required:
+CI on every PR. Steps 6, 11 and 12 and the locale parts of step 10 arrive with the code they check (doc 06):
 
 1. Install with frozen lockfile.
 2. Typecheck all packages.
-3. Biome lint and format check with warnings as errors, over the app and every package including `packages/ui`; the committed failing fixture of each GritQL plugin must still fail; the suppression check (rule T9).
-4. Architecture boundaries on resolved paths (including the API client restriction, rule D2), circular dependency, unused export and unused dependency checks. The dependency-cruiser exit code is the number of errors, so CI tests for non-zero.
-5. Unit tests (`domain`, `contracts`), with the coverage gate on `domain`. Thresholds are defined once and applied to both root and package runs, because a root Vitest run ignores a package's own threshold.
+3. Biome lint and format check with warnings as errors, over the app and every package including `packages/ui`; the committed failing fixtures of each GritQL plugin and restriction must still fail; the suppression check (rule T9); exact versions with nothing that replaces them, one stylesheet, one Biome configuration with the agreed exceptions, and no test file that no runner collects.
+4. Architecture boundaries on resolved paths (including the API client restriction, rule D2), circular dependency, unused export and unused dependency checks. The dependency-cruiser exit code is the number of errors, so CI tests for non-zero. Each boundary rule has a fixture that must fail.
+5. Unit tests (`domain`, `contracts`, `web`, and the gate scripts in `tooling`), `contracts` and `domain` in plain Node.js, with the coverage gate on `domain`. Thresholds are defined once and applied to both root and package runs, because a root Vitest run ignores a package's own threshold.
 6. Contract tests (mock handlers vs schemas).
 7. Component tests.
 8. Production build.
@@ -192,7 +201,7 @@ CI on every PR, all required:
 11. Visual regression on key screens, light and dark.
 12. Bundle size and Lighthouse budgets.
 
-Lint, enforcement and toolchain details are in DEC-24 and DEC-27. A preview deployment is created for each PR.
+Lint, enforcement and toolchain details are in DEC-24 and DEC-27; what the gates cannot see is in doc 05 section 11. A second workflow runs `pnpm audit --prod` every week and does not block PRs. A preview deployment for each PR needs the owner's Vercel authorisation and is not set up yet (doc 06).
 
 ## 11. Framework configuration decisions
 
@@ -201,7 +210,7 @@ Settled by reading the current official docs and by the M0 spikes (evidence and 
 | Topic | Decision |
 |---|---|
 | Bundler | Turbopack for `dev` and `build` (the Next.js 16 default). No custom `webpack` config, which would fail a default build. |
-| `next.config` flags | `cacheComponents: true` with `partialPrefetching: true`, `typedRoutes: true`, `reactCompiler: true`, `experimental.optimizePackageImports: ['@astryxdesign/core']`, `agentRules: false` (Next.js otherwise writes its own block into `AGENTS.md`, DEC-27). |
+| `next.config` flags | `cacheComponents: true` with `partialPrefetching: true`, `typedRoutes: true`, `reactCompiler: true`, `experimental.optimizePackageImports: ['@astryxdesign/core']`, `agentRules: false` and `experimental.agentUpgrade: false` (`next dev` otherwise writes two blocks of its own into `AGENTS.md`, DEC-27), `poweredByHeader: false` and `headers` (section 9). |
 | Typed routes | `typedRoutes` stays on but is not relied on: next-intl's and Astryx's `Link` accept any path. Internal links go through the project's route helper (rule A10, DEC-26). |
 | React Compiler | On. It skips components it cannot compile without reporting them, so a check with `panicThreshold: 'all_errors'` at each milestone exit lists them (DEC-29, rule P7). |
 | Cache Components consequences | Anything reading cookies, headers, params or search params sits inside `<Suspense>`; caching is opt-in with `'use cache'`; segment exports such as `dynamic` and `revalidate` are not used. URL-state hooks are always under a Suspense boundary. |
@@ -212,7 +221,7 @@ Settled by reading the current official docs and by the M0 spikes (evidence and 
 | Theme mode | A small blocking script in `<head>` sets `data-theme` on `<html>` from the mode cookie before the first paint; without an explicit choice it sets nothing and CSS follows the operating system. The theme provider then sets the real mode in `useLayoutEffect`. Pages stay static. The root layout never reads `cookies()`, which would make every page dynamic (DEC-20). |
 | Lint | `next lint` no longer exists. Biome runs directly; architecture rules that Biome cannot express run in dependency-cruiser. |
 | Query client | Per-request client on the server, singleton in the browser, default stale time above zero. Query definitions use `queryOptions` factories. Server prefetch uses the API current at install time (the docs have moved from `prefetchQuery` to `queryClient.query`). |
-| Forms | `createFormHook` binds Astryx's inputs once, giving a project `useAppForm`. `TextInput` and most other Astryx inputs contain their own `Field`; `Field` is used only around controls that do not contain one (rule F2, DEC-25). Zod schemas are passed directly (Standard Schema, no adapter). |
+| Forms | `createFormHook` binds Astryx's inputs once, giving a project `useAppForm`. `TextInput` and most other Astryx inputs contain their own `Field`; `Field` is used only around controls that show no label and have no `status` of their own (rule F2, DEC-25). Zod schemas are passed directly (Standard Schema, no adapter). |
 | Locale routing | next-intl `defineRouting` + `createMiddleware` exported from `proxy.ts`; `<html lang dir>` set from the project's own locale-to-direction map; locale read through root params, which is the pattern compatible with Cache Components. Astryx's Arabic catalog is registered under `ar` (DEC-28). |
 | Tests | Async Server Components are not unit-testable in Vitest; they are covered end to end. |
 

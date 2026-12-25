@@ -1,0 +1,13 @@
+// StyleX uses a key that starts with `--` as it is, so it could overwrite an Astryx token.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  `stylex.defineVars($vars)`,
+  `stylex.defineConsts($vars)`
+} where {
+  $vars <: contains bubble JsPropertyObjectMember(name=$key) where {
+    $key <: r"^\[?[\"'`]--.*",
+    register_diagnostic(span=$key, message="[no-stylex-custom-property-keys] Name the variable without --, so that it cannot replace an Astryx token.", severity="error")
+  }
+}

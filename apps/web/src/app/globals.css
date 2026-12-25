@@ -1,0 +1,5 @@
+/* The only stylesheet of the project (rule U5). Theme CSS and fonts come from astryx-themes.ts. */
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+
+@stylex;
