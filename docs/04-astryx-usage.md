@@ -1,6 +1,6 @@
 # 04 — Astryx usage plan
 
-How this project uses Astryx, feature by feature. Facts here were read from `meta/astryx` at commit `247afec` (2026-12-25, release 0.7.35). Anything marked **verify** has not been run yet and is checked in Phase 0.
+How this project uses Astryx, feature by feature. Facts here were read from `meta/astryx` at commit `247afec` (2026-12-25, release 0.7.35). Anything marked **verify** has not been run yet and is checked in M0.
 
 ## 1. Packages and version policy
 
@@ -8,10 +8,10 @@ How this project uses Astryx, feature by feature. Facts here were read from `met
 |---|---|---|
 | `@astryxdesign/core` | All UI primitives, layout, hooks, i18n, theme runtime | stable, pinned exactly |
 | `@astryxdesign/cli` | Docs, templates, themes, doctor, codemods (dev dependency) | stable, same exact version as core |
-| `@astryxdesign/theme-neutral` | Base theme our brand theme extends | stable, same exact version |
+| `@astryxdesign/theme-neutral` | Base theme the Gaffyard brand theme extends | stable, same exact version |
 | `@astryxdesign/theme-{stone,matcha,butter,chocolate,gothic,y2k}` | Tenant brand presets | stable, same exact version |
 | `@astryxdesign/richtext` | Rich text editor and viewer (Lexical) | stable, same exact version |
-| `@stylexjs/stylex` | Peer dependency of core; also our own layout styles | `^0.19` |
+| `@stylexjs/stylex` | Peer dependency of core; also the project's own layout styles | `^0.19` |
 | `@astryxdesign/charts`, `vega`, `lab` | Not used in production code while canary-only | revisit each release |
 
 Rules:
@@ -23,11 +23,11 @@ Rules:
 ## 2. How Astryx is consumed
 
 - **Prebuilt CSS, not a source build.** `globals.css` imports `fonts.css`, `reset.css`, `astryx.css`, then the theme CSS, in that order (the order is the cascade: `reset` < `astryx-base` < `astryx-theme`).
-- **Our own styles use StyleX**, compiled with `@stylexjs/babel-plugin` and `@stylexjs/postcss-plugin`, with `useCSSLayers.before: ['reset','astryx-base','astryx-theme']` so product styles always win without `!important`. This mirrors Astryx's `apps/example-nextjs-stylex`, which runs on default `next dev` / `next build`.
+- **The project's own styles use StyleX.** The preferred setup is the StyleX-documented one: `@stylexjs/postcss-plugin` with `withStylex`, `compiler: 'babel'` inside the PostCSS config, and no Babel config file. The fallback is the setup in Astryx's `apps/example-nextjs-stylex` (a `babel.config.js` plus the PostCSS plugin), which runs on default `next dev` / `next build`. The M0 spike decides between them; see doc 03 section 11. Both use `useCSSLayers.before: ['reset','astryx-base','astryx-theme']` so product styles always win without `!important`.
 - **Why StyleX is required, not optional:** 17 of the 58 page templates (kanban board, most dashboard variants, most table variants, settings dialog, editors) call `stylex.create`, which throws at runtime without the compiler.
-- **No Tailwind, no CSS modules, no global CSS beyond the import file.** `astryx doctor --built` warns on raw elements, icons and custom styles; we treat those warnings as failures.
+- **No Tailwind, no CSS modules, no global CSS beyond the import file.** `astryx doctor --built` warns on raw elements, icons and custom styles; those warnings are treated as failures.
 - **Imports use per-component entries** (`@astryxdesign/core/Button`), never the package root, so Server Components do not pull every client component.
-- A source build (`@astryxdesign/build`, `withAstryx()`) is only adopted if we swizzle a component. Swizzling needs a written decision (see doc 05).
+- A source build (`@astryxdesign/build`, `withAstryx()`) is only adopted if a component is swizzled. Swizzling needs a written decision (see doc 05).
 
 ## 3. Theming
 
@@ -45,8 +45,8 @@ Rules:
 ## 4. Internationalisation
 
 - Astryx component strings: `InternationalizationProvider` from `@astryxdesign/core/i18n` with the shipped locale catalogs.
-- Direction: Astryx derives `rtl` from the locale and mirrors layout, icons, arrow keys and overlay sides once `<html dir>` matches. We set `lang` and `dir` on `<html>` on the server.
-- Product copy uses our own i18n library (doc 03); the two systems share one locale value.
+- Direction: Astryx derives `rtl` from the locale and mirrors layout, icons, arrow keys and overlay sides once `<html dir>` matches. `lang` and `dir` are set on `<html>` on the server.
+- Product copy uses the project's own i18n library (doc 03); the two systems share one locale value.
 - Launch locales: English and Arabic. A pseudo-locale is used in tests to catch hardcoded strings and truncation.
 
 ## 5. Template map
@@ -142,7 +142,7 @@ That places 55 of 58 templates on a real screen; the three stretch templates are
 | Component | Use |
 |---|---|
 | `AppShell`, `SideNav`, `TopNav`, `MobileNav`, `Breadcrumbs` | All shells; `mobileNav` breakpoint for warehouse tablets and phones |
-| `Table` + plugin hooks (sorting, filtering, selection, pagination, infinite scroll, grouping, tree data, row expansion, sticky columns, column resize/settings, row and column virtualisation) | Every data grid; one shared composition in our UI package |
+| `Table` + plugin hooks (sorting, filtering, selection, pagination, infinite scroll, grouping, tree data, row expansion, sticky columns, column resize/settings, row and column virtualisation) | Every data grid; one shared composition in the project's UI package |
 | `PowerSearch` | Structured filters on assets, orders, customers |
 | `CommandPalette`, `Kbd` | Global jump-to and actions in the staff apps |
 | `Calendar`, `DateRangeInput`, `DateTimeInput`, `TimeInput` | Rental period selection, maintenance scheduling |
@@ -161,21 +161,21 @@ That places 55 of 58 templates on a real screen; the three stretch templates are
 
 | Gap | Plan |
 |---|---|
-| Resource timeline (rows = assets, columns = time, bars = bookings) | Build `AvailabilityTimeline` in our UI package from Astryx primitives and virtualisation hooks. The lab `Schedule` component is an event calendar, not a resource timeline, and is canary-only. This is the largest custom component in the project. |
+| Resource timeline (rows = assets, columns = time, bars = bookings) | Build `AvailabilityTimeline` in the project's UI package from Astryx primitives and virtualisation hooks. The lab `Schedule` component is an event calendar, not a resource timeline, and is canary-only. This is the largest custom component in the project. |
 | Charts | Recharts (the library the official dashboard templates import), wrapped once so colours come from Astryx data tokens; swap to `@astryxdesign/charts` when it has a stable release. |
-| Barcode / QR scanning | Browser camera APIs behind our own hook; UI in `BottomSheet` / `Dialog`. |
+| Barcode / QR scanning | Browser camera APIs behind a project hook; UI in `BottomSheet` / `Dialog`. |
 | Signature capture | Small custom canvas component. |
 
 Each gap is also filed with `astryx gap-report` so it is on record upstream.
 
-## 7. Our UI package as an Astryx integration
+## 7. The project's UI package as an Astryx integration
 
-Astryx lets any package contribute components, templates, themes, docs and agent guidance to the CLI through an `astryx.integration.mjs` manifest. Our product-level components live in `packages/ui` and are registered this way, so:
+Astryx lets any package contribute components, templates, themes, docs and agent guidance to the CLI through an `astryx.integration.mjs` manifest. The project's product-level components live in `packages/ui` and are registered this way, so:
 
-- `astryx search` and `astryx component <Name>` answer for our components exactly as for core ones.
-- Our page patterns become templates agents can scaffold (`astryx template order-detail <path>`).
-- `astryx integration check --strict` runs in CI; it validates the manifest and docs and compares each component's documented props with its TypeScript props (**verify** in Phase 0 which findings fail the build and which only warn).
-- Our `agentDocs` are merged into the block `astryx init` writes, so project rules reach every agent automatically.
+- `astryx search` and `astryx component <Name>` answer for the project's components exactly as for core ones.
+- The project's page patterns become templates agents can scaffold (`astryx template order-detail <path>`).
+- `astryx integration check --strict` runs in CI; it validates the manifest and docs and compares each component's documented props with its TypeScript props (**verify** in M0 which findings fail the build and which only warn).
+- The project's `agentDocs` are merged into the block `astryx init` writes, so project rules reach every agent automatically.
 
 ## 8. Agent workflow
 

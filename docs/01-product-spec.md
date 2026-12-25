@@ -11,13 +11,13 @@ A multi-tenant platform for cinema, film and AV equipment rental houses. Each re
 3. **Ops console** — where rental desk and warehouse staff quote, prep, check out, check in and repair.
 4. **Back office** — where owners and finance run pricing, billing, staff, analytics and branding.
 
-A fifth application, the **platform console** for us as the operator (tenants, plans, billing), comes with the server phase.
+A fifth application, the **platform console** for the platform operator (tenants, plans, billing), comes with the server phase.
 
 ## 2. Why this can stand next to existing tools
 
 Research into Rentman, Current RMS, Booqable, Flex, HireHop and EZRentOut, and into the published terms of real rental houses, points to four gaps (sources in doc 07):
 
-| Gap in existing tools | Our answer |
+| Gap in existing tools | Gaffyard's answer |
 |---|---|
 | Insurance certificate handling is manual; houses phone insurers and track expiry by hand | A certificate workflow: upload, required-fields checklist (loss payee, additional insured, limits vs order replacement value, dates cover the rental), expiry alerts, and order blocking until verified or a damage waiver is applied |
 | The client's own prep visit is not modelled | Prep-bay booking and a shared prep checklist between house staff and the client's camera assistant |

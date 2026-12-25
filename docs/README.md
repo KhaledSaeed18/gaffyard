@@ -12,6 +12,6 @@ Status: planning complete; the repository was bootstrapped on 2026-12-25 and no 
 | [04 — Astryx usage](04-astryx-usage.md) | Packages, theming, the template chosen for every screen, custom gaps, agent workflow |
 | [05 — Engineering rules](05-engineering-rules.md) | The binding rules and how each is enforced; definition of done |
 | [06 — Roadmap](06-roadmap.md) | Milestones M0–M8 with exit criteria |
-| [07 — Decisions, evidence and open points](07-decisions.md) | Your decisions, decisions made, what was verified and how, risks, sources |
+| [07 — Decisions, evidence and open points](07-decisions.md) | Owner decisions, engineering decisions, what was verified and how, risks, sources |
 
-Start with doc 07 section 1: eight defaults were chosen on your behalf and are yours to confirm or change.
+The owner accepted the defaults on 2026-12-25 except the name, which became Gaffyard after name clearance; doc 07 records both.

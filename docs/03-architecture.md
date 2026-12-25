@@ -4,7 +4,7 @@ Client-first, server-ready. The front end is built against a real HTTP contract 
 
 ## 1. Stack
 
-Versions are the current stable releases on 2026-12-25; exact pins are set in Phase 0.
+Versions are the current stable releases on 2026-12-25; exact pins are set in M0.
 
 | Concern | Choice | Version line |
 |---|---|---|
@@ -188,10 +188,10 @@ Settled by reading the current official docs (evidence and links in doc 07):
 | Lint | `next lint` no longer exists. Biome runs directly; architecture rules that Biome cannot express run in dependency-cruiser. |
 | Query client | Per-request client on the server, singleton in the browser, default stale time above zero. Query definitions use `queryOptions` factories. Server prefetch uses the API current at install time (the docs have moved from `prefetchQuery` to `queryClient.query`). |
 | Forms | `createFormHook` binds Astryx `Field` components once, giving a project `useAppForm`; Zod schemas are passed directly (Standard Schema, no adapter). |
-| Locale routing | next-intl `defineRouting` + `createMiddleware` exported from `proxy.ts`; `<html lang dir>` set from our own locale-to-direction map; locale read through root params, which is the pattern compatible with Cache Components. |
+| Locale routing | next-intl `defineRouting` + `createMiddleware` exported from `proxy.ts`; `<html lang dir>` set from the project's own locale-to-direction map; locale read through root params, which is the pattern compatible with Cache Components. |
 | Tests | Async Server Components are not unit-testable in Vitest; they are covered end to end. |
 
-## 12. What the Phase 0 spike must prove
+## 12. What the M0 spike must prove
 
 In a throwaway branch, before feature work starts:
 
