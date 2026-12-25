@@ -9,7 +9,8 @@
     "includes": [
       "**",
       "!tooling/lint-fixtures",
-      "!**/astryx-themes.ts",
+      "!tooling/boundary-fixtures",
+      "!apps/web/src/astryx-themes.ts",
       "!**/*.md",
       "!pnpm-lock.yaml",
       "!pnpm-workspace.yaml"
@@ -52,12 +53,7 @@
     },
     {
       "path": "./tooling/biome-plugins/no-global-fetch.grit",
-      "includes": [
-        "apps/web/src/**",
-        "!apps/web/src/features/*/api/**",
-        "!apps/web/src/shared/api/**",
-        "packages/ui/**"
-      ]
+      "includes": ["apps/web/src/**", "!apps/web/src/shared/api/api-client.ts", "packages/**"]
     },
     {
       "path": "./tooling/biome-plugins/no-money-arithmetic.grit",
@@ -65,12 +61,17 @@
         "apps/web/src/**",
         "packages/**",
         "!packages/domain/src/money.ts",
-        "!**/*.test.ts"
+        "!**/*.test.ts",
+        "!**/*.test.tsx"
       ]
     },
     {
       "path": "./tooling/biome-plugins/no-locale-formatting.grit",
-      "includes": ["apps/web/src/**", "!apps/web/src/shared/i18n/**", "packages/ui/**"]
+      "includes": ["apps/web/src/**", "!apps/web/src/shared/i18n/**", "packages/**"]
+    },
+    {
+      "path": "./tooling/biome-plugins/no-disabled-tests.grit",
+      "includes": ["**/*.test.ts", "**/*.test.tsx", "apps/web/e2e/**"]
     }
   ],
   "linter": {
@@ -116,7 +117,9 @@
           "options": {
             "ignore": ["stylex"]
           }
-        }
+        },
+        "noFocusedTests": "error",
+        "noSkippedTests": "error"
       }
     }
   },
@@ -162,7 +165,32 @@
                   "dialog": "Use Dialog or AlertDialog (rule U3).",
                   "label": "Use the label of the input, or Field (rules U3 and F2).",
                   "progress": "Use ProgressBar (rule U3).",
-                  "svg": "Use Icon with the theme's icon set (rule U13)."
+                  "svg": "Use Icon with the theme's icon set (rule U13).",
+                  "footer": "Use LayoutFooter (rule U3).",
+                  "code": "Use Code (rule U3).",
+                  "pre": "Use CodeBlock (rule U3).",
+                  "kbd": "Use Kbd (rule U3).",
+                  "blockquote": "Use Blockquote (rule U3).",
+                  "time": "Use Timestamp (rule U3).",
+                  "dl": "Use MetadataList (rule U3).",
+                  "dt": "Use MetadataList (rule U3).",
+                  "dd": "Use MetadataList (rule U3).",
+                  "thead": "Use Table (rule U3).",
+                  "tbody": "Use Table (rule U3).",
+                  "tfoot": "Use Table (rule U3).",
+                  "caption": "Use Table (rule U3).",
+                  "colgroup": "Use Table (rule U3).",
+                  "col": "Use Table (rule U3).",
+                  "option": "Use Selector (rule U3).",
+                  "optgroup": "Use Selector (rule U3).",
+                  "datalist": "Use Typeahead (rule U3).",
+                  "menu": "Use DropdownMenu or List (rule U3).",
+                  "meter": "Use ProgressBar (rule U3).",
+                  "strong": "Use Text with weight (rule U3).",
+                  "b": "Use Text with weight (rule U3).",
+                  "small": "Use Text with type=\"supporting\" (rule U3).",
+                  "s": "Use Text with hasStrikethrough (rule U3).",
+                  "style": "Use component props or StyleX with tokens (rule U5)."
                 }
               }
             }
@@ -173,8 +201,8 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "fetch": "Call the API through a query or mutation in features/*/api (rule D2).",
-                  "XMLHttpRequest": "Call the API through a query or mutation in features/*/api (rule D2).",
+                  "fetch": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
+                  "XMLHttpRequest": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
                   "Intl": "Format numbers, money and dates with the shared formatters (rule I2)."
                 }
               }
@@ -184,7 +212,7 @@
       }
     },
     {
-      "includes": ["apps/web/src/features/*/api/**", "apps/web/src/shared/api/**"],
+      "includes": ["apps/web/src/shared/api/api-client.ts"],
       "linter": {
         "rules": {
           "style": {
@@ -209,8 +237,8 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "fetch": "Call the API through a query or mutation in features/*/api (rule D2).",
-                  "XMLHttpRequest": "Call the API through a query or mutation in features/*/api (rule D2)."
+                  "fetch": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
+                  "XMLHttpRequest": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2)."
                 }
               }
             }

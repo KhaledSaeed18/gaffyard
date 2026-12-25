@@ -9,8 +9,9 @@
  */
 export function stylexBabelOptions(aliases = {}) {
   return {
-    // Fixed instead of derived from NODE_ENV: `dev` also turns on `debug`, which renames style keys,
-    // and then `xstyle` no longer merges with Astryx's prebuilt styles as it does in production.
+    // `debug` adds the property name to the keys of compiled styles, so `xstyle` no longer replaces
+    // the same property of Astryx's prebuilt styles. It follows `dev` when it is not stated, and both
+    // are fixed instead of derived from NODE_ENV: development must resolve styles as production does.
     dev: false,
     debug: false,
     runtimeInjection: false,
@@ -26,12 +27,13 @@ export function stylexBabelOptions(aliases = {}) {
 }
 
 /**
- * @param {{ include: string[], aliases?: Record<string, string[]> }} settings `include` must cover
+ * @param {{ include: string[], exclude?: string[], aliases?: Record<string, string[]> }} settings `include` must cover
  *   every source folder that uses StyleX. A missing folder loses its CSS without any error.
  */
-export function stylexPostcssOptions({ include, aliases }) {
+export function stylexPostcssOptions({ include, exclude = [], aliases }) {
   return {
     include,
+    exclude,
     babelConfig: {
       babelrc: false,
       configFile: false,

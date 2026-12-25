@@ -27,6 +27,9 @@ export function casts(value: unknown, list: readonly string[]) {
   ];
 }
 
+export const cents = (price: { amount: number }) => price.amount / 100; // expect: no-money-arithmetic
+export const day = (date: Date) => date.toLocaleDateString('en'); // expect: no-locale-formatting
+
 export function loose(value: any) { // expect: noExplicitAny
   return value;
 }

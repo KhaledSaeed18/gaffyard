@@ -2,12 +2,15 @@ packages:
   - apps/*
   - packages/*
 
-# Exact versions, taken from the catalog only.
+# `pnpm add` takes versions from the catalog only. That each version is exact, and that no package.json
+# has one of its own, is checked by tooling/check-repository.ts.
 catalogMode: strict
 savePrefix: ''
 engineStrict: true
 
-# pnpm's default release age stays on, and an exception is a decision: pnpm does not add one itself.
+# A version is installed only when it is at least a day old (in minutes). An exception is a decision:
+# pnpm does not add one itself.
+minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
 # All @astryxdesign/* packages move together, and 0.7.35 came out on the day it was adopted.
 minimumReleaseAgeExclude:

@@ -4,6 +4,8 @@ export const calls = [
   globalThis.fetch('/orders'), // expect: no-global-fetch
   window.fetch('/orders'), // expect: no-global-fetch
   self['fetch']('/orders'), // expect: no-global-fetch
+  globalThis?.fetch?.('/orders'), // expect: no-global-fetch
+  window?.['fetch']('/orders'), // expect: no-global-fetch
   new window.XMLHttpRequest(), // expect: no-global-fetch
 ];
 

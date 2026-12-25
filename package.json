@@ -8,16 +8,20 @@
     "node": ">=24.15"
   },
   "scripts": {
-    "check": "turbo run typecheck lint lint:fixtures suppressions depcruise knip test integration build doctor test:e2e",
+    "check": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 turbo run typecheck lint lint:fixtures suppressions repository depcruise depcruise:fixtures knip plain-node test test:tooling integration build doctor test:e2e",
     "dev": "pnpm --filter @gaffyard/web dev",
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit",
     "lint": "biome ci --error-on-warnings .",
     "lint:fixtures": "node tooling/check-lint-fixtures.ts",
     "suppressions": "node tooling/check-suppressions.ts",
+    "repository": "node tooling/check-repository.ts",
     "depcruise": "depcruise --config .dependency-cruiser.mjs apps packages",
+    "depcruise:fixtures": "node tooling/check-boundary-fixtures.ts",
     "knip": "knip --treat-config-hints-as-errors",
-    "test": "vitest run --coverage"
+    "plain-node": "node tooling/check-plain-node.ts",
+    "test": "vitest run --coverage",
+    "test:tooling": "vitest run --project unit:tooling"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

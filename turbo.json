@@ -4,22 +4,53 @@
   "globalDependencies": ["tsconfig.base.json", "tooling/**", ".node-version"],
   "globalPassThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"],
   "tasks": {
-    "transit": { "dependsOn": ["^transit"] },
-    "typecheck": { "dependsOn": ["transit"] },
-    "test": { "dependsOn": ["transit"] },
-    "integration": { "dependsOn": ["transit"] },
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+    "typecheck": {
+      "dependsOn": ["transit"]
+    },
+    "test": {
+      "dependsOn": ["transit"]
+    },
+    "integration": {
+      "dependsOn": ["transit"]
+    },
     "build": {
       "dependsOn": ["transit", "typecheck"],
-      "env": ["NEXT_PUBLIC_SITE_URL"],
-      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+      "env": [
+        "NEXT_PUBLIC_SITE_URL",
+        "VERCEL_ENV",
+        "VERCEL_PROJECT_PRODUCTION_URL",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_URL"
+      ],
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"]
     },
-    "doctor": { "dependsOn": ["build"] },
-    "test:e2e": { "dependsOn": ["build"] },
+    "doctor": {
+      "dependsOn": ["build"]
+    },
+    "test:e2e": {
+      "dependsOn": ["build"],
+      "env": [
+        "NEXT_PUBLIC_SITE_URL",
+        "VERCEL_ENV",
+        "VERCEL_PROJECT_PRODUCTION_URL",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_URL"
+      ],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"]
+    },
     "//#typecheck": {},
     "//#lint": {},
     "//#lint:fixtures": {},
     "//#suppressions": {},
     "//#depcruise": {},
-    "//#knip": {}
+    "//#knip": {},
+    "//#repository": {},
+    "//#depcruise:fixtures": {},
+    "//#plain-node": {},
+    "//#test:tooling": {}
   }
 }

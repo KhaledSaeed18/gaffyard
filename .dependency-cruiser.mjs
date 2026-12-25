@@ -46,6 +46,25 @@ export default {
       to: { path: `${web}/app/` },
     },
     {
+      name: 'src-root-is-not-a-layer',
+      comment:
+        'Rule A1: a file outside app, features and shared could otherwise connect any two of them.',
+      severity: 'error',
+      from: { path: `${web}/`, pathNot: `${web}/(app|features|shared)/` },
+      to: { path: `${web}/(app|features)/` },
+    },
+    {
+      name: 'known-layers-only',
+      comment:
+        'Rule A1: the layers import each other and the listed root files, nothing else in src. A new root file is a decision.',
+      severity: 'error',
+      from: { path: `${web}/(app|features|shared)/` },
+      to: {
+        path: `${web}/`,
+        pathNot: `${web}/((app|features|shared)/|(env|astryx-themes)\\.ts$)`,
+      },
+    },
+    {
       name: 'packages-not-to-apps',
       comment: 'Rule A1: a workspace package never imports an app.',
       severity: 'error',

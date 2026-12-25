@@ -14,7 +14,8 @@ export default {
       name: 'value',
       type: 'MoneyValue',
       required: true,
-      description: 'Amount in minor units with its ISO 4217 currency.',
+      description:
+        "`{ amount, currency }` from @gaffyard/contracts/money: an integer count of minor units and an ISO 4217 code. `{ amount: 48500, currency: 'USD' }` is $485.00, `{ amount: 1200, currency: 'JPY' }` is ¥1,200.",
     },
     {
       name: 'locale',

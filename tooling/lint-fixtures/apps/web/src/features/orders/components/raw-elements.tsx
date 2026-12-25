@@ -33,8 +33,44 @@ export function RawElements() {
       <dialog /> {/* expect: noRestrictedElements */}
       <label htmlFor="name">text</label> {/* expect: noRestrictedElements */}
       <progress /> {/* expect: noRestrictedElements */}
+      <footer /> {/* expect: noRestrictedElements */}
+      <code>text</code> {/* expect: noRestrictedElements */}
+      <pre>text</pre> {/* expect: noRestrictedElements */}
+      <kbd>K</kbd> {/* expect: noRestrictedElements */}
+      <blockquote>text</blockquote> {/* expect: noRestrictedElements */}
+      <time>10:00</time> {/* expect: noRestrictedElements */}
+      <dl /> {/* expect: noRestrictedElements */}
+      <dt>text</dt> {/* expect: noRestrictedElements */}
+      <dd>text</dd> {/* expect: noRestrictedElements */}
+      <thead /> {/* expect: noRestrictedElements */}
+      <tbody /> {/* expect: noRestrictedElements */}
+      <tfoot /> {/* expect: noRestrictedElements */}
+      <caption>text</caption> {/* expect: noRestrictedElements */}
+      <colgroup /> {/* expect: noRestrictedElements */}
+      <col /> {/* expect: noRestrictedElements */}
+      <option>text</option> {/* expect: noRestrictedElements */}
+      <optgroup label="text" /> {/* expect: noRestrictedElements */}
+      <datalist /> {/* expect: noRestrictedElements */}
+      <menu /> {/* expect: noRestrictedElements */}
+      <meter /> {/* expect: noRestrictedElements */}
+      <strong>text</strong> {/* expect: noRestrictedElements */}
+      <b>text</b> {/* expect: noRestrictedElements */}
+      <small>text</small> {/* expect: noRestrictedElements */}
+      <s>text</s> {/* expect: noRestrictedElements */}
+      <style>{"a { color: red }"}</style> {/* expect: noRestrictedElements */}
       <svg aria-hidden="true" /> {/* expect: noRestrictedElements */}
       <img src="/gear.png" alt="Gear" /> {/* expect: noImgElement */}
+      {/* Allowed: Astryx has no component for these (doc 05). */}
+      <form>
+        <fieldset>
+          <legend>text</legend>
+        </fieldset>
+      </form>
+      <figure>
+        <figcaption>
+          <em>text</em>
+        </figcaption>
+      </figure>
     </>
   );
 }

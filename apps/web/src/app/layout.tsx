@@ -1,3 +1,5 @@
+// Only this file may import a stylesheet. When the root layout moves to `[tenant]/[locale]/`, its path
+// changes in two places too: the `no-css-import` plugin in biome.json and in the lint fixtures.
 import './globals.css';
 import type { Metadata } from 'next';
 import { env } from '@/env';

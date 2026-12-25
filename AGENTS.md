@@ -18,5 +18,5 @@ Run from the repository root:
 | `pnpm dev` | Development server on http://localhost:3300 |
 | `pnpm test` | Unit and browser tests with the coverage gate |
 | `pnpm lint`, `pnpm format` | Biome check; Biome with fixes applied |
-| `pnpm lint:fixtures` | Proves that each custom lint rule still rejects its fixture |
+| `pnpm lint:fixtures`, `pnpm depcruise:fixtures`, `pnpm test:tooling` | Prove that the gates still reject what they should |
 | `pnpm exec astryx <command>` in `apps/web` | Astryx CLI, for example `pnpm exec astryx component Money`. Never `npx astryx`, an unrelated package |

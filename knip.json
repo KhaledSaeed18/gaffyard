@@ -6,7 +6,8 @@
   "workspaces": {
     ".": {
       "entry": ["tooling/*.ts"],
-      "project": ["*.{ts,mjs}", "tooling/**/*.{ts,mjs}", "!tooling/lint-fixtures/**"]
+      "ignore": ["tooling/lint-fixtures/**"],
+      "project": ["*.{ts,mjs}", "tooling/**/*.{ts,mjs}", "!tooling/{lint,boundary}-fixtures/**"]
     },
     "apps/web": {},
     "packages/contracts": {

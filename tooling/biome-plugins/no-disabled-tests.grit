@@ -1,0 +1,24 @@
+// Rule G5. Biome's `noSkippedTests` and `noFocusedTests` cover `.skip`, `.only` and `.fixme`; this
+// covers the other ways of Vitest and Playwright to not run a test, or to accept that it fails.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  `$runner.$name` where {
+    $runner <: r"^(?:it|test|describe|suite)(?:\.[a-zA-Z.]+)?$",
+    $name <: r"^(?:todo|skipIf|runIf|fails?)$"
+  },
+  `$context.$name($...)` where {
+    $context <: not r"^(?:it|test|describe|suite)(?:\.[a-zA-Z.]+)?$",
+    $name <: r"^skip$"
+  },
+  `$runner($title, $options, $...)` where {
+    $runner <: r"^(?:it|test|describe|suite)(?:\.[a-zA-Z.]+)?$",
+    $options <: JsObjectExpression(),
+    $options <: contains JsPropertyObjectMember(name=$name) where {
+      $name <: r"^(?:skip|only|todo|fails)$"
+    }
+  }
+} where {
+  register_diagnostic(span=$name, message="[no-disabled-tests] Every test runs and passes: fix or delete it (rule G5).", severity="error")
+}

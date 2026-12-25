@@ -3,7 +3,7 @@ import { domainCoverage } from './tooling/vitest/domain-coverage.ts';
 
 export default defineConfig({
   test: {
-    projects: ['packages/*/vitest.config.ts'],
+    projects: ['{apps,packages}/*/vitest.config.ts', 'tooling/vitest.config.ts'],
     coverage: domainCoverage('packages/domain/'),
   },
 });

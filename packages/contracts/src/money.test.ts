@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import type { Currency } from './currency';
-import { type Money, moneySchema } from './money';
+import type { Currency } from './currency.ts';
+import { type Money, moneySchema } from './money.ts';
 
 describe('moneySchema', () => {
   it.each([0, 1, -12_345, Number.MAX_SAFE_INTEGER])('accepts %d minor units', (amount) => {

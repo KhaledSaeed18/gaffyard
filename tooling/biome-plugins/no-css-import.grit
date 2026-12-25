@@ -7,7 +7,7 @@ or {
   JsImportCallExpression(),
   JsCallExpression()
 } as $statement where {
-  $statement <: contains r"^[\"'][^\"']+\.(?:css|scss|sass|less)[\"']$",
+  $statement <: contains r"^[\"'][^\"']+\.(?:css|scss|sass|less|pcss)[\"']$",
   $statement <: or {
     JsImport(),
     JsImportCallExpression(),

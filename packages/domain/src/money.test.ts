@@ -9,11 +9,22 @@ import {
   multiplyMoney,
   roundingMode,
   subtractMoney,
-} from './money';
+} from './money.ts';
 
 const max = Number.MAX_SAFE_INTEGER;
 const usd = (amount: number): Money => ({ amount, currency: 'USD' });
 const egp = (amount: number): Money => ({ amount, currency: 'EGP' });
+
+/** The mulberry32 generator: numbers from 0 to 1 that depend only on the seed. */
+function seededRandom(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
 
 function codeOf(operation: () => unknown): string {
   try {
@@ -163,9 +174,32 @@ describe('allocateMoney', () => {
     }
   });
 
-  it('splits the largest amount without losing a unit', () => {
-    const parts = allocateMoney(usd(max), [1, 1, 1]);
-    expect(parts.reduce(addMoney)).toEqual(usd(max));
+  it.each([
+    [max, [1, 1, 1]],
+    [-max, [1, 1, 1]],
+    [max, [max, max - 1, 1]],
+    [-max, [max, max, max]],
+    [1, [max, max]],
+  ])('splits %d by %j without losing a unit', (amount, weights) => {
+    expect(allocateMoney(usd(amount), weights).reduce(addMoney)).toEqual(usd(amount));
+  });
+
+  it('adds up for 2,000 random amounts and weights, the same ones on every run', () => {
+    const random = seededRandom(20_261_225);
+    for (let run = 0; run < 2_000; run += 1) {
+      const scale = random() < 0.5 ? 1_000 : max;
+      const amount = Math.trunc((random() * 2 - 1) * scale);
+      const weights = Array.from({ length: 1 + Math.trunc(random() * 12) }, () =>
+        random() < 0.2 ? 0 : Math.trunc(random() * scale),
+      );
+      const parts = allocateMoney(usd(amount), [...weights, 1]);
+      expect(parts.reduce(addMoney), `${amount} by ${weights}`).toEqual(usd(amount));
+      for (const [index, weight] of weights.entries()) {
+        if (weight === 0) {
+          expect(parts[index]?.amount).toBe(0);
+        }
+      }
+    }
   });
 
   it.each([[[]], [[0, 0]], [[1, -1]], [[0.5, 0.5]], [[Number.NaN]]])(

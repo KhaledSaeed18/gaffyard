@@ -21,10 +21,12 @@ playwright/.cache/
 # Deployment
 .vercel/
 
-# Environment
+# Environment and secrets
 .env
 .env.*
+.env*.local
 !.env.example
+*.pem
 
 # Logs
 logs/
@@ -40,5 +42,6 @@ logs/
 *.swp
 *.swo
 
-# Agent worktrees
+# Agent worktrees and personal settings
 .claude/worktrees/
+.claude/settings.local.json

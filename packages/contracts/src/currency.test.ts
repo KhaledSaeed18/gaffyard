@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currencySchema, minorUnitDigits } from './currency';
+import { currencySchema, minorUnitDigits } from './currency.ts';
 
 describe('currencySchema', () => {
   it('lists each currency once', () => {
@@ -16,6 +16,8 @@ describe('minorUnitDigits', () => {
     ['JPY', 0],
     ['USD', 2],
     ['EGP', 2],
+    ['AED', 2],
+    ['BHD', 3],
     ['KWD', 3],
   ] as const)('%s has %i digits', (currency, digits) => {
     expect(minorUnitDigits(currency)).toBe(digits);

@@ -11,6 +11,16 @@ export const wrong = stylex.create({
     margin: '-0.5rem', // expect: no-stylex-literals
     gap: 8, // expect: no-stylex-literals
     transitionDuration: '200ms', // expect: no-stylex-literals
+    outlineOffset: '1.5em', // expect: no-stylex-literals
+    fontSize: '14pt', // expect: no-stylex-literals
+    animationDuration: '0.2s', // expect: no-stylex-literals
+    caretColor: 'rgba(0, 0, 0, 0.5)', // expect: no-stylex-literals
+    accentColor: 'hsl(200 50% 50%)', // expect: no-stylex-literals
+    outlineColor: 'hwb(200 0% 0%)', // expect: no-stylex-literals
+    fill: 'lab(50% 0 0)', // expect: no-stylex-literals
+    stroke: 'lch(50% 0 0)', // expect: no-stylex-literals
+    stopColor: 'oklab(50% 0 0)', // expect: no-stylex-literals
+    floodColor: 'color(display-p3 1 0 0)', // expect: no-stylex-literals
     inlineSize: {
       default: '100%',
       '@media (width >= 768px)': 'calc(100% - 16px)', // expect: no-stylex-literals
@@ -22,7 +32,16 @@ export const wrong = stylex.create({
     borderLeftColor: colorVars['--color-border'], // expect: no-physical-properties
     borderTopLeftRadius: 0, // expect: no-physical-properties
     left: 0, // expect: no-physical-properties
+    right: 0, // expect: no-physical-properties
+    marginRight: 0, // expect: no-physical-properties
+    paddingLeft: 0, // expect: no-physical-properties
+    scrollMarginLeft: 0, // expect: no-physical-properties
+    scrollPaddingRight: 0, // expect: no-physical-properties
+    borderRightWidth: 0, // expect: no-physical-properties
+    borderBottomRightRadius: 0, // expect: no-physical-properties
     textAlign: 'right', // expect: no-physical-properties
+    float: 'left', // expect: no-physical-properties
+    clear: 'right', // expect: no-physical-properties
   },
 });
 

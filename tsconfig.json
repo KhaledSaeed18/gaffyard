@@ -4,8 +4,7 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "allowJs": true,
-    "checkJs": true,
-    "allowImportingTsExtensions": true
+    "checkJs": true
   },
   "include": [
     "*.config.ts",
@@ -18,5 +17,5 @@
     "packages/ui/src/**/*.doc.mjs",
     "packages/ui/templates/**/*.doc.mjs"
   ],
-  "exclude": ["node_modules", "tooling/lint-fixtures"]
+  "exclude": ["node_modules", "tooling/lint-fixtures", "tooling/boundary-fixtures"]
 }

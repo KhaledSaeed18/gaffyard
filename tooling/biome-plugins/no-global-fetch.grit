@@ -3,8 +3,12 @@ engine biome(1.0)
 language js(typescript, jsx)
 
 or {
-  `$global.$name` where { $name <: r"^(?:fetch|XMLHttpRequest)$" },
-  `$global[$name]` where { $name <: r"^[\"'](?:fetch|XMLHttpRequest)[\"']$" },
+  JsStaticMemberExpression(object=$global, member=$name) where {
+    $name <: r"^(?:fetch|XMLHttpRequest)$"
+  },
+  JsComputedMemberExpression(object=$global, member=$name) where {
+    $name <: r"^[\"'](?:fetch|XMLHttpRequest)[\"']$"
+  },
   JsVariableDeclarator(id=$pattern, initializer=$source) where {
     $pattern <: JsObjectBindingPattern() where {
       $pattern <: contains or {
@@ -16,5 +20,5 @@ or {
   }
 } where {
   $global <: r"^(?:globalThis|window|self)$",
-  register_diagnostic(span=$name, message="[no-global-fetch] Call the API through a query or mutation in features/*/api (rule D2).", severity="error")
+  register_diagnostic(span=$name, message="[no-global-fetch] Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).", severity="error")
 }

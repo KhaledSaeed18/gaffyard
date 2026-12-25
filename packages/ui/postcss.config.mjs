@@ -4,7 +4,10 @@ import { stylexPostcssOptions } from '../../tooling/stylex/options.mjs';
 export default {
   plugins: {
     '@stylexjs/postcss-plugin': {
-      ...stylexPostcssOptions({ include: ['src/**/*.{ts,tsx}'] }),
+      ...stylexPostcssOptions({
+        include: ['{src,test}/**/*.{ts,tsx}'],
+        exclude: ['**/*.test.{ts,tsx}'],
+      }),
       cwd: import.meta.dirname,
     },
   },

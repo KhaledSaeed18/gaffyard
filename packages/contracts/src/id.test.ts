@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod';
-import { idSchema } from './id';
+import { idSchema } from './id.ts';
 
 const orderIdSchema = idSchema('ord', 'OrderId');
 const assetIdSchema = idSchema('ast', 'AssetId');

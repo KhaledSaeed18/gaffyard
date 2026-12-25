@@ -13,7 +13,10 @@ function stylex(): Plugin {
     name: 'gaffyard:stylex',
     enforce: 'pre',
     async transform(code, id) {
-      if (!id.startsWith(`${packageRoot}/src/`) || !code.includes('@stylexjs/stylex')) {
+      if (
+        !/^\/(?:src|test)\//.test(id.replace(packageRoot, '')) ||
+        !code.includes('@stylexjs/stylex')
+      ) {
         return null;
       }
       const result = await transformAsync(code, {
@@ -33,7 +36,7 @@ export default defineConfig({
   plugins: [stylex(), react()],
   test: {
     name: 'browser:ui',
-    include: ['src/**/*.test.tsx'],
+    include: ['{src,test}/**/*.test.tsx'],
     setupFiles: ['./test/setup.ts'],
     browser: {
       enabled: true,
