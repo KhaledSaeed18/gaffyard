@@ -1,0 +1,44 @@
+{
+  "name": "@gaffyard/spike-core",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "build": "next build",
+    "start": "next start -p 3100",
+    "typecheck": "next typegen && tsc --noEmit",
+    "astryx": "node node_modules/@astryxdesign/cli/clients/cli/bin/astryx.mjs"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.7.35",
+    "@astryxdesign/theme-neutral": "0.7.35",
+    "@astryxdesign/theme-stone": "0.7.35",
+    "@heroicons/react": "2.2.0",
+    "@stylexjs/stylex": "0.19.2",
+    "next": "16.5.3",
+    "next-intl": "4.17.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "3.11.3"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "0.7.35",
+    "@babel/core": "7.29.7",
+    "@stylexjs/babel-plugin": "0.19.2",
+    "@stylexjs/postcss-plugin": "0.19.2",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "babel-plugin-react-compiler": "1.0.0",
+    "fast-glob": "3.3.3",
+    "glob-parent": "6.0.2",
+    "is-glob": "4.0.3",
+    "playwright-core": "1.66.1",
+    "postcss": "8.5.35",
+    "typescript": "6.0.3"
+  }
+}

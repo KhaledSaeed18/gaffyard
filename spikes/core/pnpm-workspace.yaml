@@ -1,0 +1,9 @@
+packages: []
+minimumReleaseAgeExclude:
+  - '@astryxdesign/cli@0.7.35'
+  - '@astryxdesign/core@0.7.35'
+  - '@astryxdesign/theme-neutral@0.7.35'
+  - '@astryxdesign/theme-stone@0.7.35'
+allowBuilds:
+  '@parcel/watcher': false
+  '@swc/core': false

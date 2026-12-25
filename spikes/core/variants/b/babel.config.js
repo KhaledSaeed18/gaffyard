@@ -1,0 +1,19 @@
+const path = require("node:path");
+
+module.exports = {
+  presets: ["next/babel"],
+  plugins: [
+    [
+      "@stylexjs/babel-plugin",
+      {
+        dev: process.env.NODE_ENV !== "production",
+        runtimeInjection: false,
+        enableInlinedConditionalMerge: true,
+        treeshakeCompensation: true,
+        aliases: { "@/*": [path.join(process.cwd(), "src/*")] },
+        classNamePrefix: "p",
+        unstable_moduleResolution: { type: "commonJS" },
+      },
+    ],
+  ],
+};
