@@ -870,7 +870,7 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 **Consequences.**
 
 - A change that can be seen needs new pictures from both systems (DEC-51).
-- 72 pictures for each system, 36 of pages and 36 of components: 1.12 MB for Linux and 1.25 MB for macOS, the largest 42 kB. Git keeps every old version: a change of all of them adds about 2.2 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
+- 72 pictures for each system, 36 of pages and 36 of components: 1.08 MB for Linux and 1.25 MB for macOS, the largest 42 kB. Git keeps every old version: a change of all of them adds about 2.2 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
 - A new version of the browser, of macOS or of the runner image can change them all.
 - Six pictures of each system show text in a font of the system: `home-sahra-en-*`. The name of the Arabic language is on that English page, and no font for it is loaded there (DEC-41). All others use fonts of the repository only.
 
@@ -897,7 +897,7 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
   - Rejected: only the second picture. `toHaveScreenshot` waits until the page is stable and shows where a difference is.
   - Rejected: a threshold of 0.01, the first choice. It let changes of 2 levels of grey, 4 of red, 3 of green and 7 of blue pass, out of 256. Playwright's default of 0.2 lets 52, 93, 75 and 157 pass.
 - **Text is drawn without subpixel smoothing** (`--disable-lcd-text`). Linux uses it by default, with coloured edges, and they were not the same on every run. So the pictures do not show how text is smoothed for a visitor on Linux. macOS does not use it, and its pictures did not change.
-  - Measured in CI, each page 20 times: with it, one of the 36 differed by 2 pixels in 5 of its 20 pictures, and another picture of the same page did not help. Without it, all 720 were the same byte by byte.
+  - Measured in CI, each page 20 times: with it, one of the 36 differed by 2 pixels in 5 of its 20 pictures, and another picture of the same page did not help. Without it, all 720 were the same byte by byte, and two runners took the same 72 files.
   - Rejected: a threshold for the pages, which was the way back if exact pictures were unstable. It would hide real differences too.
 - The settings are in `tooling/visual/settings.ts`, and a second time in `tooling/lib/pictures.ts`. `repository` compares the two. In the configurations and tests of the two suites it also rejects options that hide a difference, such as `mask:`, and options that leave tests out, such as `grep` or `exclude`. It requires both suites, their calls that compare, and the commands `test:e2e` of the app and `test` of `packages/ui`.
 - **Each suite counts what it compared** and fails when a picture of the list is not among it: Playwright with a reporter, for a run of all tests, and Vitest with a last test.
