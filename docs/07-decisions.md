@@ -865,8 +865,8 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 **Consequences.**
 
 - A change that can be seen needs new pictures from both systems (DEC-51). Someone without a Mac cannot make those for `darwin`.
-- 64 pictures for each system. SIZES
-- A new version of the browser, of macOS or of the runner image can change them all.
+- 64 pictures for each system, 36 of pages and 28 of components: 1.05 MB for Linux and 1.17 MB for macOS, the largest 42 kB. Git keeps every old version, so each change of all of them adds about 2 MB.
+- A new version of the browser, of macOS or of the runner image can change them all. Arabic text on an English page is in a font of the system (DEC-41), so there the fonts of the runner image are part of the picture.
 
 **Evidence.**
 
