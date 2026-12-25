@@ -21,7 +21,13 @@ minimumReleaseAgeExclude:
 catalog:
   '@astryxdesign/cli': 0.7.35
   '@astryxdesign/core': 0.7.35
+  '@astryxdesign/theme-butter': 0.7.35
+  '@astryxdesign/theme-chocolate': 0.7.35
+  '@astryxdesign/theme-gothic': 0.7.35
+  '@astryxdesign/theme-matcha': 0.7.35
   '@astryxdesign/theme-neutral': 0.7.35
+  '@astryxdesign/theme-stone': 0.7.35
+  '@astryxdesign/theme-y2k': 0.7.35
   '@babel/core': 7.29.7
   '@biomejs/biome': 2.6.12
   '@playwright/test': 1.65.2
@@ -43,6 +49,7 @@ catalog:
   playwright: 1.65.2
   react: 19.3.1
   react-dom: 19.3.1
+  server-only: 0.0.1
   turbo: 2.11.17
   typescript: 6.0.3
   vitest: 5.1.2

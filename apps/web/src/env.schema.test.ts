@@ -1,26 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { parseEnv } from './env';
+import { parseServerEnv } from './env.schema';
 
-const unset = {
+const production = {
   NODE_ENV: 'production',
-  NEXT_PUBLIC_SITE_URL: undefined,
-  VERCEL_ENV: undefined,
-  VERCEL_PROJECT_PRODUCTION_URL: undefined,
-  VERCEL_BRANCH_URL: undefined,
-  VERCEL_URL: undefined,
+  NEXT_PUBLIC_SITE_URL: 'https://gaffyard.example',
+  DEFAULT_TENANT: 'northlight',
 };
-const siteUrl = (change: Partial<Record<keyof typeof unset, string | undefined>>) =>
-  parseEnv({ ...unset, ...change }).NEXT_PUBLIC_SITE_URL;
 
-describe('NEXT_PUBLIC_SITE_URL', () => {
+describe('SITE_URL', () => {
+  const siteUrl = (change: Record<string, string | undefined>) =>
+    parseServerEnv({ ...production, NEXT_PUBLIC_SITE_URL: undefined, ...change }).SITE_URL;
+
   it('has a default in development', () => {
     expect(siteUrl({ NODE_ENV: 'development' })).toBe('http://localhost:3300');
   });
 
   it.each([undefined, ''])('is required in production, so %j fails', (value) => {
-    expect(() => parseEnv({ ...unset, NEXT_PUBLIC_SITE_URL: value })).toThrow(
-      'Set NEXT_PUBLIC_SITE_URL',
-    );
+    expect(() => siteUrl({ NEXT_PUBLIC_SITE_URL: value })).toThrow('Set NEXT_PUBLIC_SITE_URL');
   });
 
   it.each(['gaffyard.example', 'ftp://gaffyard.example', 'javascript:alert(1)'])(
@@ -51,5 +47,29 @@ describe('NEXT_PUBLIC_SITE_URL', () => {
   it('wins over the values from Vercel', () => {
     const own = 'https://own.example';
     expect(siteUrl({ NEXT_PUBLIC_SITE_URL: own, VERCEL_URL: 'x.vercel.app' })).toBe(own);
+  });
+});
+
+describe('DEFAULT_TENANT', () => {
+  const defaultTenant = (change: Record<string, string | undefined>) =>
+    parseServerEnv({ ...production, ...change }).DEFAULT_TENANT;
+
+  it('is the tenant with that slug', () => {
+    expect(defaultTenant({ DEFAULT_TENANT: 'sahra' })).toMatchObject({ slug: 'sahra' });
+  });
+
+  it('has a default in development', () => {
+    const development = { NODE_ENV: 'development', DEFAULT_TENANT: undefined };
+    expect(defaultTenant(development)).toMatchObject({ slug: 'northlight' });
+  });
+
+  it.each([undefined, '', 'nobody', 'Sahra'])('fails in production for %j', (value) => {
+    expect(() => defaultTenant({ DEFAULT_TENANT: value })).toThrow('Set DEFAULT_TENANT');
+  });
+
+  it('fails for an unknown tenant in development too', () => {
+    expect(() => defaultTenant({ NODE_ENV: 'development', DEFAULT_TENANT: 'nobody' })).toThrow(
+      'Set DEFAULT_TENANT',
+    );
   });
 });

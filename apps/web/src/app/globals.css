@@ -1,5 +1,16 @@
-/* The only stylesheet of the project (rule U5). Theme CSS and fonts come from astryx-themes.ts. */
+/*
+ * The only stylesheet of the project (rule U5). The fonts are those of the presets a tenant can have;
+ * a browser downloads a font file only when a page uses it. The theme itself comes from the tenant's
+ * own stylesheet.
+ */
 @import "@astryxdesign/core/reset.css";
 @import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-butter/fonts.css";
+@import "@astryxdesign/theme-chocolate/fonts.css";
+@import "@astryxdesign/theme-gothic/fonts.css";
+@import "@astryxdesign/theme-matcha/fonts.css";
+@import "@astryxdesign/theme-neutral/fonts.css";
+@import "@astryxdesign/theme-stone/fonts.css";
+@import "@astryxdesign/theme-y2k/fonts.css";
 
 @stylex;

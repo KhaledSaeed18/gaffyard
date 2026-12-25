@@ -6,6 +6,9 @@ import { Text } from '@astryxdesign/core/Text';
 import { borderVars, colorVars, spacingVars } from '@astryxdesign/core/theme/tokens.stylex';
 import { Money } from '@gaffyard/ui/Money';
 import * as stylex from '@stylexjs/stylex';
+import { locales } from '@/shared/i18n/locales';
+import { currentSite } from '@/shared/tenant/current-tenant';
+import { ColorModeSwitch } from '@/shared/theme/color-mode-switch';
 
 const styles = stylex.create({
   rate: {
@@ -16,18 +19,24 @@ const styles = stylex.create({
   },
 });
 
-export default function HomePage() {
+export default async function HomePage() {
+  const { tenant, locale } = await currentSite();
   return (
     <Layout
       content={
         <LayoutContent role="main">
           <VStack gap={4} hAlign="start">
-            <Heading level={1}>Gaffyard</Heading>
-            <Text type="large">The platform for cinema and AV equipment rental houses.</Text>
+            <Heading level={1}>{tenant.name}</Heading>
+            <Text type="large">Cinema and AV equipment for rent.</Text>
             <VStack gap={1} xstyle={styles.rate}>
               <Text type="supporting">Example day rate</Text>
-              <Money value={{ amount: 48_500, currency: 'USD' }} locale="en" type="large" />
+              <Money
+                value={{ amount: 48_500, currency: tenant.currency }}
+                locale={locales[locale].lang}
+                type="large"
+              />
             </VStack>
+            <ColorModeSwitch />
             <Link href="https://github.com/KhaledSaeed18/gaffyard" isExternalLink>
               Source code
             </Link>

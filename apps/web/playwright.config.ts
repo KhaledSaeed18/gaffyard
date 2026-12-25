@@ -8,6 +8,16 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   reporter: 'list',
-  use: { ...devices['Desktop Chrome'], baseURL },
-  webServer: { command: 'pnpm start', url: baseURL, reuseExistingServer: false },
+  use: {
+    ...devices['Desktop Chrome'],
+    baseURL,
+    // The hosts of the demo tenants have no DNS entry. The browser sends them as they are.
+    launchOptions: { args: ['--host-resolver-rules=MAP *.example 127.0.0.1'] },
+  },
+  webServer: {
+    command: 'pnpm start',
+    url: baseURL,
+    env: { DEFAULT_TENANT: 'northlight' },
+    reuseExistingServer: false,
+  },
 });

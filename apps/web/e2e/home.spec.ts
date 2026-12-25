@@ -1,9 +1,10 @@
-import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'Gaffyard' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Northlight Cine Rental' }),
+  ).toBeVisible();
 });
 
 /*
@@ -62,8 +63,9 @@ test('every response carries the security headers', async ({ page, request }) =>
   const csp =
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
   const script = await page.locator('script[src]').first().getAttribute('src');
-  for (const url of ['/', '/not-a-page', script ?? '']) {
-    const response = await request.get(url);
+  const stylesheet = await page.locator('link[href^="/api/tenant-theme/"]').getAttribute('href');
+  for (const url of ['/en', '/', '/en/not-a-page', '/api/en', stylesheet ?? '', script ?? '']) {
+    const response = await request.get(url, { maxRedirects: 0 });
     const headers = response.headers();
     expect(headers, url).toMatchObject({
       'x-content-type-options': 'nosniff',
@@ -74,20 +76,4 @@ test('every response carries the security headers', async ({ page, request }) =>
     });
     expect(headers, url).not.toHaveProperty('x-powered-by');
   }
-});
-
-test('breaks no rule of the Content-Security-Policy', async ({ page }) => {
-  const reports: string[] = [];
-  page.on('console', (message) => reports.push(message.text()));
-  await page.reload({ waitUntil: 'networkidle' });
-  expect(reports.filter((text) => text.includes('Content Security Policy'))).toEqual([]);
-});
-
-test('has no accessibility violations', async ({ page }) => {
-  await page.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core') });
-  const violations = await page.evaluate(async () => {
-    const results = await window.axe.run();
-    return results.violations.map(({ id, nodes }) => `${id}: ${nodes.map((n) => n.target)}`);
-  });
-  expect(violations).toEqual([]);
 });

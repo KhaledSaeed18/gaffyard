@@ -8,7 +8,7 @@
     "node": ">=24.15"
   },
   "scripts": {
-    "check": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 turbo run typecheck lint lint:fixtures suppressions repository depcruise depcruise:fixtures knip plain-node test test:tooling integration build doctor test:e2e",
+    "check": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight turbo run typecheck lint lint:fixtures suppressions repository depcruise depcruise:fixtures knip plain-node themes test test:tooling integration build budgets doctor test:e2e",
     "dev": "pnpm --filter @gaffyard/web dev",
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit",
@@ -20,6 +20,8 @@
     "depcruise:fixtures": "node tooling/check-boundary-fixtures.ts",
     "knip": "knip --treat-config-hints-as-errors",
     "plain-node": "node tooling/check-plain-node.ts",
+    "themes": "node tooling/check-themes.ts",
+    "themes:build": "pnpm --filter @gaffyard/web themes:build",
     "test": "vitest run --coverage",
     "test:tooling": "vitest run --project unit:tooling"
   },

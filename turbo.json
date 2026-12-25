@@ -8,7 +8,15 @@
       "dependsOn": ["^transit"]
     },
     "typecheck": {
-      "dependsOn": ["transit"]
+      "dependsOn": ["transit"],
+      "env": [
+        "NEXT_PUBLIC_SITE_URL",
+        "DEFAULT_TENANT",
+        "VERCEL_ENV",
+        "VERCEL_PROJECT_PRODUCTION_URL",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_URL"
+      ]
     },
     "test": {
       "dependsOn": ["transit"]
@@ -20,6 +28,7 @@
       "dependsOn": ["transit", "typecheck"],
       "env": [
         "NEXT_PUBLIC_SITE_URL",
+        "DEFAULT_TENANT",
         "VERCEL_ENV",
         "VERCEL_PROJECT_PRODUCTION_URL",
         "VERCEL_BRANCH_URL",
@@ -28,6 +37,9 @@
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"]
     },
+    "budgets": {
+      "dependsOn": ["build"]
+    },
     "doctor": {
       "dependsOn": ["build"]
     },
@@ -35,6 +47,7 @@
       "dependsOn": ["build"],
       "env": [
         "NEXT_PUBLIC_SITE_URL",
+        "DEFAULT_TENANT",
         "VERCEL_ENV",
         "VERCEL_PROJECT_PRODUCTION_URL",
         "VERCEL_BRANCH_URL",
@@ -51,6 +64,7 @@
     "//#repository": {},
     "//#depcruise:fixtures": {},
     "//#plain-node": {},
+    "//#themes": {},
     "//#test:tooling": {}
   }
 }
