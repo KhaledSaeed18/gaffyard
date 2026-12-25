@@ -6,17 +6,29 @@ Milestones are ordered so that risk is retired first and every later milestone b
 
 Purpose: prove the stack and put every quality gate in place before any feature exists.
 
-1. Run the spike list in doc 03 section 12 on a throwaway branch; record each result in doc 07.
-2. Create the workspace: `apps/web`, `packages/{contracts,domain,mock-api,ui,config}`, strict TypeScript, Biome, dependency-cruiser, knip, Vitest projects, Playwright.
-3. Install Astryx at one exact version; `astryx init --all`; Claude Code plugin; `astryx` script; `AGENTS.md` with project rules.
-4. Brand theme extending neutral, the six other presets registered, light/dark/system, runtime accent from tenant settings, no first-paint flash.
+1. **Done, with gaps listed:** run the spike list in doc 03 section 12 on throwaway branches; results in doc 07 section 6, decisions DEC-18 to DEC-30. Still open: a Vercel preview and the Lighthouse baseline.
+2. Create the workspace: `apps/web`, `packages/{contracts,domain,mock-api,ui,config}`, strict TypeScript, Biome, dependency-cruiser, knip, Vitest projects, Playwright, set up as in DEC-24 and DEC-27.
+3. Install Astryx at one exact version; the StyleX loader (DEC-19) and the doctor gate (DEC-22); create `CLAUDE.md`, then `astryx init --all`; Claude Code plugin; `AGENTS.md` with project rules.
+4. Brand theme extending neutral, the six other presets registered, light/dark/system through the pre-paint script (DEC-20), tenant resolved from the host with its accent stylesheet (DEC-21), no first-paint flash.
 5. Four application shells from the shell templates, with navigation, breadcrumbs, mobile navigation and the command palette frame.
-6. Locale routing for English and Arabic with correct direction; formatters; pseudo-locale.
+6. Locale routing for English and Arabic with correct direction; the `ar` catalog and an Arabic font (DEC-28); the route helper (DEC-26); formatters; pseudo-locale.
 7. Mock sign-in with seeded users and a role switcher; `AuthPort`; `can()`; route gating in `proxy.ts`.
-8. Mock API skeleton: store, seed, persistence, reset, latency and failure injection, contract-test harness.
+8. Mock API skeleton: the service-worker host with the Route Handler fallback (DEC-23), store, seed, per-record persistence, reset, latency and failure injection, contract-test harness.
 9. `packages/ui` as an Astryx integration with its first components: `DataTable` composition, `PageHeader`, `Money`, `StatusBadge`, state components for loading, empty and error.
-10. Full CI pipeline (doc 03 section 10) and PR template; preview deployments.
+10. Full CI pipeline (doc 03 section 10) and PR template; security headers with the Content-Security-Policy in Report-Only mode (DEC-30); preview deployments.
 11. **Reference slice:** "Locations" in the back office — list with URL-driven filter, sort and pagination; create and edit form; delete with confirmation; all five states; permissions; both locales; all test layers. This slice is the pattern every later feature copies.
+
+The work after the spikes is delivered as five PRs, in this order:
+
+| PR | Content | Items above |
+|---|---|---|
+| 1 | Workspace foundation and gates | 2, 3, 10, and the `packages/ui` integration of 9 |
+| 2 | Themes, mode and tenant theming | 4 |
+| 3 | Internationalisation and right-to-left | 6 |
+| 4 | Mock API, data layer and the Locations reference slice | 8, 11, and the components of 9 the slice needs |
+| 5 | App shells and mock sign-in | 5, 7 |
+
+The Locations slice is complete only after PR 5, which adds the back-office shell it lives in and the signed-in roles its permissions are checked against.
 
 Exit criteria: every CI gate is green on the reference slice; spike results recorded; bundle and Lighthouse baselines stored as budgets; a new contributor (or agent) can build a second CRUD slice by following the docs alone.
 
@@ -74,9 +86,11 @@ Exit criteria: every figure on a dashboard reconciles with the seeded data in a 
 
 ## M7 — Cross-cutting and hardening (M)
 
+The milestone starts with the upgrade of Astryx to the then-current release, with codemods, as a rehearsal; everything after it is audited on the upgraded version. The Content-Security-Policy decision (DEC-30) is made before the milestone starts.
+
 Gear advisor with the mock model adapter, notifications, command palette actions, keyboard shortcuts; then a full accessibility audit with screen readers, a right-to-left audit, performance pass, error-path review with failure injection, visual baseline review, documentation pass, and a polished demo for both tenants.
 
-Exit criteria: no open accessibility or right-to-left defects above minor; budgets met on every route group; `astryx doctor --built` clean; Astryx upgraded to the then-current release with codemods as a rehearsal.
+Exit criteria: no open accessibility or right-to-left defects above minor; budgets met on every route group; the Astryx doctor gate green.
 
 ## M8 — Server phase (outline only; planned in detail when M2 is done)
 
@@ -88,4 +102,4 @@ The front end changes in three places only: the adapters behind the ports, serve
 
 - M3 to M6 can overlap once M2 is done, because features do not import each other (rule A3) and the contract is frozen.
 - The availability timeline (5c) is the largest custom component; a design spike for it runs during M1 so the engine and the view are shaped together.
-- Astryx is upgraded at the start of each milestone, never in the middle of one.
+- Astryx is upgraded only at the start of a milestone, never in the middle or at the end of one. M7 always starts with an upgrade.

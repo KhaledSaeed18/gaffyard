@@ -1,25 +1,31 @@
 # 07 — Decisions, evidence and open points
 
-## How decisions are recorded
+## 1. How decisions are recorded
 
-Owner decisions carry `Y` ids and engineering decisions carry `DEC-` ids. Each new decision is appended with its date, context, decision and consequences. Rules in doc 05 change only through a `DEC-` entry.
+- Owner decisions carry `Y` ids and are listed in section 2.
+- Engineering decisions carry `DEC-` ids. Each one is appended to section 5 as its own subsection with the same five parts: date, context, decision, consequences, evidence. An undecided question is recorded the same way and marked **OPEN**.
+- DEC-01 to DEC-17 predate this format. They stay in section 4 as a legacy summary table; nothing is added to it.
+- A decision is not rewritten, apart from factual corrections. A later one supersedes it, and both say so.
+- Rules in doc 05 change only through a `DEC-` entry.
 
-## 1. Decisions reserved for the product owner
+Evidence is cited as branch, file and section. The spike branches are throwaway and are not merged; the cited reports are at commit `77bcf0b` (`spike/m0-core`) and commit `84e2055` (`spike/m0-infra`).
 
-The tech lead chose a default for each so planning could continue. If the owner changes any of them, the affected documents are updated. The owner accepted the defaults other than the name (Y1) on 2026-12-25.
+## 2. Decisions reserved for the product owner
+
+The tech lead chose a default for each so planning could continue. If the owner changes any of them, the affected documents are updated. The owner accepted the defaults on 2026-12-25 with two exceptions: the name (Y1) and the repository, which the owner made public instead of the private default (Y6).
 
 | # | Question | Default chosen | What it affects |
 |---|---|---|---|
-| Y1 | Product name | Gaffyard, chosen by the tech lead on the owner's delegation; the owner can still change it. Replaces the working title "PrepBay" (see "Name clearance" below) | Branding, package names |
+| Y1 | Product name | Gaffyard, chosen by the tech lead on the owner's delegation; the owner can still change it. Replaces the working title "PrepBay" (see section 3, "Name clearance") | Branding, package names |
 | Y2 | Business model | Multi-tenant software-as-a-service: many rental houses, each with its own brand | Tenancy in every record, theme studio, platform console |
 | Y3 | Launch languages | English and Arabic | Locale catalogs, right-to-left testing on every screen |
 | Y4 | Demo tenants | One US house (USD, English, Pacific time) and one Gulf house (AED, Arabic default, Gulf time) | Seed data, pricing and tax examples |
 | Y5 | Backend language, later | TypeScript, so `contracts` and `domain` are reused as-is | M8; nothing before it |
-| Y6 | Hosting and repository | Public GitHub repository, as instructed by the owner on 2026-12-25; Vercel previews to be set up in M0 | CI and deployment setup in M0 |
+| Y6 | Hosting and repository | Public GitHub repository, chosen by the owner on 2026-12-25 over the private default; Vercel previews to be set up in M0 | CI and deployment setup in M0 |
 | Y7 | Tailwind | Not used | Rule U5; reversing it later is possible but dilutes the Astryx showcase |
-| Y8 | Canary Astryx packages (`charts`, `lab`) | Not used in production code | Charts use Recharts; the timeline is custom |
+| Y8 | Canary Astryx packages (`charts`, `vega`, `lab`, `react-native`) | Not used in production code | Charts use Recharts; the timeline is custom |
 
-## Name clearance (2026-12-25)
+## 3. Name clearance (2026-12-25)
 
 This was screening, not legal clearance. A trademark attorney should clear the name (US, UAE, Saudi) before commercial launch.
 
@@ -48,14 +54,16 @@ This was screening, not legal clearance. A trademark attorney should clear the n
 
 Preferred Arabic transliteration: غافيارد.
 
-## 2. Decisions made, with reasons
+## 4. Legacy summary of decisions DEC-01 to DEC-17
+
+All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in section 5. One correction: DEC-04 also cited typescript-eslint, which the project does not use because it lints with Biome; that clause was removed.
 
 | # | Decision | Reason |
 |---|---|---|
 | DEC-01 | Next.js 16 App Router on Turbopack | Astryx's first-class path: its docs site and all Next examples; server/client boundaries of components are tested upstream |
 | DEC-02 | Astryx prebuilt CSS; StyleX only for the project's own layout styles | Simplest supported path; 17 of 58 templates need the StyleX compiler anyway |
-| DEC-03 | StyleX compiled through `@stylexjs/postcss-plugin` with `withStylex`, no Babel config file, pending the spike | StyleX's documented Next.js setup; keeps SWC on. Astryx's example uses a Babel config file instead, so both are tested |
-| DEC-04 | TypeScript 6.0.x | Next.js 16.5 supports TypeScript 7 only behind an experimental flag; typescript-eslint does not support 7 yet |
+| DEC-03 | **StyleX part superseded by DEC-19.** StyleX compiled through `@stylexjs/postcss-plugin` with `withStylex`, no Babel config file, pending the spike | StyleX's documented Next.js setup; keeps SWC on. Astryx's example uses a Babel config file instead, so both are tested |
+| DEC-04 | TypeScript 6.0.x | Next.js 16.5 supports TypeScript 7 only behind an experimental flag |
 | DEC-05 | Biome for lint and format; dependency-cruiser and knip for architecture | `next lint` is gone; Biome has Next and React rule domains but cannot express layered boundaries |
 | DEC-06 | Client-side data fetching against an in-browser mock API during the client-first phase | The mock database lives in the browser; queries are written so server prefetch is a later per-route switch |
 | DEC-07 | Contract-first REST with Zod schemas as the source of truth | Keeps the backend choice open; schemas double as form validation |
@@ -70,7 +78,391 @@ Preferred Arabic transliteration: غافيارد.
 | DEC-16 | Overbooking prevented by default, with a per-model shortage limit | Safer default (Booqable's model); Current RMS allows overbooking by default and users must opt out |
 | DEC-17 | Node.js 24 LTS (≥ 24.15) | Required by Vitest 5; satisfies Astryx CLI and MSW 3 |
 
-## 3. What was verified, and how
+## 5. Decisions from DEC-18 onward
+
+### DEC-18 — Exception to rule U5 for the app stylesheet
+
+**Date.** 2026-12-25
+
+**Context.** Rule U5 bans imported `.css` files, but Astryx is consumed as prebuilt CSS and StyleX needs a directive in a stylesheet. The exception was merged into doc 05 before a decision was written. It is recorded here retroactively, because rules change only through a decision.
+
+**Decision.**
+
+- One `globals.css` in the app imports Astryx's core stylesheets (`reset.css`, `astryx.css`) and holds the `@stylex;` directive.
+- CSS generated by `astryx theme build` is allowed.
+- No other stylesheet is allowed.
+
+**Consequences.**
+
+- The merged wording also let `globals.css` import theme CSS. The spike showed that the generated `astryx-themes.ts` imports theme CSS and fonts itself, so `globals.css` must not; U5 now says so.
+- The doctor gate allows exactly one stylesheet import (DEC-22).
+
+**Evidence.**
+
+- `spike/m0-core`: `spikes/core/REPORT.md`, sections E5 ("What needs a build") and "Recommended configuration".
+
+### DEC-19 — StyleX compilation through the project's own Turbopack loader
+
+**Date.** 2026-12-25
+
+**Context.** DEC-03 planned the setup in the StyleX documentation, `withStylex` from `@stylexjs/postcss-plugin/next`. That entry point is in no published release; the latest is 0.19.2. Two alternatives work: a small loader owned by the project, once two faults found by the verification were corrected, and the `babel.config.js` setup of Astryx's example.
+
+**Decision.**
+
+- Use the project's own Turbopack loader, in the verified `a-loader-fixed` form, plus `@stylexjs/postcss-plugin`. Babel runs only on files that import StyleX, options are passed as loader options so that Turbopack's cache keys on them, and there is no Babel config file.
+- `classNamePrefix` is `gy`. Astryx's prebuilt classes use StyleX's default prefix, and a collision silently restyled a component.
+- `debug` is `false`, so development and production resolve styles identically.
+- Alias paths are built from `process.cwd()`; `__dirname` breaks them under Turbopack.
+- The PostCSS `include` lists `packages/ui/src`. Without it that package's CSS is missing and no error is shown.
+- `transpilePackages` is not needed.
+- Fallback: the `babel.config.js` setup of Astryx's `apps/example-nextjs-stylex`.
+
+**Consequences.**
+
+- Supersedes the StyleX part of DEC-03.
+- The project owns a loader of about 20 lines until `withStylex` is released. Migration: delete the loader, move the options into the PostCSS entry, set `styleResolution` explicitly (its default changes on StyleX `main`), keep `debug: false`, and repeat the spike's override, `null`-value and workspace-package checks.
+- A production-build test asserts that one `packages/ui` component has its style.
+- Speed is not the reason: with React Compiler on, the loader compiled 600 extra components about 15 % faster than the fallback, about 1 s of a 12 s build. The reason is that a Babel config file puts every app file through Babel and would have to be undone later.
+- The spikes ran with the prefix `g`. `gy` relies on the same mechanism, a prefix different from Astryx's, and was not itself run.
+
+**Evidence.**
+
+- `spike/m0-core`: `spikes/core/VERIFICATION.md`, "Corrections to the report" items 1 to 3, sections V2, F3 and R1.
+- `spike/m0-core`: `spikes/core/REPORT.md`, section E2.
+- `spike/m0-core`: `spikes/core/variants/a-loader-fixed/`.
+
+### DEC-20 — Theme mode set by a pre-paint script
+
+**Date.** 2026-12-25
+
+**Context.** Pages are prerendered and the visitor's mode is in a cookie. Reading `cookies()` in the root layout fails the build under Cache Components unless every page becomes dynamic. The core report recommended a proxy rewrite; the verification compared it with a pre-paint script and recommended the script.
+
+**Decision.**
+
+- A small blocking script in `<head>` sets `data-theme` on `<html>` from the mode cookie before the first paint. For "system" it sets nothing: Astryx represents that mode as no attribute, and CSS follows the operating system.
+- The theme provider sets the real mode in `useLayoutEffect`. Astryx's `Theme` removes `data-theme` when it mounts in "system" mode, which is what static HTML starts with; correcting it in `useEffect` flashed.
+- The proxy rewrite is rejected. It returns different HTML for one URL without `Vary: Cookie`, which is unsafe behind a shared cache, and it prerendered 51 pages instead of 23.
+
+**Consequences.**
+
+- All pages stay static, with one HTML version per URL.
+- `suppressHydrationWarning` is required on `<html>`; it covers only that element's attributes.
+- The script uses the `InlineScript` helper from the Next.js guide, because a plain `<script>` logs a development error on a locale switch.
+- The spike's flash check is kept as a regression test. In the spike it found no colour change in 6 of 6 runs with this setup, and 4 of 6 runs flashed with `useEffect`.
+- The script is the same on every page, so it needs one hash in a Content-Security-Policy (see DEC-30).
+
+**Evidence.**
+
+- `spike/m0-core`: `spikes/core/VERIFICATION.md`, sections F1 and R2.
+- `spike/m0-core`: `spikes/core/REPORT.md`, section E5 ("Dark mode on the server").
+
+### DEC-21 — Tenant resolved from the host, accent served as a hashed stylesheet
+
+**Date.** 2026-12-25
+
+**Context.** Astryx injects runtime theme CSS only after hydration, so a tenant accent flashes unless the server sends its CSS. That CSS is about 220 kB raw (12 kB gzip), too large to inline.
+
+**Decision.**
+
+- `proxy.ts` resolves the tenant from the host and passes it to the app as a root param.
+- The tenant accent CSS, from `themePalette`, is generated on first request and served from a stylesheet URL that contains a hash of the accent, the Astryx version and the brand theme version. Long-lived caching is therefore safe.
+- `defineVars` keys that start with `--` are banned (rule U16). The distinct class prefix protects class names only; such a key is used as written and could override an Astryx token.
+
+**Consequences.**
+
+- The host is part of a shared cache's key, so unlike a cookie it cannot serve one visitor's variant to another. For the same reason the development tenant switcher changes host instead of setting a cookie.
+- A new tenant or a changed accent needs no deployment. Known tenants can still be prerendered.
+- The accent comes from the tenant record, and the stylesheet route serves only the current hash of an accent.
+- The browser is given the theme marked as built, so it does not inject a second copy.
+- JavaScript that reads token values (`useTheme`) sees the brand theme's values, not the tenant's.
+- In the spike the tenant record was a constant on the server. In the client-first phase the mock store is in the browser, so an accent edited there is not visible to the server; how the theme studio's changes reach the first paint is still to be designed.
+
+**Evidence.**
+
+- `spike/m0-core`: `spikes/core/VERIFICATION.md`, "Corrections to the report" item 6, sections V2 (variables) and F2.
+- `spike/m0-core`: `spikes/core/REPORT.md`, section E5 ("Tenant accent").
+- `spike/m0-core`: `spikes/core/variants/tenant-host/`.
+
+### DEC-22 — A gate script around Astryx doctor
+
+**Date.** 2026-12-25
+
+**Context.** The plan required zero doctor warnings. An app that uses StyleX cannot reach that: doctor always reports `built-astryx-purity` for `stylex.create` and for the `globals.css` import. It also exits 0 on warnings and cannot be configured.
+
+**Decision.**
+
+- The zero-warnings requirement is replaced by a gate script that runs in CI after the build and reads doctor's JSON output.
+- It fails on any `fail`.
+- It fails on any `warn` other than `built-astryx-purity`.
+- It fails on any purity category other than Styling, such as raw elements or raw icons.
+- It fails on any Styling finding that is not a `stylex.create` call or the single `globals.css` import.
+- Rule U4 is enforced by lint, because doctor does not detect hex or px literals.
+- Only `import * as stylex` is allowed (rule U14), because a renamed or named import hides `stylex.create` from the checks.
+
+**Consequences.**
+
+- Inline styles in an official template are replaced when it is added; `dashboard` has three.
+- The gate compares counts, because doctor's message lists only five findings. It also fails if files were not read or if the message format changes, so an Astryx upgrade may require updating it.
+- The lint rule for literals has to be written by the project: Biome's `noHexColors` did not report a hex value inside a `style` object in TSX, and hex and px values inside `stylex.create` passed the spike's lint.
+
+**Evidence.**
+
+- `spike/m0-core`: `spikes/core/VERIFICATION.md`, "Corrections to the report" item 4, sections V6 and R3.
+- `spike/m0-core`: `spikes/core/REPORT.md`, section E7.
+- `spike/m0-infra`: `spikes/infra/REPORT.md`, section B4 ("Not enforceable, or only in part").
+- Finding (f), independent verification, 2026-12-25 (section 6).
+
+### DEC-23 — Mock API hosts
+
+**Date.** 2026-12-25
+
+**Context.** The plan left the host open between an MSW service worker and a Next.js Route Handler. Both passed the same browser flow locally, in development and in a production build.
+
+**Decision.**
+
+- The MSW service worker is the default host: each visitor has private data that survives reloads.
+- A Next.js Route Handler is the fallback. It is selected by a validated environment variable and excluded from builds that do not use it.
+- The API client waits for the worker. The UI is never gated on it, because that broke instant navigation.
+- The worker's start promise is remembered, because React Strict Mode starts it twice. A start failure shows a recoverable error and falls back; the failed promise is not kept.
+- Persistence is safe with two tabs open: writes are per record, not whole snapshots, and a two-tab test proves it.
+- Handlers stay plain `Request → Response` functions shared by all hosts and by the contract tests.
+
+**Consequences.**
+
+- The Route Handler's data is shared by all visitors and lost on a restart, so it is not suitable as the main demo host.
+- `msw/browser` does not resolve in the server graph, so its dynamic import sits directly behind a `typeof window` check.
+- Still to be designed: what a failed worker start falls back to at run time. A build that uses the service worker does not contain the Route Handler, so that handler cannot be the target unless the build opts in.
+- The spike code did not meet the requirements on build exclusion, start failure and two open tabs (findings (b), (c) and (d)). They are requirements for the real implementation, not verified behaviour.
+
+**Evidence.**
+
+- `spike/m0-infra`: `spikes/infra/REPORT.md`, section B2.
+- Findings (b), (c) and (d), independent verification, 2026-12-25 (section 6).
+
+### DEC-24 — Lint and architecture enforcement
+
+**Date.** 2026-12-25
+
+**Context.** All 17 deliberate boundary violations in the infrastructure spike failed. Several tools, however, report a problem and still exit 0, and the independent verification found ways around some rules.
+
+**Decision.**
+
+- Biome runs with warnings as errors.
+- Small GritQL plugins cover rules that Biome lacks. Each has a committed failing fixture that CI checks.
+- A suppression check fails on `biome-ignore` and on TypeScript suppressions without a reason (rule T9).
+- The API client restriction (rule D2) is enforced on resolved paths by dependency-cruiser. An import pattern in lint could be bypassed by a relative import from `shared/lib`.
+- Lint rules cover `packages/ui`.
+- knip uses `includeEntryExports` for packages that export `./*`; without it, dead code in them is not reported.
+- Coverage thresholds are defined once and applied from both root and package runs. A root Vitest run ignores a package's own threshold.
+
+**Consequences.**
+
+- dependency-cruiser exits with the number of errors, so CI tests for non-zero.
+- A Biome `overrides` entry replaces a rule's options, so a restriction has to be repeated in each override.
+- Destructuring `fetch` from `globalThis` still passes lint and is left to review.
+
+**Evidence.**
+
+- `spike/m0-infra`: `spikes/infra/REPORT.md`, sections B4 and B5.
+- Findings (a), (e) and (g), independent verification, 2026-12-25 (section 6).
+
+### DEC-25 — Forms bind Astryx inputs without an extra Field
+
+**Date.** 2026-12-25
+
+**Context.** Rule F2 required every input to sit inside an Astryx `Field`. `TextInput` and similar inputs already contain one, and Astryx documents `Field` as a wrapper for custom controls.
+
+**Decision.**
+
+- `Field` wraps only custom controls. Standard inputs are bound through the project's form hook without an extra `Field`. Rule F2 is reworded.
+- One Zod schema serves the form and the contract.
+- Server field errors from problem details are mapped onto the fields.
+
+**Consequences.**
+
+- The binding turns both schema errors (objects) and server errors (strings) into one message.
+- Astryx repeats a field error in a live region, so tests assert the field's accessible description, not the error text.
+
+**Evidence.**
+
+- `spike/m0-infra`: `spikes/infra/REPORT.md`, section B3.
+
+### DEC-26 — Internal links through a route helper
+
+**Date.** 2026-12-25
+
+**Context.** `typedRoutes` builds without problems, but next-intl's and Astryx's `Link` accept any path, including one that does not exist.
+
+**Decision.**
+
+- `typedRoutes` stays on.
+- Internal links go through a project route helper that is the single typed source of paths (rule A10).
+
+**Consequences.**
+
+- The tenant segment is part of the internal route types but not of public URLs. With an extra leading segment, even `next/link` accepted a wrong path, so the helper is the check that counts.
+
+**Evidence.**
+
+- `spike/m0-core`: `spikes/core/VERIFICATION.md`, "Corrections to the report" item 5.
+- `spike/m0-core`: `spikes/core/REPORT.md`, section E4 ("Typed routes").
+
+### DEC-27 — TypeScript and toolchain details
+
+**Date.** 2026-12-25
+
+**Context.** The spikes found settings that the plan did not mention and without which a tool fails, or passes without checking.
+
+**Decision.**
+
+- `skipLibCheck` is `true`. Third-party and generated declarations fail without it; Astryx's types are clean.
+- Under `exactOptionalPropertyTypes`, optional props of Astryx, TanStack Query and nuqs are passed with a conditional spread.
+- `.node-version` and `engines` pin Node; exact dependency versions come from the pnpm catalog.
+- The Astryx CLI is invoked as `pnpm exec astryx`.
+- CI runs both `astryx integration check --strict --next` and `astryx integration verify`. Neither alone catches every breakage.
+- `CLAUDE.md` exists before `astryx init` runs, otherwise it is not written.
+- Next.js's automatic agent-rules writing is turned off (`agentRules: false`).
+- Turborepo's `cacheDir` is set, because in a git worktree it otherwise wrote its cache into the main checkout.
+
+**Consequences.**
+
+- The CLI runs from a package that depends on Astryx; from the workspace root it did not find the project's components.
+- `--next` enables checks planned for the next minor release, so an Astryx upgrade can add new failures.
+- `next build` rewrites `tsconfig.json` once; the result is committed.
+
+**Evidence.**
+
+- `spike/m0-infra`: `spikes/infra/REPORT.md`, sections B1 and B6, "Surprises and risks" item 5.
+- `spike/m0-core`: `spikes/core/REPORT.md`, section E1.
+- `spike/m0-core`: `spikes/core/VERIFICATION.md`, "Corrections to the report" (weakened checks).
+- Finding (h), independent verification, 2026-12-25 (section 6).
+
+### DEC-28 — Arabic and right-to-left
+
+**Date.** 2026-12-25
+
+**Context.** Layout, table columns and Astryx's own strings follow the locale. Three things do not.
+
+**Decision.**
+
+- Astryx's Arabic catalog, shipped as `ar-SA`, is registered under `ar`. Registered as `ar-SA` with locale `ar`, it silently falls back to English.
+- An Arabic font is added, because the stock themes ship no Arabic glyphs.
+- The chart wrapper owns right-to-left, because Recharts does not mirror: axis side, label order, and isolation of each number with its unit.
+
+**Consequences.**
+
+- Numbers with a unit or sign outside charts need the same isolation or formatting through `Intl`; the spike showed "27.3 k" as "k 27.3".
+- The font files examined were those of `neutral` and `stone`; the other stock themes were not added in the spike.
+- The font and the way it is loaded are chosen with the internationalisation work in M0.
+
+**Evidence.**
+
+- `spike/m0-core`: `spikes/core/REPORT.md`, section E6.
+- `spike/m0-core`: `spikes/core/VERIFICATION.md`, section V5.
+
+### DEC-29 — React Compiler and initial performance budgets
+
+**Date.** 2026-12-25
+
+**Context.** The React Compiler works with Astryx components and the StyleX loader, but it skips a component it cannot compile without reporting it. The spike also measured the first bundle sizes.
+
+**Decision.**
+
+- The React Compiler stays on. A periodic check finds the components it skips (rule P7).
+- The measured sizes are the initial budgets (rule P2).
+- Charts are lazy-loaded.
+
+**Consequences.**
+
+- Initial budgets, gzip: home about 271 kB JavaScript and 70 kB CSS; dashboard about 467 kB JavaScript. About two thirds of the difference between the two pages is Recharts and its dependencies.
+- The check is a build with `panicThreshold: 'all_errors'`. In the spike it named one component, in the `kanban-board` template code; the board works but is not memoised.
+- Lighthouse was not run, so its baseline is still missing.
+
+**Evidence.**
+
+- `spike/m0-core`: `spikes/core/REPORT.md`, sections E3 and E8.
+- `spike/m0-core`: `spikes/core/VERIFICATION.md`, sections V3 and V7.
+
+### DEC-30 — Content-Security-Policy (OPEN, to be decided before M7)
+
+**Date.** 2026-12-25
+
+**Context.** Doc 03 promised a strict Content-Security-Policy. A strict nonce-based or hash-based `script-src` conflicts with static rendering in Next.js 16: each static page carries 12 or more inline scripts with page-specific content, nonces force dynamic rendering, and `experimental.sri` did not remove the scripts. With only the theme script's hash allowed, the page never hydrated.
+
+**Decision.**
+
+- **Not decided.** Interim: ship the other security headers, and a Content-Security-Policy in Report-Only mode.
+- Option 1: dynamic rendering with nonces for the authenticated areas, and a looser policy on the static public pages.
+- Option 2: wait for framework support.
+
+**Consequences.**
+
+- Until this is decided, the policy reports violations but does not block them.
+- MSW together with a strict policy was not tested either.
+
+**Evidence.**
+
+- `spike/m0-core`: `spikes/core/VERIFICATION.md`, section F1 ("Content-Security-Policy").
+- `spike/m0-infra`: `spikes/infra/REPORT.md`, "Not verified".
+
+## 6. Spike results (M0)
+
+Two spikes ran on 2026-12-25 on macOS with Node 24.15.0 and headless Chromium. The core spike was then verified by an independent re-run; where the report and the verification disagree, the verification is used.
+
+| Experiment | Verdict | Evidence |
+|---|---|---|
+| Astryx baseline: prebuilt CSS, `init --all`, templates | Works with caveat | `spike/m0-core`: `spikes/core/REPORT.md`, E1 |
+| StyleX with `withStylex` as documented | Fails: not in a published release | `spike/m0-core`: `spikes/core/REPORT.md`, E2; `spike/m0-core`: `spikes/core/VERIFICATION.md`, V2 |
+| StyleX with the project's own loader | Works in the corrected form | `spike/m0-core`: `spikes/core/VERIFICATION.md`, V2 and R1 |
+| StyleX with `babel.config.js` | Works; fallback | `spike/m0-core`: `spikes/core/REPORT.md`, E2; `spike/m0-core`: `spikes/core/VERIFICATION.md`, V2 |
+| StyleX in a workspace package | Works once the PostCSS `include` lists it | `spike/m0-core`: `spikes/core/VERIFICATION.md`, F3 |
+| React Compiler | Works with caveat | `spike/m0-core`: `spikes/core/REPORT.md`, E3; `spike/m0-core`: `spikes/core/VERIFICATION.md`, V3 |
+| Cache Components, Partial Prefetching, typed routes | Works with caveat | `spike/m0-core`: `spikes/core/REPORT.md`, E4; `spike/m0-core`: `spikes/core/VERIFICATION.md`, V4 |
+| Theme mode without a flash | Works with the pre-paint script and a layout effect | `spike/m0-core`: `spikes/core/VERIFICATION.md`, F1 |
+| Tenant accent without a flash | Works with a hashed stylesheet | `spike/m0-core`: `spikes/core/VERIFICATION.md`, F2 |
+| next-intl, Arabic, right-to-left | Works with caveat | `spike/m0-core`: `spikes/core/REPORT.md`, E6; `spike/m0-core`: `spikes/core/VERIFICATION.md`, V5 |
+| Astryx doctor as a gate | Works only behind a gate script | `spike/m0-core`: `spikes/core/REPORT.md`, E7; `spike/m0-core`: `spikes/core/VERIFICATION.md`, V6 and R3 |
+| Bundle baselines | Measured | `spike/m0-core`: `spikes/core/REPORT.md`, E8; `spike/m0-core`: `spikes/core/VERIFICATION.md`, V7 |
+| `packages/ui` as an Astryx integration | Works with caveat | `spike/m0-infra`: `spikes/infra/REPORT.md`, B1 |
+| Mock API: service worker | Works with caveat | `spike/m0-infra`: `spikes/infra/REPORT.md`, B2 |
+| Mock API: `msw/node` | Works | `spike/m0-infra`: `spikes/infra/REPORT.md`, B2 |
+| Mock API: Route Handler | Works with caveat | `spike/m0-infra`: `spikes/infra/REPORT.md`, B2 |
+| TanStack Query, nuqs, TanStack Form | Works with caveat | `spike/m0-infra`: `spikes/infra/REPORT.md`, B3 |
+| Boundaries with dependency-cruiser | Works; one gap found later, finding (a) | `spike/m0-infra`: `spikes/infra/REPORT.md`, B4 |
+| Lint with Biome, dead code with knip | Works with caveat | `spike/m0-infra`: `spikes/infra/REPORT.md`, B4 |
+| Vitest unit and Browser Mode | Works with caveat | `spike/m0-infra`: `spikes/infra/REPORT.md`, B5 |
+| Turborepo and strict TypeScript | Works with caveat | `spike/m0-infra`: `spikes/infra/REPORT.md`, B6 |
+
+### Independent verification of the infrastructure spike, 2026-12-25
+
+This check has no file of its own; this list is its record. Every claim that was re-run reproduced: the cold pipeline finished 13 of 13 tasks, and five independently chosen architecture violations each failed the right tool. It found these gaps:
+
+| # | Gap | Addressed by |
+|---|---|---|
+| a | A relative import from `shared/lib` bypassed the API client import ban | DEC-24 |
+| b | Two browser tabs writing the mock store overwrite each other, because each writes a whole snapshot | DEC-23 |
+| c | The mock Route Handler shipped in builds that use the service worker, and accepted an unauthenticated POST | DEC-23, rule D6 |
+| d | There was no fallback when the service worker cannot register, and the failed start promise was cached | DEC-23 |
+| e | Biome rules did not cover `packages/ui` | DEC-24 |
+| f | Hex and px values inside `stylex.create` passed lint | DEC-22, rule U4 |
+| g | Root and package Vitest configurations must share one coverage threshold | DEC-24 |
+| h | Turborepo in a git worktree wrote its cache into the main checkout unless `cacheDir` is set | DEC-27 |
+| i | Nothing was run on Linux | "Not yet verified" below |
+
+### Not yet verified
+
+- Anything on Vercel or behind a CDN: preview builds, caching, the service worker, and tenant hosts on preview deployments.
+- Safari and Firefox; every browser check used headless Chromium.
+- Linux, until the first CI run.
+- A Content-Security-Policy (DEC-30), including together with MSW.
+- Lighthouse.
+- next-intl translations inside `'use cache'`.
+- Biome rules for exhaustive `switch` (T6), money arithmetic (T7) and string literals (I1).
+- Latency and failure injection, and `409` version conflicts, in the mock API.
+
+## 7. What was verified by reading, and how
+
+This section covers what was read before the spikes. What was run is in section 6.
 
 ### Astryx (read directly from `meta/astryx` at commit `247afec`, 2026-12-25)
 
@@ -83,9 +475,9 @@ Preferred Arabic transliteration: غافيارد.
 - Core `Table` ships plugin hooks for sorting, filtering, selection, pagination, infinite scroll, grouping, tree data, row expansion, sticky columns, column resize and settings, and virtualisation.
 - `charts`, `vega`, `lab` and `react-native` are published under the `canary` tag only.
 - Integrations (`astryx.integration.*`) let a package contribute components, templates, themes, docs and agent guidance.
-- The Astryx CLI itself has not been run; everything above is from source and docs.
+- Everything above is from source and docs. The CLI was first run in the M0 spikes (section 6).
 
-### Next.js and libraries (official docs, read 2026-12-25 by a research agent; links below)
+### Next.js and libraries (official docs, read 2026-12-25 in a separate research pass; links in section 9)
 
 - Turbopack is the default for dev and build; a custom `webpack` config fails a default build; Babel config is applied automatically under Turbopack while SWC still does Next's internal transforms.
 - `proxy.ts` replaces `middleware.ts`, runs on Node, and must not be the only auth check.
@@ -99,28 +491,30 @@ Preferred Arabic transliteration: غافيارد.
 - next-intl documents `proxy.ts` and a root-params pattern for Cache Components; it has no direction helper.
 - Vitest Browser Mode is stable and recommended for component tests; Vitest 5 needs Node ≥ 24.15.
 
-Not confirmed by any doc, so tested in the spike: `next/font` beside a Babel config under Turbopack; MSW 3 under Turbopack; React Compiler with the StyleX loader; next-intl translations inside `'use cache'`.
+Not confirmed by any doc, and since shown to work in the spikes: `next/font` beside a Babel config under Turbopack; MSW 3 under Turbopack; React Compiler with the StyleX loader. Neither spike reports on next-intl translations inside `'use cache'`, so that stays unverified.
 
-One inconsistency to be aware of: the research agent read Astryx's README at a `facebook/astryx` URL and reported two READMEs disagreeing about the source-build setup. The `meta/astryx` repository was read directly; since the project does not use the source build, this does not affect the plan.
+One inconsistency to be aware of: the research pass read Astryx's README at a `facebook/astryx` URL and reported two READMEs disagreeing about the source-build setup. The `meta/astryx` repository was read directly; since the project does not use the source build, this does not affect the plan.
 
-### Rental domain (research agent; vendor help centres and rental houses' published terms)
+### Rental domain (separate research pass; vendor help centres and rental houses' published terms)
 
 Read directly: Booqable, Flex, Lensrentals, Rule, AbelCine, Procam, ShareGrid, Vistek, HSE. Current RMS and Rentman help pages blocked direct access, so claims from them rest on search excerpts. Items the research could not confirm are listed in doc 02 section 9.
 
-## 4. Risks
+## 8. Risks
 
 | Risk | Likelihood | Effect | Mitigation |
 |---|---|---|---|
 | Astryx is beta and releases often; APIs may change | High | Rework on upgrade | Exact pins, upgrade only at milestone starts, `astryx upgrade` codemods, visual baselines to catch regressions |
-| StyleX compile path under Turbopack misbehaves | Medium | Slower builds or a forced Babel config | Two candidate setups in the spike; worst case is the setup Astryx's own example already uses |
-| MSW 3 service worker is unreliable with Turbopack or hot reload | Medium | Slow development loop | Handlers are plain `Request → Response` functions; fallback host is a Route Handler |
+| The project's StyleX loader breaks on a Next.js or StyleX upgrade (it depends on Turbopack's rule syntax and on StyleX option names) | Medium | Blocked upgrade or missing styles | Both setups passed the spike, so the fallback is the one Astryx's example uses; production-build style test; replaced by `withStylex` once released (DEC-19) |
+| The MSW service worker cannot register, or behaves differently on a hosted preview | Medium | Demo without data | Worked locally in development and production builds; handlers are plain `Request → Response` functions; fallback host is a Route Handler (DEC-23) |
 | Availability timeline is a large custom component | High | Schedule | Design spike in M1; built on Astryx virtualisation hooks; isolated in `packages/ui` |
 | The mock drifts from what a real server will do | Medium | Rework in M8 | Rule D6, contract tests, logic shared through `domain` |
 | Domain details are wrong for real houses | Medium | Product fit | Policies are configuration, not code; validate with a practitioner before M8 |
 | Strict rules slow early delivery | Certain | Slower M0–M2 | Accepted: the reference slice makes later milestones faster and consistent |
 | Cache Components constraints surprise feature work | Medium | Blocking-route errors | Patterns fixed in the M0 reference slice; data fetching is client-side in this phase |
+| An Astryx change to `Theme` brings the theme-mode flash back | Medium | Visible flash on every page | Flash regression test (DEC-20) |
+| A strict Content-Security-Policy needs dynamic rendering | High | Slower pages or a weaker policy | Report-Only policy now; decision before M7 (DEC-30) |
 
-## 5. Sources
+## 9. Sources
 
 Astryx: https://github.com/meta/astryx · https://astryx.atmeta.com
 

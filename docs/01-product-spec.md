@@ -103,7 +103,7 @@ Roles are named sets of permissions that each tenant can edit (doc 03 section 7)
 
 ## 5. Explicitly out of scope for the client-first phase
 
-Real payments, real file storage, real identity verification, email and SMS delivery, a real language model for the advisor, accounting-system sync, and crew or vehicle scheduling. Each has a port with a mock adapter (doc 03 section 9) so the screens are complete and the integration is a later, isolated change.
+Real payments, real file storage, real identity verification, email and SMS delivery, a real language model for the advisor, accounting-system sync, and crew or vehicle scheduling. Each has a port with a mock adapter (doc 03 section 9), some of them deferred until a screen needs them, so the screens are complete and the integration is a later, isolated change.
 
 ## 6. Product-wide requirements
 
