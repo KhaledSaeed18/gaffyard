@@ -1,0 +1,244 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!tooling/lint-fixtures",
+      "!**/astryx-themes.ts",
+      "!**/*.md",
+      "!pnpm-lock.yaml",
+      "!pnpm-workspace.yaml"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "plugins": [
+    "./tooling/biome-plugins/stylex-namespace-import.grit",
+    "./tooling/biome-plugins/no-stylex-custom-property-keys.grit",
+    "./tooling/biome-plugins/no-stylex-literals.grit",
+    "./tooling/biome-plugins/no-physical-properties.grit",
+    {
+      "path": "./tooling/biome-plugins/no-style-props.grit",
+      "includes": ["apps/web/src/**", "packages/ui/**"]
+    },
+    {
+      "path": "./tooling/biome-plugins/no-css-import.grit",
+      "includes": [
+        "apps/web/src/**",
+        "!apps/web/src/app/layout.tsx",
+        "packages/ui/src/**",
+        "packages/ui/templates/**"
+      ]
+    },
+    {
+      "path": "./tooling/biome-plugins/no-global-fetch.grit",
+      "includes": [
+        "apps/web/src/**",
+        "!apps/web/src/features/*/api/**",
+        "!apps/web/src/shared/api/**",
+        "packages/ui/**"
+      ]
+    },
+    {
+      "path": "./tooling/biome-plugins/no-money-arithmetic.grit",
+      "includes": [
+        "apps/web/src/**",
+        "packages/**",
+        "!packages/domain/src/money.ts",
+        "!**/*.test.ts"
+      ]
+    },
+    {
+      "path": "./tooling/biome-plugins/no-locale-formatting.grit",
+      "includes": ["apps/web/src/**", "!apps/web/src/shared/i18n/**", "packages/ui/**"]
+    }
+  ],
+  "linter": {
+    "domains": {
+      "next": "recommended",
+      "react": "recommended"
+    },
+    "rules": {
+      "preset": "recommended",
+      "nursery": {
+        "noUnsafeTypeAssertion": "error",
+        "useExhaustiveSwitchCases": {
+          "level": "error",
+          "options": { "requireExplicitCase": true }
+        }
+      },
+      "performance": {
+        "noBarrelFile": "error",
+        "noImgElement": "error",
+        "noReExportAll": "error"
+      },
+      "style": {
+        "noEnum": "error",
+        "noHexColors": "error",
+        "noNonNullAssertion": "error",
+        "useImportType": "error",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@astryxdesign/core": "Import from the component entry, for example @astryxdesign/core/Button (rule U7)."
+            }
+          }
+        }
+      },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noTsIgnore": "error",
+        "noUnknownAtRules": {
+          "level": "error",
+          "options": {
+            "ignore": ["stylex"]
+          }
+        }
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/web/src/**", "packages/ui/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noRestrictedElements": {
+              "level": "error",
+              "options": {
+                "elements": {
+                  "div": "Use Stack, HStack, VStack, Grid, Layout, Section or Center (rule U3).",
+                  "span": "Use Text (rule U3).",
+                  "p": "Use Text (rule U3).",
+                  "h1": "Use Heading (rule U3).",
+                  "h2": "Use Heading (rule U3).",
+                  "h3": "Use Heading (rule U3).",
+                  "h4": "Use Heading (rule U3).",
+                  "h5": "Use Heading (rule U3).",
+                  "h6": "Use Heading (rule U3).",
+                  "a": "Use Link (rule U3).",
+                  "button": "Use Button or IconButton (rule U3).",
+                  "input": "Use TextInput or another Astryx input (rule U3).",
+                  "select": "Use Selector (rule U3).",
+                  "textarea": "Use TextArea (rule U3).",
+                  "table": "Use Table (rule U3).",
+                  "svg": "Use Icon with the theme's icon set (rule U13)."
+                }
+              }
+            }
+          },
+          "style": {
+            "noInlineStyles": "error",
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "fetch": "Call the API through a query or mutation in features/*/api (rule D2).",
+                  "XMLHttpRequest": "Call the API through a query or mutation in features/*/api (rule D2).",
+                  "Intl": "Format numbers, money and dates with the shared formatters (rule I2)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@astryxdesign/core": "Import from the component entry, for example @astryxdesign/core/Button (rule U7)."
+                },
+                "patterns": [
+                  {
+                    "group": ["**/shared/api/api-client", "**/shared/api/api-client.ts"],
+                    "message": "Only features/*/api and shared/api use the API client (rule D2)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/features/*/api/**", "apps/web/src/shared/api/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Intl": "Format numbers, money and dates with the shared formatters (rule I2)."
+                }
+              }
+            },
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@astryxdesign/core": "Import from the component entry, for example @astryxdesign/core/Button (rule U7)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/shared/i18n/**", "packages/ui/src/Money.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "fetch": "Call the API through a query or mutation in features/*/api (rule D2).",
+                  "XMLHttpRequest": "Call the API through a query or mutation in features/*/api (rule D2)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/features/*/index.ts"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noBarrelFile": "off"
+          }
+        }
+      }
+    }
+  ]
+}

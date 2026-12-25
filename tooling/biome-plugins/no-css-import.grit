@@ -1,0 +1,17 @@
+// Rule U5: globals.css, imported by the root layout, is the only stylesheet.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsImport(),
+  JsImportCallExpression(),
+  JsCallExpression()
+} as $statement where {
+  $statement <: contains r"^[\"'][^\"']+\.(?:css|scss|sass|less)[\"']$",
+  $statement <: or {
+    JsImport(),
+    JsImportCallExpression(),
+    `require($_)`
+  },
+  register_diagnostic(span=$statement, message="[no-css-import] No stylesheets: use component props or StyleX with tokens (rule U5).", severity="error")
+}

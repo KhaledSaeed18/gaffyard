@@ -39,3 +39,6 @@ logs/
 .idea/
 *.swp
 *.swo
+
+# Agent worktrees
+.claude/worktrees/

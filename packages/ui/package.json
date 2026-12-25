@@ -1,0 +1,44 @@
+{
+  "name": "@gaffyard/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./Money": "./src/Money.tsx",
+    "./templates/money-showcase": "./templates/money-showcase.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "integration": "astryx integration check --strict --next && astryx integration verify"
+  },
+  "dependencies": {
+    "@gaffyard/contracts": "workspace:*"
+  },
+  "peerDependencies": {
+    "@astryxdesign/core": "catalog:",
+    "@stylexjs/stylex": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "catalog:",
+    "@astryxdesign/core": "catalog:",
+    "@astryxdesign/theme-neutral": "catalog:",
+    "@babel/core": "catalog:",
+    "@stylexjs/babel-plugin": "catalog:",
+    "@stylexjs/postcss-plugin": "catalog:",
+    "@stylexjs/stylex": "catalog:",
+    "@types/babel__core": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
+    "axe-core": "catalog:",
+    "playwright": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "vitest-browser-react": "catalog:"
+  }
+}

@@ -1,0 +1,8 @@
+// Rule I2. `noRestrictedGlobals` covers `Intl`; this covers the methods that format without it.
+engine biome(1.0)
+language js(typescript, jsx)
+
+`$_.$method($_)` where {
+  $method <: r"^toLocale(?:Date|Time)?String$",
+  register_diagnostic(span=$method, message="[no-locale-formatting] Format numbers, money and dates with the shared formatters (rule I2).", severity="error")
+}

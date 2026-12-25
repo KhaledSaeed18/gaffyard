@@ -4,7 +4,26 @@ Gaffyard is a multi-tenant platform for cinema and AV equipment rental houses. E
 
 ## Status
 
-Planning and the technical spikes of the foundation milestone (M0) are complete; no application code has been merged yet.
+Planning and the technical spikes of the foundation milestone (M0) are complete. The workspace and its quality gates are in place; the product screens come next.
+
+## Development
+
+You need Node.js 24.15 or later and pnpm 12 (`corepack enable` picks the pinned version).
+
+```sh
+pnpm install
+pnpm --filter @gaffyard/ui exec playwright install chromium   # once, for the browser tests
+pnpm dev                                                      # http://localhost:3300
+pnpm check                                                    # every quality gate, as in CI
+```
+
+| Path | Content |
+|---|---|
+| `apps/web` | The Next.js application |
+| `packages/contracts` | Zod schemas shared by the client and the API |
+| `packages/domain` | Business rules in plain TypeScript |
+| `packages/ui` | Product components, registered as an Astryx integration |
+| `tooling` | Scripts, lint plugins and shared settings behind `pnpm check` |
 
 ## Documentation
 

@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/turbo/schema.json",
+  "cacheDir": ".turbo/cache",
+  "globalDependencies": ["tsconfig.base.json", "tooling/**", ".node-version"],
+  "globalPassThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"],
+  "tasks": {
+    "transit": { "dependsOn": ["^transit"] },
+    "typecheck": { "dependsOn": ["transit"] },
+    "test": { "dependsOn": ["transit"] },
+    "integration": { "dependsOn": ["transit"] },
+    "build": {
+      "dependsOn": ["transit", "typecheck"],
+      "env": ["NEXT_PUBLIC_SITE_URL"],
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+    },
+    "doctor": { "dependsOn": ["build"] },
+    "test:e2e": { "dependsOn": ["build"] },
+    "//#typecheck": {},
+    "//#lint": {},
+    "//#lint:fixtures": {},
+    "//#suppressions": {},
+    "//#depcruise": {},
+    "//#knip": {}
+  }
+}

@@ -1,0 +1,15 @@
+// Rule T7: amounts are combined, scaled and split only by the helpers in packages/domain.
+// Operators cannot be matched as nodes, so they are read from the text of the expression.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsBinaryExpression(left=$left, right=$right),
+  JsAssignmentExpression(left=$left, right=$right)
+} as $expression where {
+  or {
+    and { $left <: r"^\S+\.amount$", $expression <: r"(?s)^\S+\.amount\s*[-+*/%].*" },
+    and { $right <: r"^\S+\.amount$", $expression <: r"(?s)^.*[-+*/%]=?\s*\S+\.amount$" }
+  },
+  register_diagnostic(span=$expression, message="[no-money-arithmetic] Calculate with the money helpers in @gaffyard/domain/money (rule T7).", severity="error")
+}

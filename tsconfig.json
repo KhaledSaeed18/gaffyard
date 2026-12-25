@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "*.config.ts",
+    ".dependency-cruiser.mjs",
+    "tooling/**/*.ts",
+    "tooling/**/*.mjs",
+    "packages/*/*.config.ts",
+    "packages/*/*.config.mjs",
+    "packages/ui/astryx.integration.mjs",
+    "packages/ui/src/**/*.doc.mjs",
+    "packages/ui/templates/**/*.doc.mjs"
+  ],
+  "exclude": ["node_modules", "tooling/lint-fixtures"]
+}

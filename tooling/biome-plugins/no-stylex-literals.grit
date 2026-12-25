@@ -1,0 +1,25 @@
+// Rule U4: no hard-coded colours, lengths or durations in styles. Only values are checked, so a key
+// such as '@media (width >= 768px)' is allowed. A bare number is a pixel length in StyleX, except for
+// zero and the unitless properties listed here.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  `stylex.create($styles)`,
+  `stylex.keyframes($styles)`
+} where {
+  $styles <: contains bubble or {
+    or {
+      JsStringLiteralExpression(),
+      JsTemplateChunkElement()
+    } as $literal where {
+      $literal <: r"(?i).*(?:#[0-9a-f]{3,8}\b|(?:^|[^a-z0-9_-])-?[0-9.]*[1-9][0-9.]*(?:px|rem|em|pt|m?s)\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\().*"
+    },
+    JsPropertyObjectMember(name=$property, value=$number) as $literal where {
+      $number <: r"^-?[0-9.]*[1-9][0-9.]*$",
+      $property <: not r"^(?:opacity|zIndex|order|flex|flexGrow|flexShrink|fontWeight|lineHeight|aspectRatio|scale|orphans|widows|columnCount|lineClamp|WebkitLineClamp|gridRow|gridColumn|gridRowStart|gridRowEnd|gridColumnStart|gridColumnEnd|animationIterationCount)$"
+    }
+  } where {
+    register_diagnostic(span=$literal, message="[no-stylex-literals] Use a design token instead of a literal colour, length or duration (rule U4).", severity="error")
+  }
+}
