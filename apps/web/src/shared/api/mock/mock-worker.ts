@@ -36,7 +36,7 @@ export async function startMockWorker(tenant: MockTenant, onReplaced: () => void
   const handler = http.all(`${location.origin}${apiPrefix}/*`, ({ request }) => api(request));
   const worker = setupWorker(handler);
   try {
-    await inTime(workerInstalled());
+    await inTime(takeControl());
     await inTime(
       worker.start({
         serviceWorker: { url: workerUrl },
@@ -54,19 +54,30 @@ export async function startMockWorker(tenant: MockTenant, onReplaced: () => void
 }
 
 /**
- * MSW reloads a page that has a worker but is not under its control. That is so for a page opened while
- * the worker of the page before is still being installed, and the reload would take what the visitor has
- * typed by then. The worker takes over all pages before it says that it is activated.
- *
- * While the script of the worker is on its way, the browser lists a registration without a worker.
- * Registering it a second time waits for the script and gives the same worker.
+ * MSW reloads a page that has a worker but is not under its control, and the reload would take what the
+ * visitor has typed by then. That is so for a page that was asked for before the worker of the page before
+ * was ready. A worker takes over all pages once, before it says that it is activated.
  */
-async function workerInstalled(): Promise<void> {
-  if (navigator.serviceWorker.controller) {
+async function takeControl(): Promise<void> {
+  const workers = navigator.serviceWorker;
+  if (workers.controller) {
     return;
   }
-  const { installing, waiting, active } = await navigator.serviceWorker.register(workerUrl);
-  const worker = installing ?? waiting ?? active;
+  // While the script is on its way, the browser lists a registration without a worker. Registering it a
+  // second time waits for the script and gives the same worker.
+  const registration = await workers.register(workerUrl);
+  const { installing, waiting, active } = registration;
+  if (!installing && !waiting && active?.state === 'activated' && !workers.controller) {
+    // It took over the pages before this one was there. A new worker does it again.
+    await registration.unregister();
+    await activated(await workers.register(workerUrl));
+  } else {
+    await activated(registration);
+  }
+}
+
+async function activated(registration: ServiceWorkerRegistration): Promise<void> {
+  const worker = registration.installing ?? registration.waiting ?? registration.active;
   if (!worker) {
     return;
   }

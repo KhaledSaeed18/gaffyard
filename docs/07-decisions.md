@@ -842,7 +842,12 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 - **It is for one computer, and that is not enforced.** `next start` listens on every address of the computer, so anyone in the same network can read and write. The command is `pnpm --filter @gaffyard/web start --hostname localhost`. What is enforced: the variable at build time, the refusal with `VERCEL_ENV`, and the warning at the first request. A check of the address was not built, because the app does not learn which one it listens on.
 - **Both hosts read at most 100,000 bytes of a body,** counted while it arrives, and require `Content-Type: application/json`, so a form on another site cannot write. More gives `413 payload_too_large`, another type `415 unsupported_media_type`. Both codes are in the contract, and the client has a text for each.
 - **A start of the worker that fails** shows an error in place of the page, with a button that tries again. It is an error too when the worker has not started after 15 seconds, because MSW waits without an end. Before the next try, the failed one is stopped: MSW has replaced `WebSocket` by then and refuses to do it twice.
-- **A page waits for a worker that is still being installed.** MSW reloads a page that has a worker but is not under its control. That happened to a page opened before the worker of the page before was ready, and would take what the visitor had typed. The worker takes over all pages by itself, so `startMockWorker` waits until it is activated. It registers the worker itself for that: while the script is still on its way, the browser lists a registration without a worker, and a first version that only looked at the list still reloaded in CI (run 51962628828). A page that the visitor loads with Shift has no worker, so MSW still reloads that one once.
+- **A page takes care that a worker controls it before MSW looks.** MSW reloads a page that has a worker but is not under its control, which would take what the visitor had typed. It happened to pages opened one shortly after the other, and to two tests in CI. `takeControl` covers the three ways there:
+  - The worker is still being installed. It takes over all pages when it is ready, so the page waits for that.
+  - Its script is still on its way. The browser then lists a registration without a worker, so the page registers it again, which waits and gives the same one.
+  - It became active after the page was asked for and before the page was there. It takes over pages only once, so the page replaces it with a new one. A page loaded with Shift is in the same state.
+
+  With 1,100 quick changes of the page, 7 reloaded themselves without the third part and none with it. When another tab is open, the browser keeps the worker of that tab instead of replacing it, and MSW reloads the page once, as before. The other tab goes on.
 - **A browser that refuses its storage** gives the same state: without IndexedDB or service workers there is no mock API, so every page of the slice has its shell, that error and the button. A refused `sessionStorage` changes nothing, because it only holds the behaviour for tests. Tested with every page in a sandbox where cookies, storage and service workers throw, in English and Arabic.
 - **A database for each tenant** in IndexedDB, `gy-mock-<slug>`. A change reads, decides and writes one record in one transaction, so two tabs cannot decide on the same old state. A new `schemaVersion` replaces the data of a visitor. It goes up with every change of the seed or of the shape of any table; a unit test holds a hash of all of them next to the version and fails until the pair is written again.
 - **A database that is newer than the code,** after the app has gone back to an earlier version, is deleted and starts from the seed. Browsers refuse to open it (`VersionError`), and no button could help. The other way round, a tab that is older than the database gets `page_outdated`: every request fails from then on, and the error offers to load the page again instead of another try.
@@ -1419,7 +1424,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | `sahra/ar/admin/locations` | 0.92 | 1.82 s | 172 ms | 0.058 |
   | `northlight/en/admin/locations/new` | 0.91 | 1.79 s | 178 ms | 0.058 |
 
-- **Open: the pages of the Locations do not pass on a slow computer of CI.** The next run, 51965464455, had the same pages and one small change to the start of the worker. Every page took about twice as long, the home page too, and the three new pages failed:
+- **Open: the pages of the Locations do not pass on a slow computer of CI.** The next two runs, 51965464455 and 51968183321, had the same pages; between the runs, only the start of the worker and texts of the docs changed. Every page took two to three times as long, the home page too, and the three new pages failed. The first of the two:
 
   | Page | Performance | LCP | Blocking time | Layout shift |
   |---|---|---|---|---|
@@ -1432,8 +1437,9 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | `sahra/ar/admin/locations` | **0.83** | 1.88 s | **442 ms** | 0.058 |
   | `northlight/en/admin/locations/new` | **0.84** | 1.84 s | **371 ms** | 0.058 |
 
-  - In 12 runs of this gate, the home page had 32 to 57 ms in nine, 74 ms in one and 108 ms in two. So about one run in six gets such a computer, and then `Check` is red whatever the change was. Running it again until it is green would hide that.
-  - A Mac slowed down 11 times has about the times of that computer. The shell alone takes 173 to 205 ms there, the list 379 to 396 and the form 368 to 381.
+  - In the second, the home page had 140 ms, the list 521 ms in English and 541 in Arabic, with a performance of 0.78 and 0.80, and the form 419 ms with 0.83.
+  - In 13 runs of this gate, the home page had 32 to 57 ms in nine, 74 ms in one and 108 to 140 ms in three. So about one run in four gets such a computer, and then `Check` is red whatever the change was. Running it again until it is green would hide that.
+  - A Mac slowed down 11 times has about the times of the first of the two. The shell alone takes 173 to 205 ms there, the list 379 to 396 and the form 368 to 381.
   - Tried there and not kept: starting the mock API in two pieces took the list to 327 ms and the form nowhere, and the rows came half a second later, because it is one more request after the other. Loading the dialog for deleting after the rows made no difference that could be measured.
   - The largest piece that is left is the code of the page that runs at the start, about 115 ms in one task, much of it Zod and the contracts. The address, the columns, the form and the client all use them, so loading them later changes how the contracts are used (doc 06). Until that is decided, the limits stay and the three pages stay in the gate.
 

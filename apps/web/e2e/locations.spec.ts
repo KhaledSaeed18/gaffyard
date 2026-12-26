@@ -470,6 +470,27 @@ test('a page opened while the worker is being installed does not reload itself',
   expect(pages).toBe(1);
 });
 
+test('a page that the worker does not control takes a new one and does not reload itself', async ({
+  page,
+  context,
+}) => {
+  await page.goto(list);
+  await expect(rows(page)).toHaveCount(10);
+  let pages = 0;
+  page.on('request', (request) => {
+    pages += request.isNavigationRequest() ? 1 : 0;
+  });
+  // As with Shift: the worker is there and active, and the page is not under its control. A page that is
+  // asked for just before the worker is ready is in the same state.
+  const browser = await context.newCDPSession(page);
+  const loaded = page.waitForEvent('load');
+  await browser.send('Page.reload', { ignoreCache: true });
+  await loaded;
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await expect(rows(page)).toHaveCount(10);
+  expect(pages).toBe(1);
+});
+
 test('the address holds the view of the list, and Back brings the last one', async ({ page }) => {
   await page.goto(`${list}?sort=-name&openOn=sunday`);
   await expect(page.getByRole('columnheader', { name: 'Name' })).toHaveAttribute(
