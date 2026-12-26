@@ -1449,7 +1449,17 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   - In 13 runs of this gate, the home page had 32 to 57 ms in nine, 84 ms in one and 108 to 140 ms in three. So about one run in four gets such a computer, and then `Check` is red whatever the change was. Running it again until it is green would hide that.
   - A Mac slowed down 11 times has about the times of the first of the two. The shell alone takes 173 to 205 ms there, the list 379 to 396 and the form 368 to 381.
   - Tried there and not kept: starting the mock API in two pieces took the list to 327 ms and the form nowhere, and the rows came half a second later, because it is one more request after the other. Loading the dialog for deleting after the rows made no difference that could be measured.
-  - The largest piece that is left is the code of the page that runs at the start, about 115 ms in one task, much of it Zod and the contracts. The address, the columns, the form and the client all use them, so loading them later changes how the contracts are used (doc 06). Until that is decided, the limits stay and the three pages stay in the gate.
+  - The largest piece that is left is the code of the page that runs at the start, about 115 ms in one task, much of it Zod and the contracts.
+  - **Built, measured and not kept: a page that starts without Zod.** What the page needs at its start came from modules of constants, from which the schemas were built. The schemas were loaded for the first request, and every answer was still checked. On the Mac, slowed down 11 times, 8 to 16 runs for each value, in turns, medians:
+
+    | | Blocking time | Longest task | All work of the main thread | Rows, or the form can be used |
+    |---|---|---|---|---|
+    | List, English | 394 → 310 ms | 139 → 133 ms | 3.17 → 3.17 s | 11.83 → 11.78 s |
+    | List, Arabic | 398 → 327 ms | 150 → 148 ms | 3.28 → 3.31 s | **13.09 → 13.38 s** |
+    | New location | 368 → 356 ms | 135 → 136 ms | 2.40 → 2.49 s | 11.01 → 10.86 s |
+
+    The first load was 34 kB smaller. But the rows in Arabic came 0.3 seconds later, the form gained almost nothing, and there is no less work, only shorter tasks. On the slow computers of CI the three pages would still be over the limit. The delay has a plain cause: a page loads about 70 small files, six at a time, and mostly waits for the network. Among them Zod costs no time. Loaded with the first request, it shares the line with the mock API (96 kB), which then arrives 0.2 seconds later. Asking for it as soon as the code of the page runs changed nothing, because that is the same moment. It would need a link in the HTML to a file that only the bundler knows.
+  - The limits stay, and the three pages stay in the gate.
 
 - **The blocking time depends more on the computer that CI gets than on this change.** The same shell without the slice had 72 to 172 ms for the portal in five runs, and 80 to 158 ms for operations. To compare the code, both versions were measured one after the other on one Mac, with the processor slowed down 14 times and not 4. Two measurements of three runs each, medians:
 
