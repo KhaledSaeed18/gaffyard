@@ -14,7 +14,8 @@ You need Node.js 24.15 or later and pnpm 12 (`corepack enable` picks the pinned 
 pnpm install
 pnpm --filter @gaffyard/ui exec playwright install chromium   # once, for the browser tests
 pnpm dev                                                      # http://localhost:3300
-pnpm check                                                    # every quality gate, as in CI
+pnpm check                                                    # every quality gate but the next one
+pnpm lighthouse                                               # loading times; CI requires both
 ```
 
 `localhost` shows the default tenant. The two demo tenants are on http://northlight.localhost:3300 and http://sahra.localhost:3300.
@@ -28,7 +29,7 @@ A production build needs `DEFAULT_TENANT` and, outside Vercel, `NEXT_PUBLIC_SITE
 | `packages/domain` | Business rules in plain TypeScript |
 | `packages/mock-api` | Seed data of the demo tenants; later the mock API |
 | `packages/ui` | Product components, registered as an Astryx integration |
-| `tooling` | Scripts, lint plugins and shared settings behind `pnpm check` |
+| `tooling` | Scripts, lint plugins and shared settings behind `pnpm check` and `pnpm lighthouse` |
 
 ## Documentation
 

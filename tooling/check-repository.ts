@@ -11,6 +11,7 @@ import {
   knipKeyProblems,
   knipProblems,
   lighthouseProblems,
+  lighthouseTextProblems,
   nestedTurboProblems,
   turboProblems,
 } from './lib/gate-settings.ts';
@@ -46,6 +47,7 @@ const problems = [
   ...turboProblems(JSON.parse(readRepositoryFile('turbo.json'))),
   ...nestedTurboProblems(files),
   ...lighthouseProblems(lighthouseSettings),
+  ...lighthouseTextProblems(readRepositoryFile),
   // A second configuration in a subfolder would replace the rules there.
   ...files
     .filter((file) => /(?:^|\/)\.?biome\.jsonc?$/.test(file) && file !== 'biome.json')

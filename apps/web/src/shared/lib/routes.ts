@@ -1,18 +1,21 @@
 import type { Locale } from '@gaffyard/contracts/locale';
 
 /**
- * Every page of the app, without its locale. A page with a parameter adds a form such as
- * `/orders/${string}`. A test looks for the `page.tsx` of each entry of `routes`.
+ * The single source of internal paths, without their locale (rule A10, DEC-26). A test compares them
+ * with the folders of `app`. A page with a parameter is a function here, such as
+ * `order: (id: string) => `/ops/orders/${id}` as const`.
  */
-export type PagePath = '/' | '/account' | '/ops' | '/admin';
-
-/** The single source of internal paths (rule A10, DEC-26). */
 export const routes = {
   home: '/',
   account: '/account',
   ops: '/ops',
   admin: '/admin',
-} as const satisfies Record<string, PagePath>;
+} as const satisfies Record<string, `/${string}` | ((parameter: string) => `/${string}`)>;
+
+type PathOf<Entry> = Entry extends (parameter: string) => infer Path ? Path : Entry;
+
+/** Every page of the app. It follows from `routes`, so no page can be added here alone. */
+export type PagePath = PathOf<(typeof routes)[keyof typeof routes]>;
 
 /** The public path of a page in one locale. It has no tenant, which is only in the host. */
 export function localePath(locale: Locale, page: PagePath): string {

@@ -3,7 +3,7 @@ import { Layout, LayoutContent, LayoutHeader } from '@astryxdesign/core/Layout';
 import { SideNav, SideNavHeading, SideNavSection } from '@astryxdesign/core/SideNav';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
-import { TopNav, TopNavHeading } from '@astryxdesign/core/TopNav';
+import { TopNav } from '@astryxdesign/core/TopNav';
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import { LinkOnDemand } from '@/shared/lib/link-on-demand';
@@ -17,6 +17,7 @@ import { Preferences } from './preferences';
 import { RouteFocus } from './route-focus';
 import { ShellErrorTexts } from './shell-error-texts';
 import { SideNavLinks } from './side-nav-links';
+import { TenantHeading } from './tenant-heading';
 
 interface WorkspaceShellProps {
   readonly area: Exclude<Area, 'storefront'>;
@@ -42,15 +43,16 @@ export async function WorkspaceShell({ area, children }: WorkspaceShellProps) {
   const isPortal = area === 'account';
   return (
     <AppShell
+      {...(isPortal ? { variant: 'surface' } : {})}
       topNav={
         isPortal && (
           <TopNav
             label={t('storefront.name')}
             heading={
-              <TopNavHeading
+              <TenantHeading
                 as={LinkOnDemand}
-                heading={tenant.name}
-                headingHref={localePath(locale, routes.home)}
+                name={tenant.name}
+                href={localePath(locale, routes.home)}
               />
             }
           />

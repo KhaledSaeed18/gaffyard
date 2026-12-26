@@ -5,6 +5,8 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Link } from '@astryxdesign/core/Link';
 import { VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
+import { useEffect } from 'react';
+import { reportError } from '@/shared/reporting/report-error';
 import { correlationIdOf } from './correlation-id';
 import { useErrorTexts } from './error-texts';
 
@@ -18,6 +20,7 @@ export interface ErrorPageProps {
 export function AreaError({ error, retry }: ErrorPageProps) {
   const texts = useErrorTexts();
   const correlationId = correlationIdOf(error);
+  useEffect(() => reportError(error), [error]);
   return (
     <VStack gap={4} hAlign="center" role="alert">
       <EmptyState

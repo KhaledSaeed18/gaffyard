@@ -92,6 +92,7 @@ describe('check-suppressions', () => {
 describe('check-repository', () => {
   beforeEach(() => {
     copy('tooling/check-repository.ts', 'tooling/lib', 'tooling/visual');
+    copy('tooling/check-lighthouse.ts', '.github/workflows/ci.yml');
     copy('vitest.config.ts', 'apps/web/package.json', 'apps/web/playwright.config.ts');
     copy('packages/ui/package.json', 'packages/ui/vitest.config.ts');
     copy('biome.json', 'knip.json', 'package.json', 'pnpm-workspace.yaml', 'turbo.json');
@@ -123,6 +124,7 @@ describe('check-repository', () => {
     ['package.json', '{ "scripts": { "check": "turbo run lint" } }'],
     ['packages/ui/package.json', '{ "knip": { "ignore": ["**"] } }'],
     ['turbo.json', '{ "tasks": { "//#themes": { "inputs": ["package.json"] } } }'],
+    ['.github/workflows/ci.yml', 'jobs: {}'],
     ['apps/web/playwright.config.ts', 'export default {};'],
     ['apps/web/e2e/visual.spec.ts', 'const options = { maxDiffPixels: 100 };'],
     ['packages/ui/test/pictures/linux/gone-sahra-dark.png', ''],
@@ -132,18 +134,16 @@ describe('check-repository', () => {
     expect(output).toContain(`${file}: `);
     expect(status).toBe(1);
   });
-});
 
-it('check-repository fails for a looser limit of Lighthouse', () => {
-  copy('tooling/check-repository.ts', 'tooling/lib');
-  copy('biome.json', 'knip.json', 'package.json', 'pnpm-workspace.yaml', 'turbo.json');
-  copy('apps/web/src/app/globals.css');
-  const file = 'tooling/lib/lighthouse.ts';
-  const text = readFileSync(path.join(root, file), 'utf8');
-  write(file, text.replace("'largest-contentful-paint': 2500", "'largest-contentful-paint': 4000"));
-  const { status, output } = run('check-repository.ts');
-  expect(output).toContain(`${file}: `);
-  expect(status).toBe(1);
+  it('fails for a looser limit of Lighthouse', () => {
+    const file = 'tooling/lib/lighthouse.ts';
+    const text = readFileSync(path.join(root, file), 'utf8');
+    const limit = "'largest-contentful-paint': 2500";
+    write(file, text.replace(limit, "'largest-contentful-paint': 4000"));
+    const { status, output } = run('check-repository.ts');
+    expect(output).toContain(`${file}: `);
+    expect(status).toBe(1);
+  });
 });
 
 describe('check-plain-node', () => {
@@ -478,7 +478,7 @@ require('node:fs').cpSync('artifact', process.argv.at(-1), { recursive: true, ve
   it('replaces the pictures, each time it runs', () => {
     expect(download()).toMatchObject({
       status: 0,
-      output: expect.stringContaining('72 pictures copied'),
+      output: expect.stringContaining('90 pictures copied'),
     });
     expect(contentOf('gh-arguments').toString()).toBe('run download 42');
     expect(contentOf(first)).toEqual(png);

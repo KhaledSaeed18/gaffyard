@@ -35,7 +35,7 @@ for (const { tenant, locale, dir, title, price, exampleRate, modes } of sites) {
       for (const url of [home, `${home}/not-a-page`, ...shells]) {
         await page.goto(url);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-        await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+        await expect(page.locator('html')).toHaveAttribute('data-gy-mode', colorScheme);
         await page.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core') });
         const violations = await page.evaluate(async () => {
           const results = await window.axe.run();

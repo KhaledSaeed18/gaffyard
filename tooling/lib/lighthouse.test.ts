@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judge, type Run } from './lighthouse.ts';
+import { judge, type Run, typicalRun } from './lighthouse.ts';
 
 const limits = {
   atLeast: { performance: 0.9 },
@@ -52,4 +52,9 @@ describe('judge', () => {
       '  largest-contentful-paint: 1700, 1700 (limit 2500)',
     );
   });
+});
+
+it('takes the run in the middle as the typical one', () => {
+  const runs = [0.7, 0.99, 0.9].map((performance) => ({ ...good, performance }));
+  expect(typicalRun(runs)).toBe(2);
 });

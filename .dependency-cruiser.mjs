@@ -176,6 +176,14 @@ export default {
       },
     },
     {
+      name: 'global-error-texts-in-one-page',
+      comment:
+        'These are the texts of app/global-error.tsx in every language. Any other client code gets its texts as props (DEC-39, DEC-55).',
+      severity: 'error',
+      from: { path: `${web}/`, pathNot: `${web}/app/global-error\\.tsx$` },
+      to: { path: `${web}/shared/i18n/messages/global-error\\.ts$` },
+    },
+    {
       name: 'no-dev-dependencies-in-source',
       comment: 'Shipped code must not need a package that is only installed for development.',
       severity: 'error',

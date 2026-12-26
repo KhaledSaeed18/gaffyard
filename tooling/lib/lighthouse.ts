@@ -25,10 +25,31 @@ export const lighthouseSettings = {
   /** Odd, so that the median is one of the runs. */
   runs: 3,
   /**
-   * The browser really is slowed down. The other method, `simulate`, calculates from a fast run what a
-   * slow one would be, and counts scripts as part of the first paint that do not hold it back.
+   * Everything that Lighthouse is told about the phone. The network and the processor are its own
+   * defaults for a phone, written out so that they are in the fixed list. The browser really is slowed
+   * down (`devtools`). The other method, `simulate`, calculates from a fast run what a slow one would
+   * be, and counts scripts as part of the first paint that do not hold it back.
    */
-  throttling: 'devtools',
+  phone: {
+    formFactor: 'mobile',
+    screenEmulation: {
+      mobile: true,
+      width: 412,
+      height: 823,
+      deviceScaleFactor: 1.75,
+      disabled: false,
+    },
+    throttlingMethod: 'devtools',
+    throttling: {
+      requestLatencyMs: 562.5,
+      downloadThroughputKbps: 1474.56,
+      uploadThroughputKbps: 675,
+      cpuSlowdownMultiplier: 4,
+      // Only for the other method.
+      rttMs: 150,
+      throughputKbps: 1638.4,
+    },
+  },
   limits: {
     public: {
       atLeast: { performance: 0.9, accessibility: 1, 'best-practices': 1, seo: 1 },
@@ -39,35 +60,18 @@ export const lighthouseSettings = {
       atLeast: { performance: 0.85, accessibility: 1, 'best-practices': 1 },
       atMost: paint,
     },
-    /*
-     * The groups below have looser limits because of a known defect (DEC-56): where the colour mode is
-     * not "system", React renders the page again when the last script has arrived. That blocks for
-     * longer, above all in Arabic, and on some pages it moves the LCP over the 2.5 seconds of rule P1.
-     */
-    publicInArabic: {
-      atLeast: { performance: 0.8, accessibility: 1, 'best-practices': 1, seo: 1 },
-      atMost: { ...paint, 'total-blocking-time': 500 },
-    },
-    publicInOtherMode: {
-      atLeast: { performance: 0.6, accessibility: 1, 'best-practices': 1, seo: 1 },
-      atMost: { ...paint, 'largest-contentful-paint': 8000, 'total-blocking-time': 500 },
-    },
-    privateInOtherMode: {
-      atLeast: { performance: 0.6, accessibility: 1, 'best-practices': 1 },
-      atMost: { ...paint, 'largest-contentful-paint': 8000, 'total-blocking-time': 500 },
-    },
   },
   /** By tenant and path: every home page, and the heavier shell in each language. */
   pages: {
     'northlight/en': 'public',
-    'sahra/en': 'publicInOtherMode',
-    'sahra/ar': 'publicInArabic',
+    'sahra/en': 'public',
+    'sahra/ar': 'public',
     'northlight/en/ops': 'private',
-    'sahra/ar/account': 'privateInOtherMode',
+    'sahra/ar/account': 'private',
   },
 } as const satisfies {
   readonly runs: number;
-  readonly throttling: string;
+  readonly phone: object;
   readonly limits: Readonly<Record<string, Limits>>;
   readonly pages: Readonly<Record<string, string>>;
 };
@@ -110,6 +114,12 @@ export function judge(
     check(name, limit, false);
   }
   return { problems, summary: [page, ...summary].join('\n') };
+}
+
+/** The place of the run with the median of the performance scores, which shows what is typical. */
+export function typicalRun(runs: readonly Run[]): number {
+  const scores = runs.map(({ performance }) => performance ?? 0);
+  return scores.indexOf(median(scores));
 }
 
 const round = (value: number | null | undefined) =>

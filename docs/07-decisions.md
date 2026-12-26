@@ -143,8 +143,10 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 **Decision.**
 
-- A small blocking script in `<head>` sets `data-theme` on `<html>` from the mode cookie before the first paint. For "system" it sets nothing: Astryx represents that mode as no attribute, and CSS follows the operating system.
-- The theme provider sets the real mode in `useLayoutEffect`. Astryx's `Theme` removes `data-theme` when it mounts in "system" mode, which is what static HTML starts with; correcting it in `useEffect` flashed.
+- A small blocking script in `<head>` puts the mode of the cookie on `<html>`, as the attribute `data-gy-mode`, before the first paint. For "system" there is no attribute, and CSS follows the operating system.
+- **`<html>` holds the mode, and nothing above the pages knows it** (changed on 2026-12-26). The root layout has a `color-scheme` for each value of the attribute. Astryx's `Theme` stays on "system" for good, where it follows the `color-scheme` of `<html>`. The switch reads the attribute with `useSyncExternalStore` and is the only component that renders again after a choice.
+- One layout effect puts the attributes back after `Theme` has started, which removes its own, and after a change of the language, which gives `<html>` those of the tenant's default mode. In `useEffect` it flashed.
+- Rejected: giving `Theme` the mode, as this record did until 2026-12-26. The static HTML starts with "system", so the mode changed as soon as React had started. That is a change of a context above parts of the page whose scripts were still on their way, and React then throws the HTML of the server away and renders the page again. On a slow network the pages of Sahra had the wrong colours for about 1.4 seconds, the focus of the keyboard was lost, and the page was painted a second time after 6.7 seconds (DEC-56).
 - The proxy rewrite is rejected. It returns different HTML for one URL without `Vary: Cookie`, which is unsafe behind a shared cache, and it prerendered 51 pages instead of 23.
 
 **Consequences.**
@@ -152,6 +154,7 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 - All pages stay static, with one HTML version per URL.
 - `suppressHydrationWarning` is required on `<html>`; it covers only that element's attributes.
 - The script uses the `InlineScript` helper from the Next.js guide, because a plain `<script>` logs a development error on a locale switch.
+- A test releases the scripts of a page one after another, as a slow network does. It compares the colours of every frame, and checks that the heading is the same element before and after React starts, and that a link keeps the focus. 11 of its 23 cases fail with the provider of before.
 - The spike's flash check is kept as a regression test. In the spike it found no colour change in 6 of 6 runs with this setup, and 4 of 6 runs flashed with `useEffect`.
 - The script is the same on every page, so it needs one hash in a Content-Security-Policy (see DEC-30).
 
@@ -558,8 +561,9 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 - The other usual ways to add a script or HTML are rejected by lint: the `script` element, `next/script`, an assignment to `innerHTML` or `outerHTML`, and `insertAdjacentHTML`. Doc 05 section 11 lists what stays possible.
 - `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else, and the browser's `cookieStore` is not allowed at all. A variable of that name is, because the docs of Next.js use it for the result of `cookies()`. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
 - The cookie `gy-mode` holds `light`, `dark` or `system`. "System" is stored too, because the default mode of a tenant can be another one. The demo tenant Sahra has the default mode dark, so that the tests cover this.
-- Where a browser refuses access to cookies, as in a sandboxed frame, the page shows the default mode and a choice lasts until the page is left.
-- The script sets `data-theme` and also `data-astryx-scheme`. The second is private to Astryx, but the rules of a generated palette for coloured cards and secondary text depend on it. Without it, those parts follow the operating system until React starts.
+- Where a browser refuses access to cookies, as in a sandboxed frame, the page shows the default mode and a choice lasts until the page is loaded again.
+- The `color-scheme` of `<html>` is a StyleX rule with an attribute selector, given to the element with `{...stylex.props(…)}`, as `<body>` has its colours. Rule U5 forbids the props `className` and `style` that somebody writes, not StyleX.
+- The script sets `data-gy-mode`, which is ours (DEC-20), and also `data-astryx-scheme`. The second is private to Astryx, but the rules of a generated palette for coloured cards and secondary text depend on it. Without it, those parts follow the operating system until React starts.
 - The mode switch is a `RadioList`. A `SegmentedControl` makes the home page 53 kB larger and shows no label (rule F2).
 
 **Consequences.**
@@ -870,7 +874,7 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 **Consequences.**
 
 - A change that can be seen needs new pictures from both systems (DEC-51).
-- 72 pictures for each system, 36 of pages and 36 of components: 1.08 MB for Linux and 1.25 MB for macOS, the largest 42 kB. Git keeps every old version: a change of all of them adds about 2.2 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
+- 72 pictures for each system, 36 of pages and 36 of components: 1.08 MB for Linux and 1.25 MB for macOS, the largest 42 kB. Since PR 5 there are 90, with operations as the page of the shell with a side bar. Git keeps every old version: a change of all of them adds about 2.2 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
 - A new version of the browser, of macOS or of the runner image can change them all.
 - Six pictures of each system show text in a font of the system: `home-sahra-en-*`. The name of the Arabic language is on that English page, and no font for it is loaded there (DEC-41). All others use fonts of the repository only.
 
@@ -945,24 +949,33 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 | With `AppShell` and `SideNav` | 358.8 kB |
 | `TopNav` without `AppShell` | 305.1 kB |
 
+The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then does without.
+
 **Decision.**
 
 - The storefront is the template `shell-top-nav`, operations and back office are `shell-side-nav`, and the portal is `shell-nav`, which adds a bar with the name of the rental house. Each area has its own `layout.tsx`. The shells are server components in `shared/shell`; only the parts that need the address or an event are client components, and they get their texts as props.
 - `AppShell` stays although `TopNav` alone is 38 kB lighter: the skip link, the landmark of the main content and the drawer on phones come from it, and would have to be written and tested here.
+- **The name in the top bar is a `Link` and not `TopNavHeading`.** That component imports a popover and a menu, also when it has no menu, which is about 36 kB on every page.
+- The parts of the home page, measured in review, in kB after gzip: Next.js 74.0, `react-dom` 65.7, Astryx's theme 36.2, motion 31.8, utilities 25.9, `Layer` 23.7, hooks 18.3, `Layout` 7.3, `Tooltip` 6.8, `AppShell` 6.0, `TopNav` 5.4. About 27 kB of it is code that only the other areas need and that the bundler puts into shared files.
+- Rejected for now: a lighter shell from `LayoutHeader`, an `HStack` as navigation, and links. The page would have 298.9 kB, but no drawer on phones, and nobody has tested its accessibility. **Look at it again when the storefront gets real content.**
+- Rejected: another `minChunkSize` for the bundler. 1000 gives 367.9 kB in 59 scripts and 10000 gives 379.0 kB, against 369.2 kB without it at that time.
+- Two candidates for `astryx gap-report`: a popover in `TopNavHeading` that loads when there is a menu, and a tooltip in `Link` that loads when there is one (DEC-42).
+- The footer of the storefront comes after `AppShell` and not in it. `AppShell` puts all of its content into the landmark `main`, and a footer in there is not a landmark of the page. So the page is as high as the window here, and `AppShell` only fills it.
+- The portal has the variant `surface`, as the storefront. With both a top bar and a side bar, the default variant changes the box around the page when React starts on a phone, and the page is painted again (DEC-56). It also makes the two areas for customers look alike. Operations and back office keep the default.
 - The command palette is loaded when it is opened first. The links to other areas and languages are not loaded ahead (DEC-54).
 - The budgets, about 2.5% above the measured size. With the 5% of DEC-37, the command palette could move into the first load (18.5 kB) without a word from the gate. Portal, operations and back office share one, because they share a shell.
 
   | JavaScript | English | Limit | Arabic | Limit |
   |---|---|---|---|---|
-  | Storefront, home page | 369.2 kB | 378 kB (was 264) | 381.9 kB | 391 kB (was 282) |
-  | Portal, operations, back office | 395.8 kB | 405 kB | 408.5 kB | 418 kB |
+  | Storefront, home page | 332.3 kB | 341 kB (was 264) | 344.9 kB | 354 kB (was 282) |
+  | Portal, operations, back office | 394.0 kB | 404 kB | 406.7 kB | 417 kB |
 
-  The pages for unknown paths have the limits 377 and 405 kB, without the catalogue of Astryx for Arabic. The limits for CSS and fonts have not changed. `/_not-found` goes from 145 to 209 kB, because Next.js gives it the scripts of `global-error.tsx`; the proxy lets nobody get to that page.
+  The pages for unknown paths have the limits 340 and 404 kB, without the catalogue of Astryx for Arabic. The limits for CSS and fonts have not changed. `/_not-found` goes from 145 to 204 kB, because Next.js gives it the scripts of `global-error.tsx`; the proxy lets nobody get to that page.
 - The colour mode and the language are in the footer of the storefront and in the side bar elsewhere, in the drawer on phones.
 
 **Consequences.**
 
-- The home page loads 112 kB more than before. The lower limits were for a page without any navigation.
+- The home page loads 76 kB more than before. The lower limits were for a page without any navigation.
 - A page in a shell renders only its content: the shell has the landmark `main`, the padding and the width.
 - The pages set `viewport-fit=cover`, and `AppShell` keeps clear of the notch.
 
@@ -978,12 +991,12 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 
 **Decision.**
 
-- `shared/shell/areas.ts` is the one list, by area. Its entries are pages from the route helper (rule A10), and a unit test compares the route helper with the folders of `app`, in both directions. So no item can lead to a page that does not exist.
+- `shared/shell/areas.ts` is the one list, by area. Its entries are pages from the route helper (rule A10). The type of a page follows from the object `routes`, so it cannot get a page of its own, and unit tests compare `routes` with the folders of `app`, in both directions, and every item with them too. So no item can lead to a page that does not exist.
 - **What is not released is not shown.** A disabled item, or one with "soon", promises something, is a stop for the keyboard and a text to translate, and has to be removed later. Doc 06 has the plan.
 - The storefront does not link to the staff areas. They link to each other and to the storefront. Until there is a sign-in, everyone who knows the address can open them; they contain nothing yet.
 - The marked item comes from `usePathname`. While Next.js prerenders, that is the rewritten path with the tenant; `usePagePath` takes the tenant and the locale off, so that the server and the browser render the same.
 - **No `<Suspense>` around the navigation.** On a page of this size React sends what is in one after the rest of the HTML, so the navigation was painted without its marked item first and changed before any script ran. The flash test found it. The price: a page with a param that the build does not know, such as `orders/[id]`, needs `export const instant = false`, as the pages for unknown paths have, or the build fails.
-- After a navigation the focus goes to the heading of the page (rule I5), except after a change of the query.
+- After a navigation the focus goes to the heading of the page (rule I5), except after a change of the query. From the drawer on phones it goes there when the drawer has closed: until then nothing behind it can have the focus, and then Astryx gives it to the button that opened it. The heading is found as the `h1` in `main`, so a page with `PageHeader` needs nothing for this.
 
 **Evidence.**
 
@@ -998,13 +1011,15 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 **Decision.**
 
 - The language switch and every link to another area use `LinkOnDemand`, which is Next.js's link with `prefetch={false}`. Links within an area keep the default.
-- So the size budget is all that a page loads before somebody does something, and no exception for prefetched stylesheets is needed.
+- No exception for prefetched stylesheets is needed. The size budget is not quite all that a page loads: it adds up the scripts in the HTML, and a component from `next/dynamic` that is shown at once is not among them. An end-to-end test therefore counts the scripts that a browser gets on the five pages of DEC-56 without any action, after gzip, and allows 2 kB more than the budget. Today both numbers are the same.
 - The price is the first click. On a local production build the switch to Arabic took 410 to 435 ms. A change of the language is rare, and it replaces the whole document either way.
 - The language switch keeps the path and the query. The HTML has the link without the query, because a prerendered page cannot know it; the browser adds it. A query is written in its normal form, so `%20` becomes `+`.
+- **The language switch drops the part after `#`.** Next.js changes it without an event that a component could follow, so the link would be wrong at times. No page has such an address yet.
 
 **Evidence.**
 
 - `apps/web/e2e/shells.spec.ts` records the network of three pages with the links in view: no request for another language, another area or another stylesheet. It fails with the default of Next.js.
+- `apps/web/e2e/first-load.spec.ts`. With a command palette from `next/dynamic` on the home page, the budgets pass and this test fails.
 
 ### DEC-55 — Error pages
 
@@ -1016,63 +1031,58 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 
 - Each area has an `error.tsx` inside its shell. The shell leaves the texts of this one screen in a context, so no catalogue reaches the browser (DEC-39).
 - Each area has a `not-found.tsx` and a page for unknown paths, so a 404 stays in the shell too. Its title comes from that page, because Next.js ignores the metadata of `not-found.tsx`.
-- An error of a shell or of the root layout ends in `global-error.tsx`. An `error.tsx` next to the root layout would need the texts from a provider in it. This page replaces the document, so there may be no stylesheet and no texts from the server. It has a few texts of its own in both languages, in `shared/i18n/messages/global-error.ts`, the one file of the catalogues that client code may import. It takes the language from the address.
+- An error of a shell or of the root layout ends in `global-error.tsx`. An `error.tsx` next to the root layout would need the texts from a provider in it. This page replaces the document, so there may be no stylesheet and no texts from the server. It has a few texts of its own in both languages, in `shared/i18n/messages/global-error.ts`, the one file of the catalogues that client code may import. dependency-cruiser allows it for `global-error.tsx` only. It takes the language from the address.
 - The only thing shown of an error is `correlationId`, when it is a text: the API gives one in its problem details. The message, the stack and Next.js's `digest` are not shown.
+- **A `correlationId` is there only for an error in the browser.** Of an error in a server component, a production build sends nothing but the `digest`. When the real server exists (M8), it must log the `digest` together with the correlation id, or nobody can find the cause.
+- Both error pages give the error to `reportError` in `shared/reporting`, the port of DEC-32. Its adapter does nothing yet.
+- `global-error.tsx` has no stylesheet, so it is a plain light page, also for a tenant with a dark theme. Accepted, as the last resort.
 - Titles are `<page> · <tenant>`. The portal, operations and back office are `noindex, nofollow`.
 
 **Consequences.**
 
-- `global-error.tsx` adds 2.4 kB to every page, because Next.js loads it with the framework.
+- `global-error.tsx` adds about 11.6 kB to every page, because Next.js loads it with the framework.
 
 **Evidence.**
 
-- `apps/web/src/shared/shell/area-error.test.tsx`, `apps/web/src/shared/shell/correlation-id.test.ts`, `apps/web/src/shared/shell/areas.test.ts` (each area has the files), `apps/web/e2e/shells.spec.ts` (404 pages). That Next.js shows `error.tsx` and `global-error.tsx` was seen by hand in `next dev`; no committed test covers it.
+- `apps/web/src/shared/shell/area-error.test.tsx`, `apps/web/src/shared/shell/correlation-id.test.ts`, `apps/web/src/shared/shell/areas.test.ts` (each area has the files), `apps/web/e2e/shells.spec.ts` (404 pages). `apps/web/e2e/errors.spec.ts`, in the production build, for each tenant and language: an error of a page and one of a shell, the language and direction, that nothing of the message is shown, and the button. The test makes the browser refuse one text while React writes it, so the app has no way to fail on purpose. An error in a server component is not covered.
 
 ### DEC-56 — The Lighthouse gate
 
-**Date.** 2026-12-25
+**Date.** 2026-12-26
 
 **Context.** Rule P1 asks for a largest contentful paint (LCP) within 2.5 seconds on a mid-range phone. DEC-33 asks for a gate with fixed thresholds.
 
 **Decision.**
 
-- `pnpm check` runs `lighthouse` after everything else, so that no other task takes the processor away. Not in a job of its own: that would need another required check, which only the owner can add, and it takes about four minutes.
-- Lighthouse itself, with the Chromium that Playwright installs, on `next start`. Five pages: the home page of both tenants in each language, operations in English and the portal in Arabic. The phone, the network and the processor are Lighthouse's defaults for mobile.
-- **Three runs, and the median counts.** One bad run changes nothing, two do. A page is never measured again because it failed, and a value that is missing in one run is a failure.
+- **Lighthouse has a command, `pnpm lighthouse`, and a job in CI of its own.** In `pnpm check` it made CI take 8 minutes instead of 3. The two jobs `Gates` and `Lighthouse` run at the same time, and a third one, `Check`, fails unless both have succeeded. `Check` is the name that the protection of `main` asks for, so no setting of the repository has to change. A merge needs both commands.
+- Lighthouse itself, with the Chromium that Playwright installs, on `next start`. Five pages: the home page of both tenants in each language, operations in English and the portal in Arabic. The phone, the network and the processor are Lighthouse's defaults for mobile, written out in `tooling/lib/lighthouse.ts`, so that a new version of Lighthouse cannot change them unnoticed.
+- **Three runs, and the median counts.** One bad run changes nothing, two do. A page is never measured again because it failed, and a value that is missing in one run is a failure. What the report says about a weak score is from the run in the middle.
 - **The slow network and processor are applied to the browser (`devtools`), not calculated afterwards (`simulate`).** The calculated numbers are worse: LCP 4.4 s for a page with the shell of the storefront, and 3.7 s for the old home page without any shell. The simulation counts scripts that do not hold back the first paint. A report of PageSpeed Insights shows the calculated ones, so it will look worse than this gate.
-- The limits are in `tooling/lib/lighthouse.ts` and again in `tooling/lib/gate-settings.ts`, so a looser one fails `repository`.
+- The limits are in `tooling/lib/lighthouse.ts` and again in `tooling/lib/gate-settings.ts`, so a looser one fails `repository`. So do other jobs in CI, and other options for Lighthouse in the script.
 
   | | Scores at least | LCP | Blocking time | Layout shift |
   |---|---|---|---|---|
   | Public pages | performance 0.9, others 1 | 2.5 s | 300 ms | 0.1 |
   | Other pages | performance 0.85, others 1, no search score | 2.5 s | 300 ms | 0.1 |
-  | Sahra's Arabic home page | performance 0.8, others 1 | 2.5 s | **500 ms** | 0.1 |
-  | Sahra's English home page, Sahra's portal | performance 0.6, others as above | **8 s** | **500 ms** | 0.1 |
 
-- The numbers of the first two rows were chosen before the first run in CI, and hold there. Those of the last two come from that run, with about a fifth of room for a slower machine; the first proposal, 0.7 (0.9 for the Arabic home page) and 300 ms, failed.
-- **The last two rows are a known defect and not a goal.** The page is painted after 1.7 s, but React paints its content a second time after 6.7 to 7.4 s, and that counts as LCP. The content looks the same. It happens on a slow network when the colour mode is not "system", which is Sahra's default and every visitor's who has chosen one: the provider changes the mode while the script of the page is still loading, and React then renders again what it has not started yet. Two ways out failed. A transition does not work, because `Theme` removes the attributes of `<html>` in the meantime. Leaving `Theme` on "system" does not either, because the compiled colours need `data-theme`. `AppShell` has a deferral for the same problem; `Theme` needs one. Follow-up: report it to Astryx, then set the rows to the limits of the others.
-- The same late update has a second effect: the pages of Sahra block the processor for longer. In Arabic the provider with Astryx's texts holds the whole page back until its script is there, and React then renders everything in one task. Putting that provider inside the one for the colour mode made no measurable difference.
+- **No page has limits of its own.** The first runs in CI failed for Sahra, with an LCP of 6.7 to 7.7 s. That was a defect of this project and not of the limits, with two causes. The provider of the colour mode made React render the page again (DEC-20), and the default variant of `AppShell` did so in the portal on phones (DEC-52). If a page cannot meet a limit one day, the only way is an exception with a name: the page, the value, the reason and a date after which it fails. It must also fail when it is no longer needed, and a person decides on it.
 - **The fonts are not preloaded.** Their late arrival does not move the LCP, and shifts the layout by about 0.01. A preload of three to seven files would compete with the stylesheets, which do hold back the first paint.
 
 **Consequences.**
 
-- Interaction to next paint, the third number of P1, cannot be measured without a visitor. The blocking time stands in for it.
-- The side bar becomes a drawer on a phone when React starts, which shifts the layout by 0.058.
+- Interaction to next paint, the third number of P1, cannot be measured without a visitor. The blocking time stands in for it. Nothing is measured on a real phone.
+- The blocking time follows the load of the machine, so CI is the reference. A run on a busy computer can fail there and nowhere else.
+- The side bar becomes a drawer on a phone when React starts, which shifts the layout by @@CLS@@.
 
 **Evidence.**
 
 - `tooling/lib/lighthouse.test.ts`, `tooling/lib/gate-settings.test.ts`, `tooling/scripts.test.ts`.
-- Measured in CI on 2026-12-26, medians of three runs, which differed by up to 33 ms in blocking time:
+- That a red `Lighthouse` and a red `Gates` each make `Check` red was tried in PR #8, in the runs @@RED@@.
+- Measured in CI on 2026-12-26, run @@RUN@@, medians of three:
 
-  | Page | Performance | LCP | Blocking time | Layout shift |
-  |---|---|---|---|---|
-  | `northlight/en` | 0.97 | 1.83 s | 156 ms | 0 |
-  | `sahra/en` | 0.70 | 6.75 s | 266 ms | 0 |
-  | `sahra/ar` | 0.90 | 1.83 s | 374 ms | 0.027 |
-  | `northlight/en/ops` | 0.91 | 1.82 s | 188 ms | 0.058 |
-  | `sahra/ar/account` | 0.65 | 7.75 s | 408 ms | 0.001 |
+@@TABLE@@
 
-  Accessibility, best practices and, for the public pages, SEO are 1 everywhere. A fast Mac showed a blocking time of 0 to 70 ms for the same pages, so only CI's numbers are good for limits.
+  Accessibility, best practices and, for the public pages, SEO are 1 everywhere.
 
 ## 6. Spike results (M0)
 

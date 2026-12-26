@@ -24,7 +24,6 @@ const agreedTasks: readonly string[] = [
   'budgets',
   'doctor',
   'test:e2e',
-  'lighthouse',
 ];
 
 const agreedKnipSettings: readonly string[] = [
@@ -79,7 +78,19 @@ const agreedTurboSettings: readonly string[] = [
 /** The limits of `lighthouse.ts` (DEC-56). A looser number needs a decision, as in the budgets. */
 const agreedLighthouseSettings: readonly string[] = [
   'runs: 3',
-  'throttling: devtools',
+  'phone.formFactor: mobile',
+  'phone.screenEmulation.mobile: true',
+  'phone.screenEmulation.width: 412',
+  'phone.screenEmulation.height: 823',
+  'phone.screenEmulation.deviceScaleFactor: 1.75',
+  'phone.screenEmulation.disabled: false',
+  'phone.throttlingMethod: devtools',
+  'phone.throttling.requestLatencyMs: 562.5',
+  'phone.throttling.downloadThroughputKbps: 1474.56',
+  'phone.throttling.uploadThroughputKbps: 675',
+  'phone.throttling.cpuSlowdownMultiplier: 4',
+  'phone.throttling.rttMs: 150',
+  'phone.throttling.throughputKbps: 1638.4',
   'limits.public.atLeast.performance: 0.9',
   'limits.public.atLeast.accessibility: 1',
   'limits.public.atLeast.best-practices: 1',
@@ -93,31 +104,11 @@ const agreedLighthouseSettings: readonly string[] = [
   'limits.private.atMost.largest-contentful-paint: 2500',
   'limits.private.atMost.total-blocking-time: 300',
   'limits.private.atMost.cumulative-layout-shift: 0.1',
-  'limits.publicInArabic.atLeast.performance: 0.8',
-  'limits.publicInArabic.atLeast.accessibility: 1',
-  'limits.publicInArabic.atLeast.best-practices: 1',
-  'limits.publicInArabic.atLeast.seo: 1',
-  'limits.publicInArabic.atMost.largest-contentful-paint: 2500',
-  'limits.publicInArabic.atMost.total-blocking-time: 500',
-  'limits.publicInArabic.atMost.cumulative-layout-shift: 0.1',
-  'limits.publicInOtherMode.atLeast.performance: 0.6',
-  'limits.publicInOtherMode.atLeast.accessibility: 1',
-  'limits.publicInOtherMode.atLeast.best-practices: 1',
-  'limits.publicInOtherMode.atLeast.seo: 1',
-  'limits.publicInOtherMode.atMost.largest-contentful-paint: 8000',
-  'limits.publicInOtherMode.atMost.total-blocking-time: 500',
-  'limits.publicInOtherMode.atMost.cumulative-layout-shift: 0.1',
-  'limits.privateInOtherMode.atLeast.performance: 0.6',
-  'limits.privateInOtherMode.atLeast.accessibility: 1',
-  'limits.privateInOtherMode.atLeast.best-practices: 1',
-  'limits.privateInOtherMode.atMost.largest-contentful-paint: 8000',
-  'limits.privateInOtherMode.atMost.total-blocking-time: 500',
-  'limits.privateInOtherMode.atMost.cumulative-layout-shift: 0.1',
   'pages.northlight/en: public',
-  'pages.sahra/en: publicInOtherMode',
-  'pages.sahra/ar: publicInArabic',
+  'pages.sahra/en: public',
+  'pages.sahra/ar: public',
   'pages.northlight/en/ops: private',
-  'pages.sahra/ar/account: privateInOtherMode',
+  'pages.sahra/ar/account: private',
 ];
 
 /** `pnpm check` runs every task, and only through `turbo run`, where one failure fails the command. */
@@ -157,6 +148,40 @@ export function turboProblems(config: unknown): string[] {
 export function lighthouseProblems(config: unknown): string[] {
   const file = 'tooling/lib/lighthouse.ts';
   return agreedListProblems(file, settingLines(config), agreedLighthouseSettings, listedIn);
+}
+
+/**
+ * Text without which Lighthouse would measure something else, or a pull request could be merged without
+ * a gate: `Check` is the one status that the repository requires, and it waits for the two jobs.
+ */
+const agreedText: Readonly<Record<string, readonly string[]>> = {
+  'tooling/check-lighthouse.ts': [
+    "lighthouse(url, { ...phone, port, onlyCategories, logLevel: 'error' })",
+    'const { limits, pages, phone, runs } = lighthouseSettings;',
+  ],
+  'package.json': [
+    '"lighthouse": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight turbo run lighthouse",',
+  ],
+  'apps/web/package.json': ['"lighthouse": "node ../../tooling/check-lighthouse.ts",'],
+  '.github/workflows/ci.yml': [
+    'run: pnpm check\n',
+    'run: pnpm lighthouse\n',
+    `  check:
+    name: Check
+    if: always()
+    needs: [gates, lighthouse]
+`,
+    'run: test "$GATES" = success && test "$LIGHTHOUSE" = success\n',
+  ],
+};
+
+export function lighthouseTextProblems(read: (file: string) => string): string[] {
+  return Object.entries(agreedText).flatMap(([file, texts]) => {
+    const content = read(file).replace(/^\s*(?:#|\/\/).*\n/gm, '');
+    return texts
+      .filter((text) => !content.includes(text))
+      .map((text) => `${file}: expected the text \`${text.trim()}\` (${listedIn})`);
+  });
 }
 
 /** A second configuration in a package would change the settings of its tasks. */

@@ -26,10 +26,21 @@ export function RouteFocus({ locale }: { readonly locale: string }) {
     }
     const isFirstPage = shown === undefined;
     shown = address;
-    if (!isFirstPage) {
+    if (isFirstPage) {
+      return;
+    }
+    const focusHeading = () => {
       const heading = main.querySelector('h1');
       heading?.setAttribute('tabindex', '-1');
       (heading ?? main).focus({ preventScroll: true });
+    };
+    // Behind the drawer of the navigation nothing can take the focus. When it has closed, Astryx gives
+    // the focus to the button that opened it, and the event comes after that.
+    const drawer = document.querySelector('dialog:modal');
+    if (drawer) {
+      drawer.addEventListener('close', () => shown === address && focusHeading(), { once: true });
+    } else {
+      focusHeading();
     }
   }, [address]);
   return null;

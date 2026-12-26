@@ -3,7 +3,7 @@
  * the build lists. Of a prerendered page it adds up the scripts and stylesheets in the HTML, which is
  * what a browser loads first, and the font files that its stylesheets allow for its language; of any
  * other page, the scripts and stylesheets that Next.js's manifests list for it. Scripts that a page
- * loads later, on an interaction, do not count. The numbers here are
+ * loads later, on an interaction, do not count. The budgets are in `lib/page-budgets.ts` and are
  * decisions: raise one only with a new decision record.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -11,7 +11,6 @@ import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import {
-  type Budget,
   budgetProblems,
   firstLoadAssets,
   fontFiles,
@@ -21,43 +20,9 @@ import {
   manifestAssets,
   pageEntries,
 } from './lib/budgets.ts';
+import { budgets } from './lib/page-budgets.ts';
 import { type ProductionServer, startProductionServer } from './lib/production-server.ts';
 import { report } from './lib/repository-files.ts';
-
-// About 2.5% above the measured size, so that the command palette on the first load is too much
-// (DEC-52). The storefront has the shell of `shell-top-nav`, the other
-// areas share one with a side bar, so they share one budget. The manifests have neither the stylesheet
-// of the tenant (about 10 kB) nor the catalogue of Astryx for Arabic (12 kB), so the budgets of the
-// pages for unknown paths are without them.
-const css = 70_000;
-const font = { en: 127_000, ar: 194_000 };
-const storefront: Budget = {
-  byLanguage: {
-    en: { js: 378_000, css, font: font.en },
-    ar: { js: 391_000, css, font: font.ar },
-  },
-};
-const workspace: Budget = {
-  byLanguage: {
-    en: { js: 405_000, css, font: font.en },
-    ar: { js: 418_000, css, font: font.ar },
-  },
-};
-const unknownInStorefront: Budget = { js: 377_000, css: 58_500, from: 'manifests' };
-const unknownInWorkspace: Budget = { js: 405_000, css: 58_500, from: 'manifests' };
-const budgets: Readonly<Record<string, Budget>> = {
-  '/[tenant]/[locale]': storefront,
-  '/[tenant]/[locale]/[...path]': unknownInStorefront,
-  '/[tenant]/[locale]/account': workspace,
-  '/[tenant]/[locale]/account/[...path]': unknownInWorkspace,
-  '/[tenant]/[locale]/ops': workspace,
-  '/[tenant]/[locale]/ops/[...path]': unknownInWorkspace,
-  '/[tenant]/[locale]/admin': workspace,
-  '/[tenant]/[locale]/admin/[...path]': unknownInWorkspace,
-  // The page of Next.js, with the scripts of `global-error.tsx`. The proxy lets nobody get to it.
-  '/_not-found': { js: 209_000, css: 0, font: 0 },
-  '/_global-error': 'error shell',
-};
 
 const output = '.next';
 const readJson = (file: string): unknown =>

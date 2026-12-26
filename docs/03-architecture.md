@@ -42,7 +42,7 @@ gaffyard/
 │  ├─ domain/                   Pure business logic: pricing, availability, state machines, money, permissions
 │  ├─ mock-api/                 MSW handlers, in-memory database, seed data (uses contracts + domain)
 │  └─ ui/                       Product components on Astryx, registered as an Astryx integration
-├─ tooling/                     The gates behind `pnpm check` with their fixtures, lint plugins, shared
+├─ tooling/                     The gates behind `pnpm check` and `pnpm lighthouse` with their fixtures, lint plugins, shared
 │                               StyleX, coverage and picture settings
 ├─ docs/                        These documents, decision records
 ├─ AGENTS.md                    Project rules and commands; points to apps/web/AGENTS.md
@@ -191,7 +191,7 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 
 ## 9. Cross-cutting
 
-- **Errors:** an error boundary per area, inside its shell, and `global-error.tsx` for the rest (DEC-55); typed `ApiError` drives inline `Banner`, field errors or `Toast`; unknown errors go to the reporting port with a correlation id, the `correlationId` of the problem details when the API sent one.
+- **Errors:** an error boundary per area, inside its shell, and `global-error.tsx` for the rest (DEC-55); typed `ApiError` drives inline `Banner`, field errors or `Toast`; unknown errors go to the reporting port, `shared/reporting`, with a correlation id, the `correlationId` of the problem details when the API sent one. An error in a server component reaches the browser with a `digest` only, so the server logs both (M8).
 - **Ports for outside services:** no vendor SDK is imported outside its adapter.
   - Each port is named here; its interface and mock adapter are written when the first screen needs it, not before (DEC-32).
   - Used by screens planned for the client-first phase: auth, payments, file storage, error reporting, analytics, feature flags and the advisor model.
@@ -201,7 +201,7 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 
 ## 10. Quality pipeline
 
-One command, `pnpm check`, runs every gate locally and in CI. There is no pre-commit hook: the whole check takes seconds when cached (a run in CI, where nothing is cached, takes over a minute), and a hook that covers less would suggest more than it proves.
+Two commands run every gate, locally and in CI: `pnpm check`, and `pnpm lighthouse` for the loading times, which needs the processor to itself (DEC-56). In CI they are two jobs that run at the same time, and the required check `Check` needs both. There is no pre-commit hook: `pnpm check` takes seconds when cached (a run in CI, where nothing is cached, takes @@CI@@), and a hook that covers less would suggest more than it proves.
 
 CI on every PR. Step 6 and the locale parts of step 10 arrive with the code they check (doc 06):
 
@@ -216,7 +216,8 @@ CI on every PR. Step 6 and the locale parts of step 10 arrive with the code they
 9. The Astryx doctor gate script (DEC-22), `astryx integration check --strict --next` and `astryx integration verify` (DEC-27).
 10. End-to-end tests with accessibility checks, in both locales. They include the theme-mode flash test (DEC-20), the test that unknown paths fill no cache (DEC-34), the search for tenant data in the scripts (DEC-36), the check that a `packages/ui` component keeps its styles in a production build (DEC-19) and the two-tab mock store test (DEC-23).
 11. Visual regression (DEC-49): each page and each template of `packages/ui` in the list in `tooling/visual/settings.ts`, compared with a picture in the repository, in light and dark and in both directions. The pages run with step 10, the templates with step 7.
-12. Size budgets for JavaScript, CSS and fonts (`budgets`, DEC-37, DEC-42): for every page of the build, a script adds up, after gzip, what the browser loads first. The home page has a budget for each language. Lighthouse then measures five pages of the production build three times each, on a slow phone, and compares the medians with fixed limits (`lighthouse`, DEC-56).
+12. Size budgets for JavaScript, CSS and fonts (`budgets`, DEC-37, DEC-42): for every page of the build, a script adds up, after gzip, what the browser loads first. The home page has a budget for each language. An end-to-end test counts what a browser really loads (DEC-54).
+13. In the job of its own, Lighthouse measures five pages of the production build three times each, as on a slow phone, and compares the medians with fixed limits (`lighthouse`, DEC-56).
 
 Lint, enforcement and toolchain details are in DEC-24 and DEC-27; what the gates cannot see is in doc 05 section 11. A second workflow runs `pnpm audit --prod` every week and does not block PRs. A preview deployment for each PR needs the owner's Vercel authorisation and is not set up yet (doc 06).
 

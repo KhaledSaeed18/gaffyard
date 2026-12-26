@@ -20,8 +20,10 @@ for (const site of sites) {
       for (const area of ['', ...areas] as const) {
         await page.goto(area ? `${home}/${area}` : home);
         await expectHydrated(page);
-        await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+        await expect(page.locator('html')).toHaveAttribute('data-gy-mode', mode);
         await expect(page.getByRole('main')).toHaveCount(1);
+        // The other areas have their switches in the side bar.
+        await expect(page.getByRole('contentinfo')).toHaveCount(area ? 0 : 1);
         await expect(page.getByRole('navigation').first()).toBeVisible();
         const title = area ? `${site.areas[area]} · ${tenant.name}` : site.title;
         await expect(page).toHaveTitle(title);
@@ -88,6 +90,7 @@ for (const site of sites) {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`${home}/admin`);
     await expect(page.locator('h1:visible')).toHaveText(site.areas.admin);
+    await expect(page.locator('h1:visible')).toBeFocused();
   });
 
   test(`${name}: on a phone the navigation is in a drawer and nothing is cut off`, async ({
@@ -114,6 +117,7 @@ for (const site of sites) {
     await expect(page).toHaveURL(`${home}/ops`);
     await expect(drawer).toBeHidden();
     await expect(page.locator('h1:visible')).toHaveText(site.areas.ops);
+    await expect(page.locator('h1:visible')).toBeFocused();
   });
 }
 

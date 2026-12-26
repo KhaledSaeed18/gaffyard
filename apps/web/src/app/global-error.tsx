@@ -4,9 +4,10 @@ import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
 import type { Locale } from '@gaffyard/contracts/locale';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { isLocale, locales } from '@/shared/i18n/locales';
 import { globalErrorTexts } from '@/shared/i18n/messages/global-error';
+import { reportError } from '@/shared/reporting/report-error';
 import type { ErrorPageProps } from '@/shared/shell/area-error';
 import { correlationIdOf } from '@/shared/shell/correlation-id';
 
@@ -25,6 +26,7 @@ export default function GlobalError({ error, retry }: ErrorPageProps) {
   const locale = useSyncExternalStore(neverChanges, localeOfAddress, () => 'en' as const);
   const texts = globalErrorTexts[locale];
   const correlationId = correlationIdOf(error);
+  useEffect(() => reportError(error), [error]);
   return (
     <html lang={locales[locale].lang} dir={locales[locale].dir}>
       <body>

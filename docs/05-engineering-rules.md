@@ -90,8 +90,8 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 
 | # | Budget or rule | Enforced by |
 |---|---|---|
-| P1 | Storefront pages: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 on a mid-range phone profile. | Lighthouse CI |
-| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/check-budgets.ts`, gzip: for the pages in `[tenant]/[locale]` 70 kB CSS and 264 kB JavaScript, 282 kB in Arabic (DEC-37, DEC-42). Fonts have a budget too: 127 kB, 194 kB in Arabic. The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate; that a higher number has a decision: review |
+| P1 | Storefront pages: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 on a mid-range phone profile. | `pnpm lighthouse` (DEC-56) |
+| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/lib/page-budgets.ts`, gzip: 70 kB CSS for every page; JavaScript 341 kB for the storefront, 354 kB in Arabic, and 404 kB for the other areas, 417 kB in Arabic (DEC-37, DEC-42, DEC-52). Fonts have a budget too: 127 kB, 194 kB in Arabic. The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate; that a higher number has a decision: review |
 | P3 | Lists over 100 rows are virtualised or paginated. | review |
 | P4 | Heavy modules (charts, rich text editor, availability timeline, scanner) are loaded with dynamic import at the point of use. | bundle check |
 | P5 | Images go through the framework image component with explicit dimensions. | linter |
@@ -152,12 +152,12 @@ Never raise a threshold to get a picture through (DEC-50). When a check fails, t
 
 ## 11. Mechanical enforcement and its limits
 
-What `pnpm check` enforces, as of M0 PR 5. "Partly" means that a tool catches the usual form and the rest is left to review.
+What `pnpm check` and `pnpm lighthouse` enforce, as of M0 PR 5. CI requires both. "Partly" means that a tool catches the usual form and the rest is left to review.
 
 These gates have a committed test of themselves, which fails when the gate stops working (DEC-33):
 
 - **Lint rules and boundary rules:** fixtures that must be rejected (`lint:fixtures`, `depcruise:fixtures`). The script behind `lint:fixtures` has a test too.
-- **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `outputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json` and the pages and limits of Lighthouse. A `package.json` with settings of knip is rejected, and so is a second `turbo.json` in a package.
+- **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `outputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json`, the jobs of CI, and the pages, limits, network and processor of Lighthouse. A `package.json` with settings of knip is rejected, and so is a second `turbo.json` in a package.
 - **The settings of the picture comparison and the list of the pictures:** compared with a fixed list too (DEC-50).
 - **Suppression check, repository check, plain-Node check, doctor gate, budgets and check of the generated themes:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
 - **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
@@ -180,7 +180,7 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | A5, A6, A7 | Review | — |
 | A8 | Yes | Biome |
 | A9 | Yes | dependency-cruiser, knip |
-| A10 | Partly | Types, for a path from the route helper. A unit test compares the route helper with the folders of `app`. That a `Link` gets no other path is left to review |
+| A10 | Partly | Types, for a path from the route helper. Unit tests compare the route helper and the navigation with the folders of `app`. That a `Link` gets no other path is left to review |
 | U1, U2, U6, U9 to U11 | Review | — |
 | U12 | Partly | Pictures of the pages in `tooling/visual/settings.ts` at the three widths, in both modes and directions (DEC-49). An end-to-end test that no shell is wider than the window. That a new page is added to the list is left to review |
 | U3, U13 | Partly | Biome in the app and `packages/ui`, doctor gate in the app |
@@ -199,11 +199,11 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | I2 | Partly | Biome and a GritQL plugin |
 | I3 | Partly | A GritQL plugin |
 | I4 | Partly | axe on the home page of every area and its 404 page, for both demo tenants, in each of their languages, in light and dark, and on each component of `packages/ui` |
-| I5 | Partly | An end-to-end test of the focus after a navigation; announcements are left to review |
+| I5 | Partly | End-to-end tests of the focus after a navigation, also from the drawer and the command palette; announcements are left to review |
 | I6 | Review | — |
-| P1 | Partly | The `lighthouse` gate on five pages. Two of them are over the limit for LCP because of a known defect (DEC-56). INP is not measured |
+| P1 | Partly | `pnpm lighthouse` on five pages, with a slowed-down desktop browser; the numbers of CI count (DEC-56). INP is not measured, nor is a real phone |
 | P4, P7 | Not yet | P7 at each milestone exit |
-| P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails, and so does a language of a page. Fonts are counted for pages with HTML. Scripts that load later are not counted. **Review only:** that a higher number comes with a decision record |
+| P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails, and so does a language of a page. Fonts are counted for pages with HTML. Scripts that load later are not counted, except in an end-to-end test of five pages (DEC-54). **Review only:** that a higher number comes with a decision record |
 | P3, P6 | Review | — |
 | P5 | Partly | Biome rejects `<img>`; dimensions are left to review |
 | G1, G3, G4 | Review | — |
@@ -237,9 +237,9 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 - **Cookies:** `Object.assign(document, { cookie })`, and `Reflect.set(document, 'cookie', …)`. For the `cookieStore`: `globalThis.window.cookieStore`, `window.window.cookieStore`, `parent.cookieStore`, `document.defaultView?.cookieStore`, and `const w = window; w.cookieStore`.
 - **Direction:** `no-physical-properties` does not see shorthands with four values (`padding`, `margin`, `inset`, `borderRadius`, `borderWidth`); quoted keys such as `'margin-left'`; `translateX`, `translate` and `transformOrigin`; `backgroundPosition` and `objectPosition`; `justifyContent: 'left'`; and `linear-gradient(to right, …)`.
 - **Copy:** a text in a variable, in an array, in a function's return value or in a property with another name, such as `const text = 'Save'`; `String('…')` and `['…'].join()`; the props `value` and `name`; the `.ts` files of `packages/ui`; `aria-label` passed through a spread; and an Arabic text in a component, which the search for Latin letters does not see either.
-- **Budgets:** `next/dynamic` with `ssr: false` and other scripts that load later, and a number raised without a decision. Of fonts, only those for body text and headings count: not the code font, nor a font in the rules of a component or in `stylex.create`.
+- **Budgets:** `next/dynamic` with `ssr: false` and other scripts that load later, on a page that `first-load.spec.ts` does not open, and a number raised without a decision. Of fonts, only those for body text and headings count: not the code font, nor a font in the rules of a component or in `stylex.create`.
 - **Data in the scripts:** `client-bundle.spec.ts` looks for the values of the seed and for samples of the catalogues, not for all of their texts.
-- **Gates:** the command of a gate in a `package.json`, such as `budgets` or `test:e2e`, can be changed to something that always passes. Only the list of gates in `pnpm check`, the settings of `turbo.json` named above, `test:e2e` of the app and `test` of `packages/ui` are fixed.
+- **Gates:** the command of a gate in a `package.json`, such as `budgets` or `test:e2e`, can be changed to something that always passes. Only the list of gates in `pnpm check`, the command `pnpm lighthouse`, the jobs of CI, the settings of `turbo.json` named above, `test:e2e` of the app and `test` of `packages/ui` are fixed.
 - **Pictures:**
   - An option that hides a difference, passed through a variable (`{ mask }`) or from a file outside the folders of the two suites.
   - A test that is different while the lines that `repository` looks for stay, such as a list of pictures that is replaced before the loop, or a page that is emptied before the comparison.

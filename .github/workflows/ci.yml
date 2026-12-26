@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
-    name: Check
+  gates:
+    name: Gates
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -70,3 +70,42 @@ jobs:
             apps/web/e2e/pictures/linux
             packages/ui/test/pictures/linux
           retention-days: 7
+
+  # Apart from the other gates, so that they do not wait for each other, and nothing else takes the
+  # processor away while the browser is measured (DEC-56).
+  lighthouse:
+    name: Lighthouse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Takes the pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @gaffyard/ui exec playwright install --with-deps chromium
+
+      - run: pnpm lighthouse
+
+  # The one status that `main` requires. It is red unless both jobs are green, also when one of them was
+  # skipped or cancelled.
+  check:
+    name: Check
+    if: always()
+    needs: [gates, lighthouse]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          GATES: ${{ needs.gates.result }}
+          LIGHTHOUSE: ${{ needs.lighthouse.result }}
+        run: test "$GATES" = success && test "$LIGHTHOUSE" = success

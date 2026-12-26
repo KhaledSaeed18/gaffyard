@@ -45,6 +45,23 @@ async function recordFrames(page: Page) {
     // A `template` is never painted. React leaves one where the browser has to add the query.
   }, `${modeSwitch}, ${announcer}, script, template`);
 }
+/**
+ * Holds back every script, so the page is what the static HTML and its inline script make of it. Then
+ * they arrive one after another, as on a slow network: React starts while some are still missing.
+ */
+async function holdBackScripts(page: Page) {
+  const { promise: scriptsAllowed, resolve: allowScripts } = Promise.withResolvers<void>();
+  let count = 0;
+  await page.route('**/*.js*', async (route) => {
+    count += 1;
+    const position = count;
+    await scriptsAllowed;
+    await new Promise((resolve) => setTimeout(resolve, position * 60));
+    await route.continue();
+  });
+  return allowScripts;
+}
+
 const recordedFrames = (page: Page) =>
   page.evaluate(() => ('frames' in window && Array.isArray(window.frames) ? window.frames : []));
 
@@ -101,12 +118,7 @@ for (const { tenant, locale, path, stored, system, shown } of combinations.map((
     const devtools = await context.newCDPSession(page);
     await devtools.send('Emulation.setCPUThrottlingRate', { rate: 6 });
     const problems = collectProblems(page);
-    // Holds back every script, so the page is what the static HTML and its inline script make of it.
-    const { promise: scriptsAllowed, resolve: allowScripts } = Promise.withResolvers<void>();
-    await page.route('**/*.js*', async (route) => {
-      await scriptsAllowed;
-      await route.continue();
-    });
+    const allowScripts = await holdBackScripts(page);
     await recordFrames(page);
 
     await page.goto(`${tenant.origin}/${locale}${path}`, { waitUntil: 'commit' });
@@ -130,6 +142,41 @@ for (const { tenant, locale, path, stored, system, shown } of combinations.map((
     expect(await recordedFrames(page)).toHaveLength(1);
     expect((await page.screenshot({ mask })).equals(before)).toBe(true);
     expect(problems).toEqual([]);
+  });
+}
+
+for (const { tenant, locale, path, stored } of [
+  { tenant: northlight, locale: 'en', path: '', stored: 'dark' },
+  { tenant: sahra, locale: 'en', path: '', stored: undefined },
+  { tenant: sahra, locale: 'ar', path: '/account', stored: 'light' },
+] as const) {
+  test(`${tenant.name} in ${locale}${path} keeps the elements and the focus when React starts`, async ({
+    page,
+    context,
+  }) => {
+    if (stored) {
+      await choose(stored, context, tenant.origin);
+    }
+    const allowScripts = await holdBackScripts(page);
+    await page.goto(`${tenant.origin}/${locale}${path}`, { waitUntil: 'commit' });
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const link = page.getByRole('navigation').getByRole('link').first();
+    await link.focus();
+    const before = await page.evaluateHandle(() => ({
+      heading: document.querySelector('h1'),
+      focused: document.activeElement,
+    }));
+
+    allowScripts();
+    await expectHydrated(page);
+    await page.waitForLoadState('networkidle');
+    await expect(link).toBeFocused();
+    expect(
+      await before.evaluate(({ heading, focused }) => ({
+        heading: heading === document.querySelector('h1'),
+        focused: focused === document.activeElement,
+      })),
+    ).toEqual({ heading: true, focused: true });
   });
 }
 

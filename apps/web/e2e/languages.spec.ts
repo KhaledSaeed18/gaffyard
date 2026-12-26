@@ -113,7 +113,7 @@ test('the language switch keeps the page and the colour mode', async ({ page, co
     const html = page.locator('html');
     await expect(html).toHaveAttribute('lang', locale);
     await expect(html).toHaveAttribute('dir', dir);
-    await expect(html).toHaveAttribute('data-theme', 'light');
+    await expect(html).toHaveAttribute('data-gy-mode', 'light');
     await expect(html).toHaveAttribute('data-astryx-theme', `tenant-sahra-${locale}`);
     await expect(page.locator('body')).toHaveCSS('background-color', sahra.background.light);
   }

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import knip from '../../knip.json' with { type: 'json' };
 import manifest from '../../package.json' with { type: 'json' };
@@ -7,6 +9,7 @@ import {
   knipKeyProblems,
   knipProblems,
   lighthouseProblems,
+  lighthouseTextProblems,
   nestedTurboProblems,
   turboProblems,
 } from './gate-settings.ts';
@@ -127,8 +130,32 @@ describe('lighthouseProblems', () => {
     ['a longer time', '"largest-contentful-paint":2500', '"largest-contentful-paint":4000'],
     ['fewer runs', '"runs":3', '"runs":1'],
     ['another way to measure', '"devtools"', '"provided"'],
-    ['a page that is gone', '"sahra/ar":"publicInArabic",', ''],
+    ['a faster processor', '"cpuSlowdownMultiplier":4', '"cpuSlowdownMultiplier":1'],
+    ['a faster network', '"downloadThroughputKbps":1474.56', '"downloadThroughputKbps":9000'],
+    ['a page that is gone', '"sahra/ar":"public",', ''],
   ])('notices %s', (_name, from, to) => {
     expect(changed(from, to)).not.toEqual([]);
+  });
+});
+
+describe('lighthouseTextProblems', () => {
+  const read = (file: string) =>
+    readFileSync(path.join(import.meta.dirname, '../..', file), 'utf8');
+
+  it('accepts the files of the project', () => {
+    expect(lighthouseTextProblems(read)).toEqual([]);
+  });
+
+  it.each([
+    ['tooling/check-lighthouse.ts', '{ ...phone, port,', '{ ...phone, throttling: {}, port,'],
+    ['package.json', 'turbo run lighthouse"', 'turbo run lint"'],
+    ['.github/workflows/ci.yml', '      - run: pnpm lighthouse', '      # - run: pnpm lighthouse'],
+    ['.github/workflows/ci.yml', 'needs: [gates, lighthouse]', 'needs: [gates]'],
+    ['.github/workflows/ci.yml', 'if: always()', 'if: success()'],
+    ['.github/workflows/ci.yml', '"$LIGHTHOUSE" = success', '"$LIGHTHOUSE" != x'],
+  ])('notices in %s that "%s" became "%s"', (file, from, to) => {
+    expect(read(file)).toContain(from);
+    const changed = (name: string) => (name === file ? read(name).replace(from, to) : read(name));
+    expect(lighthouseTextProblems(changed)).toEqual([expect.stringContaining(`${file}: `)]);
   });
 });

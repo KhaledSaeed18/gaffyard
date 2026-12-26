@@ -17,6 +17,14 @@ import { modeAttributes } from '@/shared/theme/color-mode';
 import { InlineScript } from '@/shared/theme/inline-script';
 
 const styles = stylex.create({
+  // Everything in the colours of the mode follows this: Astryx's `Theme`, its tokens and the browser.
+  root: {
+    colorScheme: {
+      default: 'light dark',
+      ':is([data-gy-mode="light"])': 'light',
+      ':is([data-gy-mode="dark"])': 'dark',
+    },
+  },
   // `Theme` has the colours of a theme but does not paint the page with them.
   page: { backgroundColor: colorVars['--color-background-body'] },
   // The optional ligatures of the Arabic font put letters on top of each other. The joining of letters
@@ -64,6 +72,7 @@ export default async function RootLayout({ children }: LayoutProps<'/[tenant]/[l
       dir={dir}
       data-astryx-theme={theme.name}
       {...modeProps}
+      {...stylex.props(styles.root)}
       suppressHydrationWarning
     >
       <head>
@@ -71,9 +80,7 @@ export default async function RootLayout({ children }: LayoutProps<'/[tenant]/[l
       </head>
       <body {...stylex.props(styles.page, locale === 'ar' && styles.arabic)}>
         <AstryxStrings locale={locale}>
-          <Providers theme={theme} defaultMode={defaultMode}>
-            {children}
-          </Providers>
+          <Providers theme={theme}>{children}</Providers>
         </AstryxStrings>
       </body>
     </html>

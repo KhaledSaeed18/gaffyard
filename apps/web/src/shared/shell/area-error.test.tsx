@@ -1,7 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { reportError } from '@/shared/reporting/report-error';
 import { AreaError } from './area-error';
 import { ErrorTextsProvider } from './error-texts';
+
+vi.mock('@/shared/reporting/report-error', () => ({ reportError: vi.fn() }));
 
 const texts = {
   title: 'It broke',
@@ -37,6 +40,12 @@ it('shows nothing of the error itself', async () => {
   for (const secret of ['orders', '42119', 'Reference', 'area-error', ' at ']) {
     expect(shown).not.toContain(secret);
   }
+});
+
+it('reports the error', async () => {
+  const error = new Error('x');
+  await show(error);
+  expect(reportError).toHaveBeenCalledWith(error);
 });
 
 it('shows the id that the API gave, for the support', async () => {

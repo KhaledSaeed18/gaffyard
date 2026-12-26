@@ -14,7 +14,8 @@ Run from the repository root:
 
 | Command | What it does |
 |---|---|
-| `pnpm check` | Every quality gate, as in CI. Run it before each commit |
+| `pnpm check` | Every quality gate but Lighthouse. Run it before each commit |
+| `pnpm lighthouse` | Loading times of the production build on a slowed-down phone. CI requires both |
 | `pnpm dev` | Development server on http://localhost:3300 |
 | `pnpm test` | Unit and browser tests with the coverage gate |
 | `pnpm lint`, `pnpm format` | Biome check; Biome with fixes applied |
