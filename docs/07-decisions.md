@@ -1361,6 +1361,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | Public pages | performance 0.9, others 1 | 2.5 s | 300 ms | 0.1 |
   | Other pages | performance 0.85, others 1, no search score | 2.5 s | 300 ms | 0.1 |
 
+- **The gate reports how fast the machine was, and does not judge it.** For each page and run it prints the model and the number of cores of the processor, Lighthouse's own benchmark (`benchmarkIndex`), the slowdown, the work of the main thread and the longest task: for a person in the summary, and as one line of JSON for each run, which starts with `lighthouse-run`. The slowdown of 4 is relative to the machine, and those of GitHub are not equally fast, so the same page gets another blocking time on another machine. Without these numbers a log does not show whether the page or the machine was slow.
 - **No page has limits of its own.** The first runs in CI failed for Sahra, with an LCP of 6.7 to 7.7 s. That was a defect of this project and not of the limits, with two causes. The provider of the colour mode made React render the page again (DEC-20), and the default variant of `AppShell` did so in the portal on phones (DEC-52). If a page cannot meet a limit one day, the only way is an exception with a name: the page, the value, the reason and a date after which it fails. It must also fail when it is no longer needed, and a person decides on it.
 - **A list page has its title and its filters in the HTML of the server.** The first version of this record said that the list of the Locations cannot pass, because its data is in the browser. That was wrong: only the rows are. The page had `Suspense` around the whole screen, so the server sent a skeleton without a title, and the title, which is what the LCP measures, waited for all scripts: 10.1 seconds in English and 11.1 in Arabic. Now only what reads the address is inside. `Suspense` in the page file, around a screen with the title in it, is not enough: React replaces the title when it starts, and after the font has changed it counts as painted again.
 - **What the first two runs with the list found,** 51952675830 and 51954630164 in CI: performance 0.71 to 0.72 in English and 0.84 in Arabic, blocking time 434 to 452 ms, and in English a layout shift of 0.204. No limit moved; the page did.
@@ -1383,12 +1384,12 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 **Consequences.**
 
 - Interaction to next paint, the third number of P1, cannot be measured without a visitor. The blocking time stands in for it. Nothing is measured on a real phone.
-- The blocking time follows the load of the machine, so CI is the reference. A run on a busy computer can fail there and nowhere else.
+- The blocking time follows the load and the speed of the machine. CI is the reference, but its machines differ too: in PR #7 the home page of Northlight had 48 ms in one run (51962628828) and 140 ms in another (51968183321).
 - The side bar becomes a drawer on a phone when React starts, which shifts the layout by 0.058.
 
 **Evidence.**
 
-- `tooling/lib/lighthouse.test.ts`, `tooling/lib/gate-settings.test.ts`, `tooling/scripts.test.ts`.
+- `tooling/lib/lighthouse.test.ts`, `tooling/lib/host-speed.test.ts`, `tooling/lib/gate-settings.test.ts`, `tooling/scripts.test.ts`.
 - That a red `Lighthouse` and a red `Gates` each make `Check` red was tried in PR #8, in the runs 51874320820 and 51873629805.
 - Measured in CI on 2026-12-26, run 51873629805, medians of three:
 
