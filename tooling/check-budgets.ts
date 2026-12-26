@@ -3,7 +3,7 @@
  * the build lists. Of a prerendered page it adds up the scripts and stylesheets in the HTML, which is
  * what a browser loads first, and the font files that its stylesheets allow for its language; of any
  * other page, the scripts and stylesheets that Next.js's manifests list for it. Scripts that a page
- * loads later, on an interaction, do not count. The numbers here are
+ * loads later, on an interaction, do not count. The budgets are in `lib/page-budgets.ts` and are
  * decisions: raise one only with a new decision record.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -11,7 +11,6 @@ import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import {
-  type Budget,
   budgetProblems,
   firstLoadAssets,
   fontFiles,
@@ -21,25 +20,9 @@ import {
   manifestAssets,
   pageEntries,
 } from './lib/budgets.ts';
+import { budgets } from './lib/page-budgets.ts';
 import { type ProductionServer, startProductionServer } from './lib/production-server.ts';
 import { report } from './lib/repository-files.ts';
-
-// About 5% above the measured size (DEC-37, DEC-42): 256.8 kB JavaScript for the English home page, of
-// which the limit has not changed, 269.1 for the Arabic one, 230.9 for the 404 page and 137.4 for the
-// page of Next.js. For the CSS of the home page that is the size with the heaviest theme preset; the
-// demo tenants are lighter. The manifests do not have the stylesheet of the tenant (about 10 kB), so
-// the CSS of the 404 page is without it, nor the catalogue of Astryx for Arabic (12 kB).
-const budgets: Readonly<Record<string, Budget>> = {
-  '/[tenant]/[locale]': {
-    byLanguage: {
-      en: { js: 264_000, css: 70_000, font: 127_000 },
-      ar: { js: 282_000, css: 70_000, font: 194_000 },
-    },
-  },
-  '/[tenant]/[locale]/[...path]': { js: 242_000, css: 58_500, from: 'manifests' },
-  '/_not-found': { js: 145_000, css: 0, font: 0 },
-  '/_global-error': 'error shell',
-};
 
 const output = '.next';
 const readJson = (file: string): unknown =>

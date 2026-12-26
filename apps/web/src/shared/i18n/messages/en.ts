@@ -7,7 +7,7 @@ export const en = {
     description: 'Cinema and AV equipment from {tenant}.',
   },
   home: {
-    title: 'Cinema and AV equipment rental | {tenant}',
+    title: 'Cinema and AV equipment rental',
     tagline: 'Cinema and AV equipment for rent.',
     exampleRate: 'Example day rate',
     exampleRental:
@@ -16,8 +16,8 @@ export const en = {
   },
   notFound: {
     title: 'Page not found',
-    description: 'Check the address, or start again from the home page.',
-    home: 'Go to the home page',
+    description: 'Check the address, or start again from the start page.',
+    home: 'Go to the start page',
   },
   colorMode: {
     label: 'Color mode',
@@ -27,5 +27,41 @@ export const en = {
   },
   language: {
     label: 'Language',
+  },
+  areas: {
+    storefront: { name: 'Rental house' },
+    account: {
+      name: 'Your account',
+      empty: 'Your quotes, orders and invoices will be here.',
+    },
+    ops: {
+      name: 'Operations',
+      empty: 'Orders, equipment and check-out will be here.',
+    },
+    admin: {
+      name: 'Back office',
+      empty: 'Billing, pricing and settings will be here.',
+    },
+  },
+  navigation: {
+    home: 'Home',
+    account: 'Your account',
+    overview: 'Overview',
+    storefront: 'Public site',
+    ops: 'Operations',
+    admin: 'Back office',
+  },
+  shell: {
+    elsewhere: 'Go to',
+    signedOut: 'You are not signed in.',
+    search: 'Search',
+    noResults: 'Nothing found',
+  },
+  error: {
+    title: 'Something went wrong',
+    description: 'This page could not be shown. Try again, or go back to the start page.',
+    retry: 'Try again',
+    reference: 'Reference:',
+    home: 'Go to the start page',
   },
 } as const;

@@ -8,7 +8,13 @@ const english = {
   exampleRate: 'Example day rate',
   newTab: '(opens in new tab)',
   notFound: 'Page not found',
-  goHome: 'Go to the home page',
+  goHome: 'Go to the start page',
+  areas: { account: 'Your account', ops: 'Operations', admin: 'Back office' },
+  accountText: 'Your quotes, orders and invoices will be here.',
+  signedOut: 'You are not signed in.',
+  error: { title: 'Something went wrong', retry: 'Try again' },
+  overview: 'Overview',
+  search: 'Search',
   modes: { light: 'Light', dark: 'Dark', system: 'System' },
 } as const;
 const arabic = {
@@ -18,7 +24,13 @@ const arabic = {
   exampleRate: 'مثال على سعر الإيجار اليومي',
   newTab: '(يُفتح في علامة تبويب جديدة)',
   notFound: 'الصفحة غير موجودة',
-  goHome: 'الانتقال إلى الصفحة الرئيسية',
+  goHome: 'الانتقال إلى صفحة البداية',
+  areas: { account: 'حسابك', ops: 'العمليات', admin: 'الإدارة' },
+  accountText: 'ستجد هنا عروض الأسعار والطلبات والفواتير الخاصة بك.',
+  signedOut: 'لم تسجّل الدخول.',
+  error: { title: 'حدث خطأ ما', retry: 'إعادة المحاولة' },
+  overview: 'نظرة عامة',
+  search: 'بحث',
   modes: { light: 'فاتح', dark: 'داكن', system: 'حسب النظام' },
 } as const;
 
@@ -49,7 +61,7 @@ export const sites = [
   {
     ...english,
     tenant: northlight,
-    title: 'Cinema and AV equipment rental | Northlight Cine Rental',
+    title: 'Cinema and AV equipment rental · Northlight Cine Rental',
     description: 'Cinema and AV equipment from Northlight Cine Rental.',
     price: '$485.00',
     // The example starts late in the evening in UTC, which is still the day before in the US.
@@ -58,7 +70,7 @@ export const sites = [
   {
     ...english,
     tenant: sahra,
-    title: 'Cinema and AV equipment rental | Sahra Studio Rentals',
+    title: 'Cinema and AV equipment rental · Sahra Studio Rentals',
     description: 'Cinema and AV equipment from Sahra Studio Rentals.',
     price: 'AED 485.00',
     rental: 'A rental of 3 days from January 4, 2027 costs AED 485.00 for each day.',
@@ -66,12 +78,14 @@ export const sites = [
   {
     ...arabic,
     tenant: sahra,
-    title: 'تأجير معدات السينما والصوت والصورة | Sahra Studio Rentals',
+    title: 'تأجير معدات السينما والصوت والصورة · Sahra Studio Rentals',
     description: 'معدات السينما والصوت والصورة من Sahra Studio Rentals.',
     price: '485.00 د.إ.',
     rental: 'الاستئجار لمدة 3 أيام ابتداءً من 4 يناير 2027 يكلّف 485.00 د.إ. عن كل يوم.',
   },
 ] as const;
+
+export const areas = ['account', 'ops', 'admin'] as const;
 
 /** The text of a page without the invisible marks around an amount, and with plain spaces. */
 export const plainText = (text: string) =>
@@ -96,7 +110,8 @@ export function collectProblems(page: Page): string[] {
 export async function expectHydrated(page: Page) {
   await expect(async () => {
     const hydrated = await page
-      .locator('h1')
+      // Next.js keeps the page before this one in the document, hidden.
+      .locator('h1:visible')
       .evaluate((heading) => Object.keys(heading).some((key) => key.startsWith('__react')));
     expect(hydrated).toBe(true);
   }).toPass();

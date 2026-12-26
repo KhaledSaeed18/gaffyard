@@ -1,9 +1,19 @@
 import { cookies } from 'next/headers';
 
-// Only the file next to this one may write a cookie this way.
+// Only the file next to this one may use a cookie this way.
 export const store = (mode: string) => {
   document.cookie = `other=${mode}`; // expect: noDocumentCookie
 };
+
+export function read() {
+  const { cookie } = document; // expect: no-document-cookie
+  const { cookie: renamed } = window.document; // expect: no-document-cookie
+  const all = [document.cookie, cookie, renamed]; // expect: no-document-cookie
+  return [...all, window.document.cookie, document['cookie']]; // expect: no-document-cookie, no-document-cookie
+}
+
+// Allowed: something else with that name.
+export const nameOf = (request: { cookie: string }) => [request.cookie, document.title];
 
 export function storeInCookieStore(value: string) {
   cookieStore.set('x', value); // expect: noRestrictedGlobals

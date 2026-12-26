@@ -49,9 +49,9 @@ describe('pictureSettingProblems', () => {
 
   it('counts the pictures that the lists make', () => {
     expect(pictureSettingProblems({ ...settings, pagePictures: 35 })).toContainEqual(
-      expect.stringContaining('expected "pagePictures: 36"'),
+      expect.stringContaining('expected "pagePictures: 54"'),
     );
-    expect(new Set(settings.pictureFiles('linux')).size).toBe(72);
+    expect(new Set(settings.pictureFiles('linux')).size).toBe(90);
   });
 });
 
@@ -74,7 +74,11 @@ describe('pictureConfigProblems', () => {
 
   it.each([
     ['vitest.config.ts', '...vitestPictures,', ''],
-    ['vitest.config.ts', "'{apps,packages}/*/vitest.config.ts'", "'apps/*/vitest.config.ts'"],
+    [
+      'vitest.config.ts',
+      "'{apps,packages}/*/vitest{,.browser}.config.ts'",
+      "'apps/*/vitest.config.ts'",
+    ],
     [webConfig, '...playwrightPictures,', ''],
     [webConfig, "testMatch: 'visual.spec.ts',", "testMatch: 'none.ts',"],
     [webConfig, "testMatch: 'visual.spec.ts',", "// testMatch: 'visual.spec.ts',"],
@@ -171,6 +175,6 @@ describe('pictureFileProblems', () => {
   });
 
   it('notices a large picture', () => {
-    expect(pictureFileProblems(files, () => 200_001)).toHaveLength(144);
+    expect(pictureFileProblems(files, () => 200_001)).toHaveLength(180);
   });
 });

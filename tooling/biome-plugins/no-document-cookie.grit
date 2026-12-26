@@ -1,0 +1,18 @@
+// DEC-35. `noDocumentCookie` covers only an assignment. Reading throws where the browser refuses cookies,
+// as in a sandboxed frame, and an error above the pages takes all of them down.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsStaticMemberExpression(object=$document, member=$name) where { $name <: r"^cookie$" },
+  JsComputedMemberExpression(object=$document, member=$name) where {
+    $name <: r"^[\"']cookie[\"']$"
+  },
+  JsVariableDeclarator(id=$pattern, initializer=$source) where {
+    $pattern <: JsObjectBindingPattern() where { $pattern <: contains `cookie` as $name },
+    $source <: contains r"^(?:(?:globalThis|window|self)\.)?document$" as $document
+  }
+} where {
+  $document <: r"^(?:(?:globalThis|window|self)\.)?document$",
+  register_diagnostic(span=$name, message="[no-document-cookie] Only shared/theme/color-mode-cookie.ts reads and writes a cookie, because the browser may refuse it (DEC-35).", severity="error")
+}

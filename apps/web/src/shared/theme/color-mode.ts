@@ -15,7 +15,8 @@ export function readColorMode(cookies: string): ColorMode | undefined {
 }
 
 /**
- * What Astryx's root `Theme` sets on `<html>` for a mode; "system" is the absence of both. The second
- * attribute is private to Astryx, and the end-to-end tests compare it with what `Theme` sets.
+ * The attributes of `<html>` for a mode; "system" is the absence of both. The first is ours: the root
+ * layout has a `color-scheme` for it, which Astryx's `Theme` follows. The second is private to Astryx.
+ * `Theme` sets it too, but only after it has started, and the end-to-end tests compare the two.
  */
-export const modeAttributes = ['data-theme', 'data-astryx-scheme'] as const;
+export const modeAttributes = ['data-gy-mode', 'data-astryx-scheme'] as const;

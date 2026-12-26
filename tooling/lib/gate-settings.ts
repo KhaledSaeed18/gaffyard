@@ -70,6 +70,45 @@ const agreedTurboSettings: readonly string[] = [
   'tasks.test:e2e.inputs: $TURBO_DEFAULT$, .env*',
   'tasks.pictures:update.dependsOn: build',
   `tasks.pictures:update.env: ${deploymentVariables}`,
+  'tasks.lighthouse.dependsOn: build',
+  `tasks.lighthouse.env: ${deploymentVariables}`,
+  'tasks.lighthouse.inputs: $TURBO_DEFAULT$, .env*',
+];
+
+/** The limits of `lighthouse.ts` (DEC-56). A looser number needs a decision, as in the budgets. */
+const agreedLighthouseSettings: readonly string[] = [
+  'runs: 3',
+  'phone.formFactor: mobile',
+  'phone.screenEmulation.mobile: true',
+  'phone.screenEmulation.width: 412',
+  'phone.screenEmulation.height: 823',
+  'phone.screenEmulation.deviceScaleFactor: 1.75',
+  'phone.screenEmulation.disabled: false',
+  'phone.throttlingMethod: devtools',
+  'phone.throttling.requestLatencyMs: 562.5',
+  'phone.throttling.downloadThroughputKbps: 1474.56',
+  'phone.throttling.uploadThroughputKbps: 675',
+  'phone.throttling.cpuSlowdownMultiplier: 4',
+  'phone.throttling.rttMs: 150',
+  'phone.throttling.throughputKbps: 1638.4',
+  'limits.public.atLeast.performance: 0.9',
+  'limits.public.atLeast.accessibility: 1',
+  'limits.public.atLeast.best-practices: 1',
+  'limits.public.atLeast.seo: 1',
+  'limits.public.atMost.largest-contentful-paint: 2500',
+  'limits.public.atMost.total-blocking-time: 300',
+  'limits.public.atMost.cumulative-layout-shift: 0.1',
+  'limits.private.atLeast.performance: 0.85',
+  'limits.private.atLeast.accessibility: 1',
+  'limits.private.atLeast.best-practices: 1',
+  'limits.private.atMost.largest-contentful-paint: 2500',
+  'limits.private.atMost.total-blocking-time: 300',
+  'limits.private.atMost.cumulative-layout-shift: 0.1',
+  'pages.northlight/en: public',
+  'pages.sahra/en: public',
+  'pages.sahra/ar: public',
+  'pages.northlight/en/ops: private',
+  'pages.sahra/ar/account: private',
 ];
 
 /** `pnpm check` runs every task, and only through `turbo run`, where one failure fails the command. */
@@ -104,6 +143,34 @@ export function turboProblems(config: unknown): string[] {
     /^(?:global\w+|tasks\..+\.(?:inputs|dependsOn|env|passThroughEnv|outputs)): /.test(line),
   );
   return agreedListProblems('turbo.json', found, agreedTurboSettings, listedIn);
+}
+
+export function lighthouseProblems(config: unknown): string[] {
+  const file = 'tooling/lib/lighthouse.ts';
+  return agreedListProblems(file, settingLines(config), agreedLighthouseSettings, listedIn);
+}
+
+/**
+ * Text without which Lighthouse would measure something else, or nothing.
+ */
+const agreedText: Readonly<Record<string, readonly string[]>> = {
+  'tooling/check-lighthouse.ts': [
+    "lighthouse(url, { ...phone, port, onlyCategories, logLevel: 'error' })",
+    'const { limits, pages, phone, runs } = lighthouseSettings;',
+  ],
+  'package.json': [
+    '"lighthouse": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight turbo run lighthouse",',
+  ],
+  'apps/web/package.json': ['"lighthouse": "node ../../tooling/check-lighthouse.ts",'],
+};
+
+export function lighthouseTextProblems(read: (file: string) => string): string[] {
+  return Object.entries(agreedText).flatMap(([file, texts]) => {
+    const content = read(file).replace(/^\s*\/\/.*\n/gm, '');
+    return texts
+      .filter((text) => !content.includes(text))
+      .map((text) => `${file}: expected the text \`${text.trim()}\` (${listedIn})`);
+  });
 }
 
 /** A second configuration in a package would change the settings of its tasks. */

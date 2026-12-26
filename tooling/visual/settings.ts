@@ -55,7 +55,7 @@ export const picturePlatforms = ['linux', 'darwin'] as const;
 export const pictureModes = ['light', 'dark'] as const;
 
 /** Name of each page and its path below the language. */
-export const picturePages = { home: '', 'not-found': '/not-a-page' } as const;
+export const picturePages = { home: '', ops: '/ops', 'not-found': '/not-a-page' } as const;
 /** Tenant and language, as in `apps/web/e2e/sites.ts`. */
 export const pictureSites = ['northlight-en', 'sahra-en', 'sahra-ar'] as const;
 /** The three widths of rule U12. The first two have a coarse pointer, for which controls are larger. */

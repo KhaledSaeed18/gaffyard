@@ -1,5 +1,6 @@
 import { devices, expect, type Page, test } from '@playwright/test';
 import {
+  areas,
   choose,
   collectProblems,
   expectHydrated,
@@ -50,7 +51,7 @@ for (const site of sites) {
     await expect(page.locator('html')).toHaveAttribute('lang', locale);
     await expect(page.locator('html')).toHaveAttribute('dir', site.dir);
     await expect(page.getByRole('heading', { level: 1, name: site.notFound })).toBeVisible();
-    await expect(page).toHaveTitle(tenant.name);
+    await expect(page).toHaveTitle(`${site.notFound} · ${tenant.name}`);
     await page.getByRole('link', { name: site.goHome }).click();
     await expect(page).toHaveURL(home);
     await expect(page.getByRole('heading', { level: 1, name: tenant.name })).toBeVisible();
@@ -112,7 +113,7 @@ test('the language switch keeps the page and the colour mode', async ({ page, co
     const html = page.locator('html');
     await expect(html).toHaveAttribute('lang', locale);
     await expect(html).toHaveAttribute('dir', dir);
-    await expect(html).toHaveAttribute('data-theme', 'light');
+    await expect(html).toHaveAttribute('data-gy-mode', 'light');
     await expect(html).toHaveAttribute('data-astryx-theme', `tenant-sahra-${locale}`);
     await expect(page.locator('body')).toHaveCSS('background-color', sahra.background.light);
   }
@@ -127,7 +128,8 @@ test('a tenant with one language has no language switch', async ({ page }) => {
 
 /** Stands in for a pseudo-locale: a text that comes from no catalogue stays in Latin letters. */
 test('everything on an Arabic page is Arabic', async ({ page }) => {
-  for (const path of ['/ar', '/ar/not-a-page']) {
+  const shells = areas.flatMap((area) => [`/ar/${area}`, `/ar/${area}/not-a-page`]);
+  for (const path of ['/ar', '/ar/not-a-page', ...shells]) {
     await page.goto(`${sahra.origin}${path}`);
     await expectHydrated(page);
     const texts = await page.evaluate(() => {

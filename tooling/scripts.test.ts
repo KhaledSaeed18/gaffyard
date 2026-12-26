@@ -92,6 +92,7 @@ describe('check-suppressions', () => {
 describe('check-repository', () => {
   beforeEach(() => {
     copy('tooling/check-repository.ts', 'tooling/lib', 'tooling/visual');
+    copy('tooling/check-lighthouse.ts', '.github/workflows/ci.yml');
     copy('vitest.config.ts', 'apps/web/package.json', 'apps/web/playwright.config.ts');
     copy('packages/ui/package.json', 'packages/ui/vitest.config.ts');
     copy('biome.json', 'knip.json', 'package.json', 'pnpm-workspace.yaml', 'turbo.json');
@@ -123,11 +124,22 @@ describe('check-repository', () => {
     ['package.json', '{ "scripts": { "check": "turbo run lint" } }'],
     ['packages/ui/package.json', '{ "knip": { "ignore": ["**"] } }'],
     ['turbo.json', '{ "tasks": { "//#themes": { "inputs": ["package.json"] } } }'],
+    ['.github/workflows/ci.yml', 'jobs: {}'],
     ['apps/web/playwright.config.ts', 'export default {};'],
     ['apps/web/e2e/visual.spec.ts', 'const options = { maxDiffPixels: 100 };'],
     ['packages/ui/test/pictures/linux/gone-sahra-dark.png', ''],
   ])('fails for %s with %j', (file, content) => {
     write(file, content);
+    const { status, output } = run('check-repository.ts');
+    expect(output).toContain(`${file}: `);
+    expect(status).toBe(1);
+  });
+
+  it('fails for a looser limit of Lighthouse', () => {
+    const file = 'tooling/lib/lighthouse.ts';
+    const text = readFileSync(path.join(root, file), 'utf8');
+    const limit = "'largest-contentful-paint': 2500";
+    write(file, text.replace(limit, "'largest-contentful-paint': 4000"));
     const { status, output } = run('check-repository.ts');
     expect(output).toContain(`${file}: `);
     expect(status).toBe(1);
@@ -205,6 +217,13 @@ describe('check-budgets', () => {
     `@font-face{font-family:F;src:url(media/a.woff2)}/*${css.replaceAll('*', '')}*/`;
   const home = '/[tenant]/[locale]';
   const notFound = `${home}/[...path]`;
+  const areas = ['account', 'ops', 'admin'].map((area) => `${home}/${area}`);
+  const pagesOfAreas = areas.flatMap((area) =>
+    ['en', 'ar'].map((lang) => ({ area, lang, page: area.replace(home, `/a/${lang}`) })),
+  );
+  /** Every route that has a budget. */
+  const known = [home, notFound, ...areas, ...areas.map((area) => `${area}/[...path]`)];
+  known.push('/_not-found', '/_global-error');
 
   /** What the build writes about its pages, with the scripts and stylesheets that each one loads. */
   function writePages(...routes: readonly string[]) {
@@ -231,13 +250,14 @@ describe('check-budgets', () => {
   beforeEach(() => {
     copy('tooling/check-budgets.ts', 'tooling/lib');
     write('.next/BUILD_ID', 'id');
-    writePages(home, notFound, '/_not-found', '/_global-error');
+    writePages(...known);
     write(
       '.next/prerender-manifest.json',
       JSON.stringify({
         routes: {
           '/a/en': { srcRoute: home },
           '/a/ar': { srcRoute: home },
+          ...Object.fromEntries(pagesOfAreas.map(({ page, area }) => [page, { srcRoute: area }])),
           '/_not-found': { srcRoute: '/_not-found' },
           '/_global-error': { srcRoute: '/_global-error' },
         },
@@ -254,6 +274,9 @@ describe('check-budgets', () => {
     write('.next/static/a.css', withFont(random(1000)));
     write('.next/server/app/a/en.html', html('a'));
     write('.next/server/app/a/ar.html', html('a', 'ar'));
+    for (const { page, lang } of pagesOfAreas) {
+      write(`.next/server/app${page}.html`, html('a', lang));
+    }
     write('.next/server/app/a/en/[...path].html', errorShell);
     write(`.next/server/app${home}.html`, '');
     write('.next/server/app/_not-found.html', '<html><script src="/_next/static/a.js"></script>');
@@ -286,8 +309,8 @@ describe('check-budgets', () => {
   });
 
   it.each([
-    ['a script', '.next/static/a.js', 300_000, '/a/en: '],
-    ['a script that only the manifests have', '.next/static/page.js', 300_000, `${notFound}: `],
+    ['a script', '.next/static/a.js', 500_000, '/a/en: '],
+    ['a script that only the manifests have', '.next/static/page.js', 500_000, `${notFound}: `],
     ['a stylesheet', '.next/static/a.css', 80_000, '/a/en: '],
     ["a tenant's stylesheet", 'theme.css', 80_000, '/a/en: '],
     ['a font', '.next/static/media/a.woff2', 200_000, '/a/ar: '],
@@ -307,7 +330,7 @@ describe('check-budgets', () => {
   });
 
   it('fails for a static page without a budget', () => {
-    writePages(home, notFound, '/_not-found', '/_global-error', '/[tenant]/[locale]/static');
+    writePages(...known, '/[tenant]/[locale]/static');
     write('.next/server/app/[tenant]/[locale]/static.html', html('a'));
     const { status, output } = run('check-budgets.ts');
     expect(output).toContain('/[tenant]/[locale]/static: has no budget');
@@ -316,7 +339,7 @@ describe('check-budgets', () => {
 
   // Nothing but the list of pages mentions it: it has no HTML and is not in the prerender manifest.
   it('fails for a page rendered on request without a budget', () => {
-    writePages(home, notFound, '/_not-found', '/_global-error', '/[tenant]/[locale]/dynamic');
+    writePages(...known, '/[tenant]/[locale]/dynamic');
     const { status, output } = run('check-budgets.ts');
     expect(output).toContain('/[tenant]/[locale]/dynamic: has no budget');
     expect(status).toBe(1);
@@ -455,7 +478,7 @@ require('node:fs').cpSync('artifact', process.argv.at(-1), { recursive: true, ve
   it('replaces the pictures, each time it runs', () => {
     expect(download()).toMatchObject({
       status: 0,
-      output: expect.stringContaining('72 pictures copied'),
+      output: expect.stringContaining('90 pictures copied'),
     });
     expect(contentOf('gh-arguments').toString()).toBe('run download 42');
     expect(contentOf(first)).toEqual(png);

@@ -42,6 +42,7 @@ const agreedSettings: readonly string[] = [
   'picturePlatforms: linux, darwin',
   'pictureModes: light, dark',
   'picturePages.home: ',
+  'picturePages.ops: /ops',
   'picturePages.not-found: /not-a-page',
   'pictureSites: northlight-en, sahra-en, sahra-ar',
   'pictureScreens.phone.width: 360',
@@ -62,7 +63,7 @@ const agreedSettings: readonly string[] = [
   'showcaseWidths.status-badge-showcase: 800',
   'showcaseLooks: northlight, sahra',
   // How many pictures the lists above make.
-  'pagePictures: 36',
+  'pagePictures: 54',
   'showcasePictures: 36',
 ];
 
@@ -98,7 +99,7 @@ const agreedText: Readonly<Record<string, readonly string[]>> = {
   'package.json': ['"test": "vitest run --coverage",'],
   'vitest.config.ts': [
     '...vitestPictures,',
-    "projects: ['{apps,packages}/*/vitest.config.ts', 'tooling/vitest.config.ts'],",
+    "projects: ['{apps,packages}/*/vitest{,.browser}.config.ts', 'tooling/vitest.config.ts'],",
   ],
   'apps/web/package.json': ['"test:e2e": "playwright test",'],
   'apps/web/playwright.config.ts': [

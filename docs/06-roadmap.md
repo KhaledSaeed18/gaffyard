@@ -27,7 +27,8 @@ The work after the spikes is delivered as five PRs in this order, and one that w
 | 3 (done) | Internationalisation and right-to-left (DEC-38 to DEC-42) | 6, with the search for Latin letters on Arabic pages in place of a pseudo-locale (DEC-39) |
 | 4 | Mock API, data layer and the Locations reference slice | 8 (the full mock API), 11 |
 | Alongside 4 and 5 (done) | The other shared components (DEC-48) and visual regression (DEC-49 to DEC-51) | 9 |
-| 5 | App shells and mock sign-in | 5, 7 |
+| 5 | App shells, error pages and the Lighthouse gate (DEC-52 to DEC-56) | 5 |
+| 6 | Mock sign-in | 7 |
 
 What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
 
@@ -35,8 +36,8 @@ What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
 |---|---|
 | Bundle size budgets | Done in PR 2 (DEC-37) |
 | Contract tests | PR 4 |
-| Visual regression | Done in a PR of its own (DEC-49), for the home page, the 404 page and the components. PR 4 and PR 5 add their pages (doc 05, section 8) |
-| Lighthouse budgets | PR 5, when the shells exist |
+| Visual regression | Done in a PR of its own (DEC-49), for the home page, the 404 page and the components; PR 5 added operations. PR 4 adds its pages (doc 05, section 8) |
+| Lighthouse budgets | Done in PR 5 (DEC-56), as a command and a job of its own |
 | Preview deployments | As soon as the owner has authorised Vercel; not tied to a PR |
 | Branch protection on `main` | The owner's repository setting |
 
@@ -48,24 +49,44 @@ Risks for the next PRs:
 - **PR 4, messages in client components:** they get their texts as props. If a form needs too many, a `NextIntlClientProvider` adds about 12.3 kB of JavaScript (DEC-39). Rendered by a server component, it inherits **all** messages, so always pass it only the namespace of the feature. It does not inherit `onError`, so set that too.
 - **PR 4, validation messages:** those of Zod in `packages/contracts` are English. Map the code of an issue to a message key and never show `issue.message`. Decide in the same way how the `title` of a problem in `app/api` relates to rule I1.
 - **PR 4, dates in the browser:** Astryx's `Timestamp` uses the time zone of the visitor unless it gets `timezoneID`. Pass the zone of the tenant, and the locale with its digits (DEC-40).
-- **PR 4, budgets:** keep the query client out of the root layout. The English home page has about 7 kB of JavaScript left.
-- **PR 5, budgets:** settle the budget of the shells first. They add to the JavaScript of every page, and about 7 kB are left in English and 13 kB in Arabic. `SegmentedControl` alone added 53 kB to the home page, because it brings Astryx's gesture and motion code.
-- **PR 5, language switch:** in a shell it must keep the path and the query string, because filters live in the URL. Today's switch is a server component that gets its page as a prop. It drops the query string and is proven on `/` only. `usePathname` sees the public path in the browser and the rewritten one while Next.js prerenders; compare the two before React starts.
+- **PR 4, budgets:** keep the query client out of the root layout. Each area has a budget of its own (DEC-52).
+- **Every PR with a page:** add the page to `PagePath` and `routes` in `shared/lib/routes.ts`, to `navigation` in `shared/shell/areas.ts` with its text in both catalogues, and give its route a budget. The shell has the landmark `main` and the padding already. A page with a param that the build does not know needs `export const instant = false` (DEC-53).
+- **PR 6, mock sign-in (item 7)** waits for PR 4, because the users, their roles and the session are data of the mock API, and the API takes the tenant and the permissions from the session. Nothing of it is in PR 5: the side bar says that nobody is signed in, and there is no `AuthPort`, because no component needs one yet (DEC-32). The steps:
+  1. `contracts`: the schemas of the session and of the permission keys, and the endpoints to sign in, sign out and switch the account.
+  2. `mock-api`: seeded users for each role of both tenants, the session in the store, and `401` and `403` in the handlers. The service worker cannot see an `httpOnly` cookie, so the session needs another carrier in this phase; decide which one.
+  3. `shared/auth`: `AuthPort`, its mock adapter, `can()` and `<Can>`.
+  4. The route group `(auth)` with a form in the shell of the storefront, and in the shells the name and the menu of the user in place of the sentence.
+  5. The navigation takes the permission of each item from `areas.ts`; the proxy redirects a visitor without a session. The API stays the authority.
+
+  Before the first signed-in page is merged, **all** of these must hold:
+
+  1. No content of a user in static HTML or in a shared cache. The pages of the portal, operations and back office are prerendered today and sent with `s-maxage=2592000`, which is safe only while they hold nothing personal. What belongs to a user is rendered per request or fetched in the browser, with `private, no-store`. The redirects of the proxy have `no-store` too.
+  2. `demoPermissions` of the Locations slice is replaced everywhere at once: in its four pages, in `mock-route.server.ts` and in `mock-worker.ts`.
+  3. One central place handles a `401`.
+  4. The query cache is emptied on sign-out and on a switch of the account.
+  5. `returnTo` is accepted only as a path of the same site. `//host` and `/\host` are not.
+  6. Server Actions have no root params, so tenant and locale are passed to them and validated there (DEC-38).
+  7. The service worker and the proxy can both read the carrier of the session.
+  8. The pages for signing in have budgets of their own.
+- **Merge of the Locations slice (PR 4) and the shells (PR 5).** Whichever comes second does this:
+  1. `LocationsFrame` gives up `role="main"` and its outer padding, which the shell has.
+  2. Locations goes into `routes`, `navigation`, both catalogues, the budgets and the list of the pictures.
+  3. The pages of `[locationId]` need `export const instant = false` (DEC-53). Think again about that setting for every page with a param before the first `orders/[id]`.
+  4. Astryx's `LayerProvider` goes around the content of `WorkspaceShell`, because the slice shows toasts in four components.
+  5. The data provider and the button that resets the demo data move into the layout of the back office and are loaded on demand. They never go into the shell of the storefront.
 - **PR 5, Server Actions:** `getTranslations` does not work in them, because they have no root params (DEC-38). An action returns a code, or builds a translator from `intlConfig` with a validated locale.
-- **PR 5, pages:** there is no `error.tsx` yet. It must be localised, and the first page that formats data at run time cannot do without it (DEC-39). Also, the page titles need a template with the name of the tenant.
 - **PR 4, root files:** the proxy redirects `/mockServiceWorker.js` to `/en/mockServiceWorker.js`, so the worker will not start. Each file at the root must be left out of the matcher when it is added; the same holds for `robots.txt`, `sitemap.xml`, the web app manifest and `/.well-known/`. The API prefix is left out already.
 - **PR 4, service worker file:** leave `/mockServiceWorker.js` out of the matcher with an exact match. The file is generated, so it needs an agreed exception in `biome.json`.
 - **PR 4, tenant records:** the handlers never import the records in `packages/mock-api/src/tenants.ts`, which must not reach the browser (DEC-36). The server layout passes the record of the current tenant as a prop, and the browser builds the mock API from it, as in `createMockApi({ tenant })`.
 - **PR 4 and PR 5, pictures:** a page in the list is compared for every site, mode and width: 36 new pictures for the two systems (doc 05, section 8). It needs a fixed clock and a fixed seed. A page behind sign-in needs a setup project in Playwright that saves the `storageState`, as a dependency of the project `visual`. `pictures:update` in `apps/web` runs with `--no-deps`, which would leave that project out, so change the command then.
 - **PR 4, budgets of the table:** in a measurement in review, one page with `DataTable` in the build raised the JavaScript of the **home page** from 256.7 to 271.9 kB, because the bundler split the shared code in another way. Decide on the budget with the first list.
-- **PR 5, focus after navigation:** `PageHeader` takes a `ref` for its title, which can then take the focus (rule I5).
 - **PR 4, imports:** `mock-api-allowed-imports` does not allow MSW and Faker. Allow them with a decision, or keep MSW in `apps/web`.
 - **PR 4, paths:** the handlers match the prefix of the real API only, `/api/v1/`, so that `/api/tenant-theme/` still reaches the server. `app/api/[...path]` stays dynamic and answers with `no-store`.
 - **PR 4, mock API:** MSW under the Content-Security-Policy is untested, and the policy has no report endpoint.
 - **Storefront, structured data:** JSON-LD needs an inline script. Write one `JsonLd` component that escapes `<`, with an agreed exception of its own like that of DEC-35.
 - **Vercel previews:** the project must expose the system environment variables, and `VERCEL_URL` does not work with standard deployment protection.
 
-The Locations slice is complete only after PR 5, which adds the back-office shell it lives in and the signed-in roles its permissions are checked against.
+The Locations slice is complete only after PR 5, which adds the back-office shell it lives in, and PR 6, which adds the signed-in roles its permissions are checked against.
 
 Exit criteria: every CI gate is green on the reference slice; spike results recorded; bundle and Lighthouse baselines stored as budgets; a new contributor (or agent) can build a second CRUD slice by following the docs alone.
 

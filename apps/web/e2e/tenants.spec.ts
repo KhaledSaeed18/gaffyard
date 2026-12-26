@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
-import { choose, collectProblems, northlight, sahra, sites } from './sites';
+import { areas, choose, collectProblems, northlight, sahra, sites } from './sites';
 
 for (const { tenant, locale, dir, title, price, exampleRate, modes } of sites) {
   const { name, origin, accent } = tenant;
@@ -31,10 +31,11 @@ for (const { tenant, locale, dir, title, price, exampleRate, modes } of sites) {
       context,
     }) => {
       await choose(colorScheme, context, origin);
-      for (const url of [home, `${home}/not-a-page`]) {
+      const shells = areas.flatMap((area) => [`${home}/${area}`, `${home}/${area}/not-a-page`]);
+      for (const url of [home, `${home}/not-a-page`, ...shells]) {
         await page.goto(url);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-        await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+        await expect(page.locator('html')).toHaveAttribute('data-gy-mode', colorScheme);
         await page.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core') });
         const violations = await page.evaluate(async () => {
           const results = await window.axe.run();
@@ -51,8 +52,14 @@ for (const { tenant, locale, dir, title, price, exampleRate, modes } of sites) {
     const reports = collectProblems(page);
     await page.goto(home, { waitUntil: 'networkidle' });
     await page.getByRole('radio', { name: modes.dark }).check();
+    for (const area of areas) {
+      await page.goto(`${home}/${area}`, { waitUntil: 'networkidle' });
+      await page.getByRole('radio', { name: modes.light }).check();
+    }
     expect(reports).toEqual([]);
-    await page.goto(`${home}/not-a-page`, { waitUntil: 'networkidle' });
+    for (const path of ['not-a-page', ...areas.map((area) => `${area}/not-a-page`)]) {
+      await page.goto(`${home}/${path}`, { waitUntil: 'networkidle' });
+    }
     // The browser itself reports the status of the page.
     expect(reports.filter((text) => !text.includes('status of 404'))).toEqual([]);
   });
@@ -64,7 +71,7 @@ test('the Host header selects the tenant, and an unknown host gets the default o
   const titleFor = async (host: string) => {
     const response = await request.get('/en', { headers: { host } });
     expect(response.status(), host).toBe(200);
-    return /<title>[^<]* \| ([^<]*)/.exec(await response.text())?.[1];
+    return /<title>[^<]* · ([^<]*)/.exec(await response.text())?.[1];
   };
   expect(await titleFor('sahra.gaffyard.example')).toBe(sahra.name);
   expect(await titleFor('SAHRA.gaffyard.example:8080')).toBe(sahra.name);

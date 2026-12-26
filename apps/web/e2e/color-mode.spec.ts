@@ -42,8 +42,26 @@ async function recordFrames(page: Page) {
       requestAnimationFrame(record);
     };
     requestAnimationFrame(record);
-  }, `${modeSwitch}, ${announcer}, script`);
+    // A `template` is never painted. React leaves one where the browser has to add the query.
+  }, `${modeSwitch}, ${announcer}, script, template`);
 }
+/**
+ * Holds back every script, so the page is what the static HTML and its inline script make of it. Then
+ * they arrive one after another, as on a slow network: React starts while some are still missing.
+ */
+async function holdBackScripts(page: Page) {
+  const { promise: scriptsAllowed, resolve: allowScripts } = Promise.withResolvers<void>();
+  let count = 0;
+  await page.route('**/*.js*', async (route) => {
+    count += 1;
+    const position = count;
+    await scriptsAllowed;
+    await new Promise((resolve) => setTimeout(resolve, position * 60));
+    await route.continue();
+  });
+  return allowScripts;
+}
+
 const recordedFrames = (page: Page) =>
   page.evaluate(() => ('frames' in window && Array.isArray(window.frames) ? window.frames : []));
 
@@ -64,11 +82,32 @@ const combinations = [
   { tenant: sahra, locale: 'ar', stored: 'system', system: 'light', shown: 'light' },
   { tenant: sahra, locale: 'ar', stored: 'system', system: 'dark', shown: 'dark' },
   { tenant: sahra, locale: 'ar', stored: 'light', system: 'dark', shown: 'light' },
+  // The shells with a side bar, where the mode switch is in the bar.
+  {
+    tenant: northlight,
+    locale: 'en',
+    path: '/ops',
+    stored: 'dark',
+    system: 'light',
+    shown: 'dark',
+  },
+  { tenant: sahra, locale: 'en', path: '/admin', stored: 'light', system: 'dark', shown: 'light' },
+  {
+    tenant: sahra,
+    locale: 'ar',
+    path: '/account',
+    stored: undefined,
+    system: 'light',
+    shown: 'dark',
+  },
 ] as const;
 
-for (const { tenant, locale, stored, system, shown } of combinations) {
+for (const { tenant, locale, path, stored, system, shown } of combinations.map((combination) => ({
+  path: '',
+  ...combination,
+}))) {
   const { modes } = sites.find((site) => site.locale === locale) ?? sites[0];
-  test(`${tenant.name} in ${locale} shows ${shown} from the first frame: stored ${stored ?? 'nothing'}, system ${system}`, async ({
+  test(`${tenant.name} in ${locale}${path} shows ${shown} from the first frame: stored ${stored ?? 'nothing'}, system ${system}`, async ({
     page,
     context,
   }) => {
@@ -79,15 +118,10 @@ for (const { tenant, locale, stored, system, shown } of combinations) {
     const devtools = await context.newCDPSession(page);
     await devtools.send('Emulation.setCPUThrottlingRate', { rate: 6 });
     const problems = collectProblems(page);
-    // Holds back every script, so the page is what the static HTML and its inline script make of it.
-    const { promise: scriptsAllowed, resolve: allowScripts } = Promise.withResolvers<void>();
-    await page.route('**/*.js*', async (route) => {
-      await scriptsAllowed;
-      await route.continue();
-    });
+    const allowScripts = await holdBackScripts(page);
     await recordFrames(page);
 
-    await page.goto(`${tenant.origin}/${locale}`, { waitUntil: 'commit' });
+    await page.goto(`${tenant.origin}/${locale}${path}`, { waitUntil: 'commit' });
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.locator('body')).toHaveCSS('background-color', tenant.background[shown]);
     // A font that arrives between the two pictures is a change of the text, not of the colours.
@@ -108,6 +142,112 @@ for (const { tenant, locale, stored, system, shown } of combinations) {
     expect(await recordedFrames(page)).toHaveLength(1);
     expect((await page.screenshot({ mask })).equals(before)).toBe(true);
     expect(problems).toEqual([]);
+  });
+}
+
+for (const { tenant, locale, path, stored } of [
+  { tenant: northlight, locale: 'en', path: '', stored: 'dark' },
+  { tenant: sahra, locale: 'en', path: '', stored: undefined },
+  { tenant: sahra, locale: 'ar', path: '/account', stored: 'light' },
+] as const) {
+  test(`${tenant.name} in ${locale}${path} keeps the elements and the focus when React starts`, async ({
+    page,
+    context,
+  }) => {
+    if (stored) {
+      await choose(stored, context, tenant.origin);
+    }
+    const allowScripts = await holdBackScripts(page);
+    await page.goto(`${tenant.origin}/${locale}${path}`, { waitUntil: 'commit' });
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const link = page.getByRole('navigation').getByRole('link').first();
+    await link.focus();
+    const before = await page.evaluateHandle(() => ({
+      heading: document.querySelector('h1'),
+      focused: document.activeElement,
+    }));
+
+    allowScripts();
+    await expectHydrated(page);
+    await page.waitForLoadState('networkidle');
+    await expect(link).toBeFocused();
+    expect(
+      await before.evaluate(({ heading, focused }) => ({
+        heading: heading === document.querySelector('h1'),
+        focused: focused === document.activeElement,
+      })),
+    ).toEqual({ heading: true, focused: true });
+  });
+}
+
+/**
+ * Serves the page as in a sandboxed frame, where every access to a cookie throws. All of its files come
+ * from here, because Chromium lets such a page load nothing from the address of this computer.
+ */
+async function refuseCookies(page: Page) {
+  await page.route('**/*', async (route, request) => {
+    // Node.js makes this request, and only the browser knows the hosts of the tenants.
+    const { host, pathname, search } = new URL(request.url());
+    const response = await route.fetch({
+      url: `http://localhost:3300${pathname}${search}`,
+      headers: { ...request.headers(), host },
+    });
+    const sandbox = { 'content-security-policy': 'sandbox allow-scripts' };
+    const isPage = request.resourceType() === 'document';
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), ...(isPage && sandbox) },
+    });
+  });
+}
+
+for (const { tenant, locale, path, heading, shown, other } of [
+  {
+    tenant: northlight,
+    locale: 'en',
+    path: '',
+    heading: northlight.name,
+    shown: 'light',
+    other: 'dark',
+  },
+  { tenant: sahra, locale: 'ar', path: '', heading: sahra.name, shown: 'dark', other: 'light' },
+  {
+    tenant: northlight,
+    locale: 'en',
+    path: '/ops',
+    heading: 'Operations',
+    shown: 'light',
+    other: 'dark',
+  },
+] as const) {
+  test(`${tenant.name} in ${locale}${path} works where the browser refuses cookies`, async ({
+    page,
+  }) => {
+    const { modes } = sites.find((site) => site.locale === locale) ?? sites[0];
+    const errors: unknown[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    await page.emulateMedia({ colorScheme: 'light' });
+    await refuseCookies(page);
+    const expectDefaultMode = async () => {
+      await expectHydrated(page);
+      await expect(page.locator('h1:visible')).toHaveText(heading);
+      await expect(page.getByRole('main')).toBeVisible();
+      await expect(page.locator('body')).toHaveCSS('background-color', tenant.background[shown]);
+      await expect(page.getByRole('radio', { name: modes[tenant.defaultMode] })).toBeChecked();
+    };
+    await page.goto(`${tenant.origin}/${locale}${path}`);
+    await expect(page.evaluate(() => document.cookie)).rejects.toThrow('sandboxed');
+    await expectDefaultMode();
+
+    await page.getByRole('radio', { name: modes[other] }).check();
+    await expect(page.locator('body')).toHaveCSS('background-color', tenant.background[other]);
+    await expect(page.locator('h1:visible')).toHaveText(heading);
+    // The choice lasts until the page is loaded again.
+    await page.reload();
+    await expectDefaultMode();
+    expect(errors).toEqual([]);
+    // Next.js may still be loading a page ahead.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 }
 

@@ -90,6 +90,14 @@
       "includes": ["apps/web/src/**", "packages/**"]
     },
     {
+      "path": "./tooling/biome-plugins/no-document-cookie.grit",
+      "includes": [
+        "apps/web/src/**",
+        "!apps/web/src/shared/theme/color-mode-cookie.ts",
+        "packages/**"
+      ]
+    },
+    {
       "path": "./tooling/biome-plugins/no-disabled-tests.grit",
       "includes": ["**/*.test.ts", "**/*.test.tsx", "apps/web/e2e/**"]
     }

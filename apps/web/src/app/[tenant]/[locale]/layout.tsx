@@ -2,7 +2,7 @@
 import '../../globals.css';
 import { colorVars } from '@astryxdesign/core/theme/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { preinit } from 'react-dom';
 import { env } from '@/env';
@@ -17,6 +17,14 @@ import { modeAttributes } from '@/shared/theme/color-mode';
 import { InlineScript } from '@/shared/theme/inline-script';
 
 const styles = stylex.create({
+  // Everything in the colours of the mode follows this: Astryx's `Theme`, its tokens and the browser.
+  root: {
+    colorScheme: {
+      default: 'light dark',
+      ':is([data-gy-mode="light"])': 'light',
+      ':is([data-gy-mode="dark"])': 'dark',
+    },
+  },
   // `Theme` has the colours of a theme but does not paint the page with them.
   page: { backgroundColor: colorVars['--color-background-body'] },
   // The optional ligatures of the Arabic font put letters on top of each other. The joining of letters
@@ -24,12 +32,15 @@ const styles = stylex.create({
   arabic: { fontVariantLigatures: 'no-common-ligatures' },
 });
 
+/** The shells keep clear of the notch and the home indicator themselves. */
+export const viewport: Viewport = { viewportFit: 'cover' };
+
 export async function generateMetadata(): Promise<Metadata> {
   const { tenant } = await currentSite();
   const t = await getTranslations('site');
   return {
     metadataBase: tenantSiteUrl(tenant, env.NEXT_PUBLIC_SITE_URL),
-    title: tenant.name,
+    title: { default: tenant.name, template: `%s · ${tenant.name}` },
     description: t('description', { tenant: tenant.name }),
   };
 }
@@ -61,6 +72,7 @@ export default async function RootLayout({ children }: LayoutProps<'/[tenant]/[l
       dir={dir}
       data-astryx-theme={theme.name}
       {...modeProps}
+      {...stylex.props(styles.root)}
       suppressHydrationWarning
     >
       <head>
@@ -68,9 +80,7 @@ export default async function RootLayout({ children }: LayoutProps<'/[tenant]/[l
       </head>
       <body {...stylex.props(styles.page, locale === 'ar' && styles.arabic)}>
         <AstryxStrings locale={locale}>
-          <Providers theme={theme} defaultMode={defaultMode}>
-            {children}
-          </Providers>
+          <Providers theme={theme}>{children}</Providers>
         </AstryxStrings>
       </body>
     </html>
