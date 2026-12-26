@@ -8,7 +8,7 @@ Status: planning and the M0 technical spikes are complete; the repository was bo
 |---|---|
 | [01 — Product specification](01-product-spec.md) | What is being built, for whom, and what is out of scope |
 | [02 — Domain model](02-domain-model.md) | Vocabulary, records, lifecycles, availability, pricing, release rules, permissions |
-| [03 — Architecture](03-architecture.md) | Stack, repository layout, contract, mock API, tenancy, auth, state, CI, status of the M0 spike list |
+| [03 — Architecture](03-architecture.md) | Stack, repository layout, contract, mock API, tenancy, auth, state, CI, status of the M0 spike list, how to add a feature |
 | [04 — Astryx usage](04-astryx-usage.md) | Packages, theming, the template chosen for every screen, custom gaps, agent workflow |
 | [05 — Engineering rules](05-engineering-rules.md) | The binding rules and how each is enforced; definition of done |
 | [06 — Roadmap](06-roadmap.md) | Milestones M0–M8 with exit criteria |

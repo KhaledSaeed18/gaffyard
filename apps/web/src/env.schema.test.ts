@@ -73,3 +73,31 @@ describe('DEFAULT_TENANT', () => {
     );
   });
 });
+
+describe('MOCK_API_HOST', () => {
+  const host = (value: string | undefined) =>
+    parseServerEnv({ ...production, NEXT_PUBLIC_MOCK_API_HOST: value }).MOCK_API_HOST;
+
+  it.each([undefined, ''])('is the service worker when it is %j', (value) => {
+    expect(host(value)).toBe('service-worker');
+  });
+
+  it('can be the route handler', () => {
+    expect(host('route-handler')).toBe('route-handler');
+  });
+
+  it.each(['production', 'preview', 'development'])(
+    'cannot be the route handler on Vercel, in the environment %s',
+    (environment) => {
+      const vercel = { ...production, VERCEL_ENV: environment, VERCEL_URL: 'x.vercel.app' };
+      expect(() =>
+        parseServerEnv({ ...vercel, NEXT_PUBLIC_MOCK_API_HOST: 'route-handler' }),
+      ).toThrow('has no session and is writable by anyone');
+      expect(parseServerEnv(vercel).MOCK_API_HOST).toBe('service-worker');
+    },
+  );
+
+  it.each(['none', 'Route-Handler'])('fails for %j', (value) => {
+    expect(() => host(value)).toThrow('Set NEXT_PUBLIC_MOCK_API_HOST');
+  });
+});

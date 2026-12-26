@@ -1,5 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { choose, collectProblems, expectHydrated, northlight, sahra, sites } from './sites';
+import {
+  choose,
+  collectProblems,
+  expectHydrated,
+  northlight,
+  refuseStorage,
+  sahra,
+  sites,
+} from './sites';
 
 const { origin, background } = northlight;
 /** What the mode switch selects changes when React starts, so it is left out of comparisons. */
@@ -180,27 +188,6 @@ for (const { tenant, locale, path, stored } of [
   });
 }
 
-/**
- * Serves the page as in a sandboxed frame, where every access to a cookie throws. All of its files come
- * from here, because Chromium lets such a page load nothing from the address of this computer.
- */
-async function refuseCookies(page: Page) {
-  await page.route('**/*', async (route, request) => {
-    // Node.js makes this request, and only the browser knows the hosts of the tenants.
-    const { host, pathname, search } = new URL(request.url());
-    const response = await route.fetch({
-      url: `http://localhost:3300${pathname}${search}`,
-      headers: { ...request.headers(), host },
-    });
-    const sandbox = { 'content-security-policy': 'sandbox allow-scripts' };
-    const isPage = request.resourceType() === 'document';
-    await route.fulfill({
-      response,
-      headers: { ...response.headers(), ...(isPage && sandbox) },
-    });
-  });
-}
-
 for (const { tenant, locale, path, heading, shown, other } of [
   {
     tenant: northlight,
@@ -227,7 +214,7 @@ for (const { tenant, locale, path, heading, shown, other } of [
     const errors: unknown[] = [];
     page.on('pageerror', (error) => errors.push(error));
     await page.emulateMedia({ colorScheme: 'light' });
-    await refuseCookies(page);
+    await refuseStorage(page);
     const expectDefaultMode = async () => {
       await expectHydrated(page);
       await expect(page.locator('h1:visible')).toHaveText(heading);

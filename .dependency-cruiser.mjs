@@ -100,6 +100,17 @@ export default {
       to: { path: `${web}/shared/api/api-client(\\.ts$|/)` },
     },
     {
+      name: 'mock-host-only-from-shared-api',
+      comment:
+        'Only the API client, its provider and the pages know that the API is a mock (DEC-43). A feature that imported it would have to change when the server comes.',
+      severity: 'error',
+      from: {
+        path: `${web}/`,
+        pathNot: [`${web}/(?:shared/api|shared/testing|app)/`, '\\.test\\.tsx?$'],
+      },
+      to: { path: `${web}/shared/api/mock/` },
+    },
+    {
       name: 'contracts-allowed-imports',
       comment: 'Rule A4. A list of what is allowed, so that every new package is a decision.',
       severity: 'error',
@@ -184,12 +195,19 @@ export default {
       to: { path: `${web}/shared/i18n/messages/global-error\\.ts$` },
     },
     {
+      name: 'testing-only-from-tests',
+      comment: 'The helpers of the component tests may use development packages, so no page may.',
+      severity: 'error',
+      from: { path: `${web}/`, pathNot: [`${web}/shared/testing/`, '\\.test\\.tsx?$'] },
+      to: { path: `${web}/shared/testing/` },
+    },
+    {
       name: 'no-dev-dependencies-in-source',
       comment: 'Shipped code must not need a package that is only installed for development.',
       severity: 'error',
       from: {
         path: ['^apps/web/src/', '^packages/[^/]+/src/'],
-        pathNot: '\\.(test|doc)\\.(ts|tsx|mjs)$',
+        pathNot: ['\\.(test|doc)\\.(ts|tsx|mjs)$', `${web}/shared/testing/`],
       },
       to: {
         dependencyTypes: ['npm-dev'],

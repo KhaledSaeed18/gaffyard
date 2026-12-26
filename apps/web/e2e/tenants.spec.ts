@@ -86,7 +86,7 @@ test('no path past the proxy reaches the pages of a tenant', async ({ request })
     for (const method of ['GET', 'POST']) {
       const response = await request.fetch(url, { method });
       expect(response.status(), url).toBe(404);
-      expect(await response.text(), url).toBe('Not found');
+      expect(await response.json(), url).toMatchObject({ code: 'route_not_found' });
       expect(response.headers()['cache-control'], url).toBe('no-store');
     }
   }

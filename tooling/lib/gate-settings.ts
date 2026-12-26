@@ -33,7 +33,7 @@ const agreedKnipSettings: readonly string[] = [
   'workspaces...entry: tooling/*.ts',
   'workspaces...ignore: tooling/lint-fixtures/**',
   'workspaces...project: *.{ts,mjs}, tooling/**/*.{ts,mjs}, !tooling/{lint,boundary}-fixtures/**',
-  'workspaces.apps/web.entry: src/themes/gaffyard/gaffyardTheme{,.doc}.{ts,mjs}',
+  'workspaces.apps/web.entry: src/themes/gaffyard/gaffyardTheme{,.doc}.{ts,mjs}, public/mockServiceWorker.js',
   'workspaces.packages/contracts.includeEntryExports: true',
   'workspaces.packages/domain.includeEntryExports: true',
   'workspaces.packages/mock-api.includeEntryExports: true',
@@ -43,7 +43,7 @@ const agreedKnipSettings: readonly string[] = [
 
 /** What `next.config.ts` and the app read. A build with another value is another build. */
 const deploymentVariables =
-  'NEXT_PUBLIC_SITE_URL, DEFAULT_TENANT, VERCEL_ENV, VERCEL_PROJECT_PRODUCTION_URL, VERCEL_BRANCH_URL, VERCEL_URL';
+  'NEXT_PUBLIC_SITE_URL, DEFAULT_TENANT, NEXT_PUBLIC_MOCK_API_HOST, VERCEL_ENV, VERCEL_PROJECT_PRODUCTION_URL, VERCEL_BRANCH_URL, VERCEL_URL';
 
 /**
  * Without one of these, Turborepo can take an old result from its cache, although a file or a variable

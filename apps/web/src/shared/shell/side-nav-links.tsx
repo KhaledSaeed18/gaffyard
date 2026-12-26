@@ -1,7 +1,7 @@
 'use client';
 
 import { SideNavItem } from '@astryxdesign/core/SideNav';
-import { LinkOnDemand } from '@/shared/lib/link-on-demand';
+import { LinkOnDemand, LinkOnIntent } from '@/shared/lib/link-on-demand';
 import { usePagePath } from '@/shared/lib/use-page-path';
 import { currentItem, type NavigationLink } from './areas';
 
@@ -18,7 +18,7 @@ export function SideNavLinks({ links }: LinksProps) {
       label={label}
       href={href}
       isSelected={page === current?.page}
-      {...(leavesArea ? { as: LinkOnDemand } : {})}
+      as={leavesArea ? LinkOnDemand : LinkOnIntent}
     />
   ));
 }

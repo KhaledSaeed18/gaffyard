@@ -7,7 +7,7 @@
 import { agreedListProblems } from './agreed-list.ts';
 
 const agreedExceptions: readonly string[] = [
-  'files.includes: **, !tooling/lint-fixtures, !tooling/boundary-fixtures, !apps/web/src/astryx-themes.ts, !apps/web/src/themes/gaffyard/gaffyard.*, !**/*.md, !pnpm-lock.yaml, !pnpm-workspace.yaml',
+  'files.includes: **, !tooling/lint-fixtures, !tooling/boundary-fixtures, !apps/web/src/astryx-themes.ts, !apps/web/src/themes/gaffyard/gaffyard.*, !apps/web/public/mockServiceWorker.js, !**/*.md, !pnpm-lock.yaml, !pnpm-workspace.yaml',
   'no-style-props.grit: apps/web/src/**, packages/ui/**',
   'no-css-import.grit: apps/web/src/**, !apps/web/src/app/\\[tenant\\]/\\[locale\\]/layout.tsx, packages/ui/src/**, packages/ui/templates/**',
   'no-global-fetch.grit: apps/web/src/**, !apps/web/src/shared/api/api-client.ts, packages/**',
