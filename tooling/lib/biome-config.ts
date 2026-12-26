@@ -16,6 +16,7 @@ const agreedExceptions: readonly string[] = [
   'no-hardcoded-copy.grit: apps/web/src/**/*.ts, apps/web/src/**/*.tsx, !apps/web/src/shared/i18n/messages/**, packages/ui/src/**/*.tsx, !**/*.test.ts, !**/*.test.tsx',
   'no-raw-html.grit: apps/web/src/**, packages/**',
   'no-cookie-store.grit: apps/web/src/**, packages/**',
+  'no-document-cookie.grit: apps/web/src/**, !apps/web/src/shared/theme/color-mode-cookie.ts, packages/**',
   'no-disabled-tests.grit: **/*.test.ts, **/*.test.tsx, apps/web/e2e/**',
   'linter.domains.next: recommended',
   'linter.domains.react: recommended',

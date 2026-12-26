@@ -180,6 +180,77 @@ for (const { tenant, locale, path, stored } of [
   });
 }
 
+/**
+ * Serves the page as in a sandboxed frame, where every access to a cookie throws. All of its files come
+ * from here, because Chromium lets such a page load nothing from the address of this computer.
+ */
+async function refuseCookies(page: Page) {
+  await page.route('**/*', async (route, request) => {
+    // Node.js makes this request, and only the browser knows the hosts of the tenants.
+    const { host, pathname, search } = new URL(request.url());
+    const response = await route.fetch({
+      url: `http://localhost:3300${pathname}${search}`,
+      headers: { ...request.headers(), host },
+    });
+    const sandbox = { 'content-security-policy': 'sandbox allow-scripts' };
+    const isPage = request.resourceType() === 'document';
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), ...(isPage && sandbox) },
+    });
+  });
+}
+
+for (const { tenant, locale, path, heading, shown, other } of [
+  {
+    tenant: northlight,
+    locale: 'en',
+    path: '',
+    heading: northlight.name,
+    shown: 'light',
+    other: 'dark',
+  },
+  { tenant: sahra, locale: 'ar', path: '', heading: sahra.name, shown: 'dark', other: 'light' },
+  {
+    tenant: northlight,
+    locale: 'en',
+    path: '/ops',
+    heading: 'Operations',
+    shown: 'light',
+    other: 'dark',
+  },
+] as const) {
+  test(`${tenant.name} in ${locale}${path} works where the browser refuses cookies`, async ({
+    page,
+  }) => {
+    const { modes } = sites.find((site) => site.locale === locale) ?? sites[0];
+    const errors: unknown[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    await page.emulateMedia({ colorScheme: 'light' });
+    await refuseCookies(page);
+    const expectDefaultMode = async () => {
+      await expectHydrated(page);
+      await expect(page.locator('h1:visible')).toHaveText(heading);
+      await expect(page.getByRole('main')).toBeVisible();
+      await expect(page.locator('body')).toHaveCSS('background-color', tenant.background[shown]);
+      await expect(page.getByRole('radio', { name: modes[tenant.defaultMode] })).toBeChecked();
+    };
+    await page.goto(`${tenant.origin}/${locale}${path}`);
+    await expect(page.evaluate(() => document.cookie)).rejects.toThrow('sandboxed');
+    await expectDefaultMode();
+
+    await page.getByRole('radio', { name: modes[other] }).check();
+    await expect(page.locator('body')).toHaveCSS('background-color', tenant.background[other]);
+    await expect(page.locator('h1:visible')).toHaveText(heading);
+    // The choice lasts until the page is loaded again.
+    await page.reload();
+    await expectDefaultMode();
+    expect(errors).toEqual([]);
+    // Next.js may still be loading a page ahead.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+}
+
 test('the choice survives a reload, and "System" follows the system again', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto(`${origin}/en`);

@@ -151,8 +151,7 @@ export function lighthouseProblems(config: unknown): string[] {
 }
 
 /**
- * Text without which Lighthouse would measure something else, or a pull request could be merged without
- * a gate: `Check` is the one status that the repository requires, and it waits for the two jobs.
+ * Text without which Lighthouse would measure something else, or nothing.
  */
 const agreedText: Readonly<Record<string, readonly string[]>> = {
   'tooling/check-lighthouse.ts': [
@@ -163,21 +162,11 @@ const agreedText: Readonly<Record<string, readonly string[]>> = {
     '"lighthouse": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight turbo run lighthouse",',
   ],
   'apps/web/package.json': ['"lighthouse": "node ../../tooling/check-lighthouse.ts",'],
-  '.github/workflows/ci.yml': [
-    'run: pnpm check\n',
-    'run: pnpm lighthouse\n',
-    `  check:
-    name: Check
-    if: always()
-    needs: [gates, lighthouse]
-`,
-    'run: test "$GATES" = success && test "$LIGHTHOUSE" = success\n',
-  ],
 };
 
 export function lighthouseTextProblems(read: (file: string) => string): string[] {
   return Object.entries(agreedText).flatMap(([file, texts]) => {
-    const content = read(file).replace(/^\s*(?:#|\/\/).*\n/gm, '');
+    const content = read(file).replace(/^\s*\/\/.*\n/gm, '');
     return texts
       .filter((text) => !content.includes(text))
       .map((text) => `${file}: expected the text \`${text.trim()}\` (${listedIn})`);

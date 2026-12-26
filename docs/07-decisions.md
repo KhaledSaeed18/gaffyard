@@ -559,9 +559,9 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 - `dangerouslySetInnerHTML` is allowed in `shared/theme/inline-script.tsx` and nowhere else. It is the one inline script of the project. Its text is a constant in that file, without any data of a tenant or a visitor, and the component takes no props, so it cannot run other code.
 - The other usual ways to add a script or HTML are rejected by lint: the `script` element, `next/script`, an assignment to `innerHTML` or `outerHTML`, and `insertAdjacentHTML`. Doc 05 section 11 lists what stays possible.
-- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else, and the browser's `cookieStore` is not allowed at all. A variable of that name is, because the docs of Next.js use it for the result of `cookies()`. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
+- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else, neither to write nor to read, and the browser's `cookieStore` is not allowed at all. A variable of that name is, because the docs of Next.js use it for the result of `cookies()`. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
 - The cookie `gy-mode` holds `light`, `dark` or `system`. "System" is stored too, because the default mode of a tenant can be another one. The demo tenant Sahra has the default mode dark, so that the tests cover this.
-- Where a browser refuses access to cookies, as in a sandboxed frame, the page shows the default mode and a choice lasts until the page is loaded again.
+- Where a browser refuses access to cookies, as in a sandboxed frame, the page shows the default mode and a choice lasts until the page is loaded again. There, every access to `document.cookie` throws, and an error in the root layout replaces the page with `global-error.tsx`. So the functions of that file and the inline script catch it.
 - The `color-scheme` of `<html>` is a StyleX rule with an attribute selector, given to the element with `{...stylex.props(…)}`, as `<body>` has its colours. Rule U5 forbids the props `className` and `style` that somebody writes, not StyleX.
 - The script sets `data-gy-mode`, which is ours (DEC-20), and also `data-astryx-scheme`. The second is private to Astryx, but the rules of a generated palette for coloured cards and secondary text depend on it. Without it, those parts follow the operating system until React starts.
 - The mode switch is a `RadioList`. A `SegmentedControl` makes the home page 53 kB larger and shows no label (rule F2).
@@ -573,7 +573,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 **Evidence.**
 
-- `apps/web/e2e/color-mode.spec.ts`: eleven combinations of tenant, cookie and operating system, with every script held back and the processor slowed down six times. The four of Northlight with a cookie fail with `useEffect`, without the script, and without the second attribute. The two of Sahra without a cookie fail when the static HTML lacks the attributes of the default mode.
+- `apps/web/e2e/color-mode.spec.ts`: eleven combinations of tenant, cookie and operating system, with every script held back and the processor slowed down six times. The four of Northlight with a cookie fail with `useEffect`, without the script, and without the second attribute. The two of Sahra without a cookie fail when the static HTML lacks the attributes of the default mode. Three more cases have a browser that refuses cookies: they fail when the layout effect reads the cookie without the guard.
 
 ### DEC-36 — A page loads only the theme of its tenant
 
@@ -1152,7 +1152,6 @@ It found these gaps:
 - How long Safari keeps the cookie of the colour mode. It may limit cookies that a script writes to about seven days.
 - A Content-Security-Policy that blocks (DEC-30), and any policy together with MSW. The Report-Only policy is tested on the home page of every area and its 404 page.
 - Interaction to next paint, and the loading times of a real phone. Lighthouse slows down a fast computer (DEC-56).
-- One page load in a review whose network never became quiet. It was seen once, not again, and has no explanation.
 - What Next.js shows in a browser after an error in a server component. The end-to-end tests cover errors in the browser (DEC-55).
 - next-intl translations inside `'use cache'`.
 - Playwright 1.66 with Browser Mode; the project pins 1.65.2.

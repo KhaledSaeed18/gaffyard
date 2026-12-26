@@ -61,7 +61,7 @@ Risks for the next PRs:
   Before the first signed-in page is merged, **all** of these must hold:
 
   1. No content of a user in static HTML or in a shared cache. The pages of the portal, operations and back office are prerendered today and sent with `s-maxage=2592000`, which is safe only while they hold nothing personal. What belongs to a user is rendered per request or fetched in the browser, with `private, no-store`. The redirects of the proxy have `no-store` too.
-  2. `demoPermissions` of the Locations slice is replaced everywhere at once: in its two pages, in `mock-route.server.ts` and in `mock-worker.ts`.
+  2. `demoPermissions` of the Locations slice is replaced everywhere at once: in its four pages, in `mock-route.server.ts` and in `mock-worker.ts`.
   3. One central place handles a `401`.
   4. The query cache is emptied on sign-out and on a switch of the account.
   5. `returnTo` is accepted only as a path of the same site. `//host` and `/\host` are not.

@@ -149,10 +149,6 @@ describe('lighthouseTextProblems', () => {
   it.each([
     ['tooling/check-lighthouse.ts', '{ ...phone, port,', '{ ...phone, throttling: {}, port,'],
     ['package.json', 'turbo run lighthouse"', 'turbo run lint"'],
-    ['.github/workflows/ci.yml', '      - run: pnpm lighthouse', '      # - run: pnpm lighthouse'],
-    ['.github/workflows/ci.yml', 'needs: [gates, lighthouse]', 'needs: [gates]'],
-    ['.github/workflows/ci.yml', 'if: always()', 'if: success()'],
-    ['.github/workflows/ci.yml', '"$LIGHTHOUSE" = success', '"$LIGHTHOUSE" != x'],
   ])('notices in %s that "%s" became "%s"', (file, from, to) => {
     expect(read(file)).toContain(from);
     const changed = (name: string) => (name === file ? read(name).replace(from, to) : read(name));

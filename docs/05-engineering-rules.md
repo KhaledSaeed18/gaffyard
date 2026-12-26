@@ -115,6 +115,8 @@ A change is done only when all of these hold:
 
 Tests assert behaviour through roles and labels, not implementation details or test ids. Tests NEVER share state or depend on order; the mock database is reset and reseeded deterministically for each test.
 
+An end-to-end test NEVER waits for `networkidle` after a reload. Chromium answers Next.js's prefetch of the current page from its cache then, and starts a request in the background to renew it, whose end DevTools never reports. The page is fine, but the test hangs. Wait for what the visitor sees, or for `expectHydrated`.
+
 ### Pictures
 
 `pnpm check` compares pages and components with the pictures in `apps/web/e2e/pictures` and `packages/ui/test/pictures`, one folder for each system (DEC-49).
@@ -157,7 +159,7 @@ What `pnpm check` and `pnpm lighthouse` enforce, as of M0 PR 5. CI requires both
 These gates have a committed test of themselves, which fails when the gate stops working (DEC-33):
 
 - **Lint rules and boundary rules:** fixtures that must be rejected (`lint:fixtures`, `depcruise:fixtures`). The script behind `lint:fixtures` has a test too.
-- **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `outputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json`, the jobs of CI, and the pages, limits, network and processor of Lighthouse. A `package.json` with settings of knip is rejected, and so is a second `turbo.json` in a package.
+- **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `outputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json`, all of `ci.yml` but its comments, and the pages, limits, network and processor of Lighthouse. A `package.json` with settings of knip is rejected, and so is a second `turbo.json` in a package.
 - **The settings of the picture comparison and the list of the pictures:** compared with a fixed list too (DEC-50).
 - **Suppression check, repository check, plain-Node check, doctor gate, budgets and check of the generated themes:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
 - **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
@@ -234,12 +236,12 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 - **Style values:** a raw value in a local `const`, in `defineVars` or in `createTheme`; named colours, `color-mix()` and viewport units in `stylex.create`; the units `ch` and `in`; computed values such as `6 + 7`; computed style keys.
 - **Stylesheets:** `CSSStyleSheet.insertRule`, and `preinit` from `react-dom` with another stylesheet.
 - **Scripts and HTML:** `dangerouslySetInnerHTML` passed through a spread, `preinit` and `preload` from `react-dom` with a script, `import 'next/script.js'`, `document.createElement('script')`, `<iframe srcDoc>`, `new Function(…)`, `insertAdjacentHTML?.(…)`, ``el[`innerHTML`]``, and `Object.assign(element, { innerHTML })` or `Reflect.set`.
-- **Cookies:** `Object.assign(document, { cookie })`, and `Reflect.set(document, 'cookie', …)`. For the `cookieStore`: `globalThis.window.cookieStore`, `window.window.cookieStore`, `parent.cookieStore`, `document.defaultView?.cookieStore`, and `const w = window; w.cookieStore`.
+- **Cookies:** `Object.assign(document, { cookie })`, `Reflect.set(document, 'cookie', …)`, and `document` in a variable of another name. Biome does not reject `localStorage` and `sessionStorage`, which throw in the same way where a browser refuses them: a use of one needs a guard. For the `cookieStore`: `globalThis.window.cookieStore`, `window.window.cookieStore`, `parent.cookieStore`, `document.defaultView?.cookieStore`, and `const w = window; w.cookieStore`.
 - **Direction:** `no-physical-properties` does not see shorthands with four values (`padding`, `margin`, `inset`, `borderRadius`, `borderWidth`); quoted keys such as `'margin-left'`; `translateX`, `translate` and `transformOrigin`; `backgroundPosition` and `objectPosition`; `justifyContent: 'left'`; and `linear-gradient(to right, …)`.
 - **Copy:** a text in a variable, in an array, in a function's return value or in a property with another name, such as `const text = 'Save'`; `String('…')` and `['…'].join()`; the props `value` and `name`; the `.ts` files of `packages/ui`; `aria-label` passed through a spread; and an Arabic text in a component, which the search for Latin letters does not see either.
 - **Budgets:** `next/dynamic` with `ssr: false` and other scripts that load later, on a page that `first-load.spec.ts` does not open, and a number raised without a decision. Of fonts, only those for body text and headings count: not the code font, nor a font in the rules of a component or in `stylex.create`.
 - **Data in the scripts:** `client-bundle.spec.ts` looks for the values of the seed and for samples of the catalogues, not for all of their texts.
-- **Gates:** the command of a gate in a `package.json`, such as `budgets` or `test:e2e`, can be changed to something that always passes. Only the list of gates in `pnpm check`, the command `pnpm lighthouse`, the jobs of CI, the settings of `turbo.json` named above, `test:e2e` of the app and `test` of `packages/ui` are fixed.
+- **Gates:** the command of a gate in a `package.json`, such as `budgets` or `test:e2e`, can be changed to something that always passes. Only the list of gates in `pnpm check`, the command `pnpm lighthouse`, all of `ci.yml`, the settings of `turbo.json` named above, `test:e2e` of the app and `test` of `packages/ui` are fixed. A second workflow with a job named `Check` is not noticed.
 - **Pictures:**
   - An option that hides a difference, passed through a variable (`{ mask }`) or from a file outside the folders of the two suites.
   - A test that is different while the lines that `repository` looks for stay, such as a list of pictures that is replaced before the loop, or a page that is emptied before the comparison.

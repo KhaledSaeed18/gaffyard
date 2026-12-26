@@ -1,7 +1,7 @@
 import type { ColorMode } from '@gaffyard/contracts/tenant';
 import { useSyncExternalStore } from 'react';
-import { modeAttributes, readColorMode, toColorMode } from './color-mode';
-import { storeColorMode } from './color-mode-cookie';
+import { modeAttributes, toColorMode } from './color-mode';
+import { storeColorMode, storedColorMode } from './color-mode-cookie';
 
 /*
  * `<html>` holds the mode, and nothing else does. A context would have to be above the pages, and React
@@ -39,7 +39,7 @@ let chosen: ColorMode | undefined;
  * after a change of the language `<html>` has those of the tenant's default mode again.
  */
 export function restoreMode() {
-  showMode(chosen ?? readColorMode(document.cookie) ?? shownMode());
+  showMode(chosen ?? storedColorMode() ?? shownMode());
 }
 
 /** The mode for all of the site, which is remembered. */
