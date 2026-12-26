@@ -920,19 +920,19 @@ Zod did need a change. It tries `new Function()` as soon as an object schema is 
   | Home page | 278.2 kB | 276.8 kB |
 
 - **Dialogs load after the page.** The three `AlertDialog`s (delete, reset, discard) come through `next/dynamic` with `ssr: false`. They are on the page from the start, closed, and not first with the press: a dialog that is mounted when it opens does not know which element had the focus, and loses it after Escape. They no longer count for the budget (section 11 of doc 05), which took 33 kB off the list and 52 kB off the detail page.
-- **Budgets,** the measured size and 2.5%, rounded down, all with the shell and a chunk size of 6,000:
+- **Budgets,** the measured size and 2.5%, rounded down, all with the shell and a chunk size of 6,000. The sizes of the pages with a side bar are those after the review of the slice, which added 0.4 to 1.2 kB; the limits are older and did not move:
 
   | Page | JavaScript, English | Limit | JavaScript, Arabic | Limit |
   |---|---|---|---|---|
   | Storefront, home page | 348.5 kB | 357 kB (was 341) | 363.2 kB | 372 kB (was 354) |
-  | Portal, operations, back office | 415.8 to 416.4 kB | 426 kB (was 404) | 430.6 to 431.1 kB | 441 kB (was 417) |
+  | Portal, operations, back office | 415.9 to 416.7 kB | 426 kB (was 404) | 430.6 to 431.4 kB | 441 kB (was 417) |
   | Unknown path, storefront, from the manifests | 347.3 kB | 355 kB (was 340) | | |
-  | Unknown path, other areas, from the manifests | 415.8 to 416.4 kB | 426 kB (was 404) | | |
+  | Unknown path, other areas, from the manifests | 415.9 to 416.7 kB | 426 kB (was 404) | | |
   | `/_not-found` | 213.6 kB | 218 kB (was 204) | | |
-  | Locations, list | 571.2 kB | 585 kB | 585.9 kB | 600 kB |
-  | Locations, new | 611.8 kB | 627 kB | 626.5 kB | 642 kB |
-  | Locations, detail, from the manifests | 508.3 kB | 521 kB | | |
-  | Locations, edit, from the manifests | 618.0 kB | 633 kB | | |
+  | Locations, list | 571.7 kB | 585 kB | 586.4 kB | 600 kB |
+  | Locations, new | 612.7 kB | 627 kB | 627.4 kB | 642 kB |
+  | Locations, detail, from the manifests | 508.7 kB | 521 kB | | |
+  | Locations, edit, from the manifests | 619.2 kB | 633 kB | | |
 
   The limits for CSS and fonts have not changed. What a browser really loads on the home pages, in operations, in the portal and on the overview of the back office is the same number (`first-load.spec.ts`).
 
@@ -1075,7 +1075,7 @@ Zod did need a change. It tries `new Function()` as soon as an object schema is 
   - Rejected: keeping what was typed, by reading the fields when React starts. Each input of Astryx keeps its own text, and those for numbers and times also what they understood of it.
 - **An answer never moves a visitor who has gone on.** While a form is saved, *Cancel* is disabled, and so is the way out of the question before a deletion. Back and the side bar work as always. When the answer comes, the caches and the toast follow, but the next page opens only if the form is still the page on show (`useIsShown`: Next.js hides a page that was left with `<Activity>`, and React then runs the cleanup of a layout effect). A saved form is new at once in that case. One that was not saved keeps its text, and a toast says so.
 - **The edit page asks for the record each time it opens.** The list or the detail page may have it from half a minute ago, and saving would end in a conflict. When a newer version comes and nothing was typed, the form takes it over. After the first key it stays as it is, and the way is *Load the latest version*. "Typed" counts from the key and not from the value, because the inputs for numbers and times report their value only when they are left.
-- **One press, one request.** Two clicks in the same frame both see a button that is not disabled yet, so a ref stops the second one, in the form and in the question before a deletion.
+- **One press, one request.** Two clicks in the same frame both see a button that is not disabled yet, so the form and the question before a deletion do not go by the button. They ask a value that is current at once.
 - **A search and the uniqueness of a name compare in the same way** (`nameKey` in `domain`): the form of the letters, the spaces and the case do not count. A name that is refused as taken is always found.
 - **_Clear filters_ leaves the order as it is,** because an order hides nothing.
 - **What a second feature needs is in `shared`:** `shared/form`, `shared/delete` and `shared/list`, and in the mock API `paging.ts`. Doc 03, section 13, has the list. The slice keeps its columns, fields, texts and rules.
