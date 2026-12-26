@@ -1419,6 +1419,24 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | `sahra/ar/admin/locations` | 0.92 | 1.82 s | 172 ms | 0.058 |
   | `northlight/en/admin/locations/new` | 0.91 | 1.79 s | 178 ms | 0.058 |
 
+- **Open: the pages of the Locations do not pass on a slow computer of CI.** The next run, 51965464455, had the same pages and one small change to the start of the worker. Every page took about twice as long, the home page too, and the three new pages failed:
+
+  | Page | Performance | LCP | Blocking time | Layout shift |
+  |---|---|---|---|---|
+  | `northlight/en` | 0.98 | 1.82 s | 108 ms | 0.002 |
+  | `sahra/en` | 0.97 | 1.79 s | 154 ms | 0.002 |
+  | `sahra/ar` | 0.97 | 1.84 s | 135 ms | 0.027 |
+  | `northlight/en/ops` | 0.90 | 1.79 s | 177 ms | 0.058 |
+  | `sahra/ar/account` | 0.95 | 1.84 s | 203 ms | 0.005 |
+  | `northlight/en/admin/locations` | **0.81** | 1.86 s | **432 ms** | 0.058 |
+  | `sahra/ar/admin/locations` | **0.83** | 1.88 s | **442 ms** | 0.058 |
+  | `northlight/en/admin/locations/new` | **0.84** | 1.84 s | **371 ms** | 0.058 |
+
+  - In 12 runs of this gate, the home page had 32 to 57 ms in nine, 74 ms in one and 108 ms in two. So about one run in six gets such a computer, and then `Check` is red whatever the change was. Running it again until it is green would hide that.
+  - A Mac slowed down 11 times has about the times of that computer. The shell alone takes 173 to 205 ms there, the list 379 to 396 and the form 368 to 381.
+  - Tried there and not kept: starting the mock API in two pieces took the list to 327 ms and the form nowhere, and the rows came half a second later, because it is one more request after the other. Loading the dialog for deleting after the rows made no difference that could be measured.
+  - The largest piece that is left is the code of the page that runs at the start, about 115 ms in one task, much of it Zod and the contracts. The address, the columns, the form and the client all use them, so loading them later changes how the contracts are used (doc 06). Until that is decided, the limits stay and the three pages stay in the gate.
+
 - **The blocking time depends more on the computer that CI gets than on this change.** The same shell without the slice had 72 to 172 ms for the portal in five runs, and 80 to 158 ms for operations. To compare the code, both versions were measured one after the other on one Mac, with the processor slowed down 14 times and not 4. Two measurements of three runs each, medians:
 
   | Page | `main` | With the slice |

@@ -90,7 +90,7 @@ Not in PR 4, and due before the first command that changes two records: `Store.c
 - **Arabic letters in a search.** "ابوظبي" does not find "أبوظبي", because the forms of alef, and others such as ة and ه, count as different letters. The search needs one form for them. Whether two names that differ only in this are the same name is a decision of its own.
 - **A sign that a page is on its way.** On a slow phone nothing happens for about 3.5 seconds after a tap on a link of the shell (DEC-54).
 - **Messages that are compiled in the build.** next-intl sends its parser for messages to the browser, 7.5 kB.
-- **Zod in the browser** is 32.9 kB on every page with data. `jitless` does not make it smaller.
+- **Zod in the browser** is 32.9 kB on every page with data. `jitless` does not make it smaller. It is also much of the longest task when such a page starts. On the slow kind of computer that CI gives to about one run in six, the list and the form of the Locations are over the limit for the blocking time (DEC-56). The decision is how a page can start without the contracts, or what the gate measures against.
 - **`TimeInput` of Astryx** always loads its picker for touch: `BottomSheet` 19.5 kB and gestures 25.6 kB on the page with the form. A candidate for `astryx gap-report`; not sent.
 
 Due with sign-in (PR 6):
