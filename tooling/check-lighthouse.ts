@@ -46,7 +46,14 @@ async function startBrowser() {
   };
 }
 
-async function measure(url: string, port: number): Promise<{ run: Run; weak: string[] }> {
+interface Measured {
+  readonly run: Run;
+  readonly weak: string[];
+  /** What moved, with its part of the layout shift and why, as far as Lighthouse knows. */
+  readonly moved: string[];
+}
+
+async function measure(url: string, port: number): Promise<Measured> {
   const result = await lighthouse(url, { ...phone, port, onlyCategories, logLevel: 'error' });
   const lhr = result?.lhr;
   if (!lhr || lhr.runtimeError) {
@@ -60,7 +67,22 @@ async function measure(url: string, port: number): Promise<{ run: Run; weak: str
     weak: Object.values(lhr.audits)
       .filter(({ score }) => score !== null && score < 0.9)
       .map(({ id, displayValue }) => (displayValue ? `${id} (${displayValue})` : id)),
+    moved: shifts(lhr.audits['layout-shifts']?.details),
   };
+}
+
+type Audits = NonNullable<Awaited<ReturnType<typeof lighthouse>>>['lhr']['audits'];
+
+function shifts(details: Audits[string]['details']): string[] {
+  if (details?.type !== 'table') {
+    return [];
+  }
+  return details.items.map(({ score, node, subItems }) => {
+    const isKnown = typeof node === 'object' && 'type' in node && node.type === 'node';
+    const place = isKnown ? `${node.selector} ${JSON.stringify(node.boundingRect)}` : 'unknown';
+    const causes = subItems?.items.map(({ cause }) => String(cause)) ?? [];
+    return [Number(score).toFixed(4), place, ...causes].join(' ');
+  });
 }
 
 async function checkPages(): Promise<{ problems: string[]; log: string[] }> {
@@ -79,9 +101,11 @@ async function checkPages(): Promise<{ problems: string[]; log: string[] }> {
       }
       const results = measured.map(({ run }) => run);
       const judged = judge(page, results, limits[kind]);
-      const weak = measured[typicalRun(results)]?.weak.join(', ') || 'none';
+      const typical = measured[typicalRun(results)];
+      const weak = typical?.weak.join(', ') || 'none';
       problems.push(...judged.problems);
       log.push(judged.summary, `  weak audits: ${weak}`);
+      log.push(...(typical?.moved ?? []).map((shift) => `  moved: ${shift}`));
     }
   } finally {
     await browser.stop();
