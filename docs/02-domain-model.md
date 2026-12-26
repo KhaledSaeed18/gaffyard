@@ -44,8 +44,14 @@ Every record has `id`, `tenantId`, `version`, `createdAt`, `updatedAt`, and is w
 | Asset | serial number, barcode, location, condition status, purchase date and cost, notes | belongs to a model; has inspections, repairs, allocations |
 | Bulk stock level | model, location, quantity owned, quantity quarantined | |
 | Kit | name, kind (virtual or fixed), components with quantities, kit price rule | components are models; a fixed kit also has its own asset record |
-| Location | name, address, hours, prep bays | |
+| Location | name, address, hours, prep bays | referenced by assets, bulk stock, transfers, pick lists and staff |
 | Transfer | from, to, lines, dispatched and received times | moves assets or bulk quantity |
+
+Rules of a location, approved by the owner on 2026-12-26:
+
+- **Its name is unique for the tenant,** whatever its case, its spaces and the encoding of its letters, because staff pick a location by its name. `nameKey` in `packages/domain` gives the text to compare; a database needs it for its unique index.
+- **The last location cannot be deleted,** because every order is picked up from one and returned to one.
+- **For M1:** a location that an asset, bulk stock, a pick list or a member of staff refers to must not be deleted for good. Either the API refuses (`location_in_use`), or the location is archived. To be decided with the first record that refers to one.
 
 ### Customers
 

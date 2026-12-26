@@ -218,11 +218,20 @@ describe('check-budgets', () => {
   const home = '/[tenant]/[locale]';
   const notFound = `${home}/[...path]`;
   const areas = ['account', 'ops', 'admin'].map((area) => `${home}/${area}`);
-  const pagesOfAreas = areas.flatMap((area) =>
-    ['en', 'ar'].map((lang) => ({ area, lang, page: area.replace(home, `/a/${lang}`) })),
+  const features = ['', '/new', '/[locationId]', '/[locationId]/edit'].map(
+    (end) => `${home}/admin/locations${end}`,
+  );
+  const pagesInShells = [...areas, ...features].flatMap((route) =>
+    ['en', 'ar'].map((lang) => ({ route, lang, page: route.replace(home, `/a/${lang}`) })),
   );
   /** Every route that has a budget. */
-  const known = [home, notFound, ...areas, ...areas.map((area) => `${area}/[...path]`)];
+  const known = [
+    home,
+    notFound,
+    ...areas,
+    ...areas.map((area) => `${area}/[...path]`),
+    ...features,
+  ];
   known.push('/_not-found', '/_global-error');
 
   /** What the build writes about its pages, with the scripts and stylesheets that each one loads. */
@@ -257,7 +266,9 @@ describe('check-budgets', () => {
         routes: {
           '/a/en': { srcRoute: home },
           '/a/ar': { srcRoute: home },
-          ...Object.fromEntries(pagesOfAreas.map(({ page, area }) => [page, { srcRoute: area }])),
+          ...Object.fromEntries(
+            pagesInShells.map(({ page, route }) => [page, { srcRoute: route }]),
+          ),
           '/_not-found': { srcRoute: '/_not-found' },
           '/_global-error': { srcRoute: '/_global-error' },
         },
@@ -274,7 +285,7 @@ describe('check-budgets', () => {
     write('.next/static/a.css', withFont(random(1000)));
     write('.next/server/app/a/en.html', html('a'));
     write('.next/server/app/a/ar.html', html('a', 'ar'));
-    for (const { page, lang } of pagesOfAreas) {
+    for (const { page, lang } of pagesInShells) {
       write(`.next/server/app${page}.html`, html('a', lang));
     }
     write('.next/server/app/a/en/[...path].html', errorShell);
@@ -478,7 +489,7 @@ require('node:fs').cpSync('artifact', process.argv.at(-1), { recursive: true, ve
   it('replaces the pictures, each time it runs', () => {
     expect(download()).toMatchObject({
       status: 0,
-      output: expect.stringContaining('90 pictures copied'),
+      output: expect.stringContaining('108 pictures copied'),
     });
     expect(contentOf('gh-arguments').toString()).toBe('run download 42');
     expect(contentOf(first)).toEqual(png);

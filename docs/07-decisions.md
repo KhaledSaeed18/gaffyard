@@ -420,7 +420,7 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 **Consequences.**
 
 - Until this is decided, the policy reports violations but does not block them.
-- MSW together with a strict policy was not tested either.
+- MSW together with a strict policy was not tested either. It needs `worker-src 'self'` (DEC-43).
 
 **Evidence.**
 
@@ -517,7 +517,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 - The environment is split: `env.ts` for the browser and `env.server.ts` for the server, guarded by the package `server-only`. The schema is a third file, because `next.config.ts` runs outside the server and cannot load a guarded one.
 - `DEFAULT_TENANT` has no default in a production build.
 - Next.js stores the page of `[tenant]/[locale]` for every path that reaches it, its 404 included. So a path that is not for a tenant must never get there:
-  - `app/api/[...path]` answers every unknown path below `/api/` with a plain 404 that no cache stores. M0 PR 4 gives it the error format of the API.
+  - `app/api/[...path]` answers every unknown path below `/api/` with a 404 that no cache stores. Since M0 PR 4 it has the error format of the API (DEC-43).
   - The proxy leaves out only `/_next/static/`, `/_next/image`, `/api/` and `/favicon.ico`. Any other path below `/_next/` ends in the 404 of the tenant, for which one page is stored in all.
   - A rewrite in `next.config.ts` sends unknown names below `/_next/static/` to the same plain 404.
   - `api` and `www` are reserved, so no tenant can have them as its slug. `_next` is no DNS label and is rejected for that reason. The locales are not reserved: a slug never appears in a public path, only in the path that the proxy rewrites to, where it always comes before the locale. Reserving them would also make an existing tenant invalid when its slug becomes the code of a new locale.
@@ -822,6 +822,167 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 
 - `tooling/lib/budgets.test.ts`, `tooling/scripts.test.ts`. The pull request of M0 PR 3 shows the failing gate for a heavier font and for a language without a budget.
 
+### DEC-43 — The mock API as built
+
+**Date.** 2026-12-25
+
+**Context.** DEC-23 chose the hosts. This records how they were built in M0 PR 4, and settles what doc 06 left open: whether MSW and Faker may be used in `packages/mock-api`.
+
+**Decision.**
+
+- **MSW stays in `apps/web`.** `packages/mock-api` is a function from `Request` to `Response` that knows no host: `createMockApi({ tenant, store, permissions })`. `mock-api-allowed-imports` is unchanged. Everything that only a browser has (MSW, IndexedDB, `sessionStorage`) is in `apps/web/src/shared/api/mock`.
+  - Rejected: MSW in the package. The contract tests and the Route Handler do not need it, and the package would get a dependency on a browser.
+- **No Faker.** The seed is written by hand, in the language each demo tenant works in, and is the same at every start. Faker has no rental houses, and a data generator would be one more dependency for the browser.
+- **The handlers get the tenant as an argument** and never import the records (DEC-36). The page passes on `id`, `slug` and `defaultLocale` only.
+- **The records of the seed have ids with the tenant in them,** so an id that gets to another tenant is unknown there. A test compares the ids of all seeds, and contract tests ask for a record of another tenant in both hosts.
+- **`NEXT_PUBLIC_MOCK_API_HOST` selects the host in a build:** `service-worker`, the default, or `route-handler`. It is validated like the other variables. In a build with the worker, `app/api/[...path]` answers `404` with a problem and `no-store`; in a build with the Route Handler, no code of the worker is in the scripts. Neither host ever takes over for the other.
+- **The Route Handler host is not for a public server,** because it has no session and is writable by anyone. A build or start with `VERCEL_ENV` set refuses it, and the first request logs a warning. No other hosting provider is recognised: on one of those, only the warning and `.env.example` say it. It reads at most 100 kB of a body. Both hosts require `Content-Type: application/json`, so a form on another site cannot write.
+- **A start of the worker that fails** shows an error in place of the page, with a button that tries again. It is an error too when the worker has not started after 15 seconds, because MSW waits without an end. Before the next try, the failed one is stopped: MSW has replaced `WebSocket` by then and refuses to do it twice.
+- **A database for each tenant** in IndexedDB, `gy-mock-<slug>`. A change reads, decides and writes one record in one transaction, so two tabs cannot decide on the same old state. A new `schemaVersion` replaces the data of a visitor. It goes up with every change of the seed or of the shape of a table; a unit test holds a hash of both next to the version and fails until the pair is written again.
+- **Every endpoint has a handler, and every route an endpoint:** `implement(locationEndpoints, { … })` does not compile without both, and the type `Route` has a symbol that only `route.ts` can set. That a whole new table is passed to `createMockApi` is left to review.
+- **Only `shared/api` and the pages import `shared/api/mock`** (`mock-host-only-from-shared-api`), so no feature knows that the API is a mock.
+- **Behaviour for tests:** a tab writes latency, being offline and the failure of an endpoint as JSON to `gy-mock-behaviour` in its `sessionStorage`. The failure is always or never. The error rate that doc 03 named was dropped, because a test cannot rely on chance.
+- **`public/mockServiceWorker.js` is a copy of the file in `msw`.** It is left out of Biome and is an entry for knip, each by its exact path in the fixed lists. A unit test fails when the copy differs from the installed version, so an update of MSW cannot leave an old worker behind. The proxy leaves out exactly this path.
+
+**Content-Security-Policy.** MSW needs `worker-src 'self'` and nothing else, and the Report-Only policy has that already. A policy that blocks (DEC-30) must keep it. A nonce does not help, because a worker is loaded by its URL.
+
+Zod did need a change. It tries `new Function()` as soon as an object schema is created, which the policy reports, also when nothing comes of it. `packages/contracts/src/zod-setup.ts` turns that off with `jitless`, and every module that takes code from Zod, in the packages and in the app, imports it first; a test in `tooling` checks that. Rejected: a `z` exported from one module of our own, because then all of Zod is in the scripts, 57 kB more. With both in place, no page of the slice reports a violation.
+
+**Consequences.**
+
+- A browser runs service workers only on HTTPS and on localhost. The demo hosts of the end-to-end tests are plain HTTP, so the tests of the slice use `<tenant>.localhost`.
+- Without the worker, the demo has no data. That a hosted preview runs it is not verified yet.
+- The Route Handler has no session until sign-in exists. Anyone who reaches it can write, and what they write stays in memory until a restart. It must not be deployed in public before then, on any provider.
+
+**Evidence.** `packages/mock-api/src/*.test.ts`, `apps/web/src/shared/api/mock/*.test.ts(x)`, `apps/web/e2e/locations.spec.ts`.
+
+### DEC-44 — One table of endpoints, and the way back through a list
+
+**Date.** 2026-12-25
+
+**Context.** Client, mock and later server must agree on the path, the parameters, the body, the answer and the permission of each request. The list contract has a `nextCursor` only, so a page in the URL does not know the one before it.
+
+**Decision.**
+
+- **Each resource has a table of endpoints in `packages/contracts`,** such as `locationEndpoints`, with method, path, permission, status and the schemas of both directions. `callApi(endpoint, …)` and the mock both work from it, and types follow.
+- **The mock checks its own answers** against the schema and answers `500` when one does not fit. A handler that drifts from the contract fails in every test and on screen.
+- **The client checks every answer, in production too.** An answer that does not fit is an `ApiError` with the code `unexpected_answer`. Doc 03 said "in development and tests".
+  - Rejected: only there. Without the check, a wrong answer becomes an error somewhere in a component. The price is size, not time: list and detail have no form, so the check is the only reason for Zod on them, about 32 kB. Ten rows take 0.04 ms.
+  - So the contract has a rule: **a new value of an enum, or a new key of a record with fixed keys, in an answer is a breaking change** unless the schema has a fallback for it. A new field of an object is not, because Zod leaves it out.
+- **The schema of an answer has no rules of the input.** It says which fields there are, their types, brands and time stamps. Limits, `trim` and "closes after it opens" are in `locationInputSchema` only. With one schema for both, a limit that is lowered would make every older record unreadable, and its list with it. The form starts from such a record and shows what has to change.
+- **An error keeps its HTTP status and correlation id.** A 5xx without a known code counts as `internal_error`, and an answer that is not JSON as `network_error`, because it comes from a proxy or a public network; both may work a moment later. `401` and `429` have codes of their own and are not tried again. A request ends after 30 seconds. A missing path parameter throws before anything is sent, because `/locations/` would be another endpoint.
+- **The base URL is the origin of the page,** not a variable. The tenant is in the host, so an address in the environment could not be right for all.
+- **The URL holds the trail:** the cursors of the pages after the first one, up to the one on show. *Next* adds one, *Previous* takes the last one away, and a new order or filter clears them all. The number of the page is the length of the trail plus one. While a page loads, or while a typed search has not reached the list yet, the rows are the old ones and both buttons are disabled, so no press can use a cursor of the list before. After Back, the query waits until search and cursor belong together.
+  - Rejected: a `previousCursor` in the answer. It was built first and keeps the URL short, but each list of the real server would have to page in both directions. The price of the trail is a URL that grows with each page, by about 90 characters for an English name and 125 for an Arabic one, and by the search on top.
+  - So the trail ends at 10 cursors. Node refuses a request with more than 16 kB of headers, and the address is in it up to three times. Beyond that the oldest are dropped: *Previous* still works for 10 pages and then leads to the first one. Nobody knows the number of the page then, so the list does not say how many rows there are any more.
+  - Rejected: the number of the page alone, because no cursor follows from it. Rejected: a list that only grows, which cannot be linked to.
+- A cursor holds the list it belongs to, that is order, search and day, and gives `invalid_cursor` with any other. The list then offers the way to the first page.
+- **Codes of errors are one table** with their status and title. The title is English and for developers, so rule I1 does not hold for it. People see the text for the code from the catalogues.
+- **Deleting sends the version** as a query parameter, because `DELETE` has no body.
+
+**Evidence.** `packages/contracts/src/*.test.ts`, `packages/mock-api/src/mock-api.test.ts`, `apps/web/src/shared/api/api-client.test.ts`.
+
+### DEC-45 — Where the data layer is loaded, and higher budgets
+
+**Date.** 2026-12-25
+
+**Status.** The budgets were accepted by the tech lead in review on 2026-12-26. Those of the Locations pages are provisional ceilings for this slice, and no allowance for the next feature.
+
+**Context.** The query client, nuqs, the start of the mock API and next-intl for the browser are needed by pages with data only. The English home page had about 7 kB of its budget left.
+
+**Decision.**
+
+- **`DataProvider` is not in the root layout.** It wraps the pages with data, and later the shells that hold them. No code of it is on the home page or the 404 page.
+- **Client components get their texts from `ClientMessages`,** a server component that hands over only the namespaces it is given. It sets `onError`, which is not inherited, so a missing text throws.
+  - Rejected: every text as a prop. The slice has more than 100 texts, among them plurals that depend on data.
+  - Cost: 12.7 kB of JavaScript for next-intl, and 1.9 kB of HTML for the three namespaces of the slice, both after gzip. No catalogue is in the scripts.
+- **No prefetch on the server** in this phase, because the data is in the browser. The server sends the loading state. `getQueryClient` already gives each request a client of its own.
+- **`apps/web/package.json` has `sideEffects: ["**/*.css"]`.** Without it, a page keeps modules of the app that it imports nothing from. The same setting in `contracts` and `mock-api` changed nothing, so it is not there. A module of the app that is imported only for what it does, and is no stylesheet, must be added to the list, or it goes missing without an error. A test in `tooling` rejects such an import, and another one keeps the setting out of `contracts` and `mock-api`, whose modules import `zod-setup.ts` in that way.
+
+  | Page, English | Before | With `sideEffects` |
+  |---|---|---|
+  | List | 603.9 kB | 543.5 kB |
+  | New | 603.2 kB | 504.0 kB |
+  | Detail | 603.2 kB | 463.9 kB |
+  | Edit | 603.2 kB | 509.3 kB |
+  | Home page | 278.2 kB | 276.8 kB |
+
+- **Dialogs load after the page.** The three `AlertDialog`s (delete, reset, discard) come through `next/dynamic` with `ssr: false`. They are on the page from the start, closed, and not first with the press: a dialog that is mounted when it opens does not know which element had the focus, and loses it after Escape. They no longer count for the budget (section 11 of doc 05), which took 33 kB off the list and 52 kB off the detail page.
+- **Budgets:**
+
+  | Page | JavaScript, English | JavaScript, Arabic |
+  |---|---|---|
+  | Home page | 290 kB (measured 277.4; before 256.8, budget 264) | 306 kB (measured 292.1; before 269.1, budget 282) |
+  | 404 of a tenant, from the manifests | 263 kB (measured 250.5; before 230.9, budget 242) | same number |
+  | List | 535 kB (measured 511.7) | 550 kB (measured 526.4) |
+  | New | 529 kB (measured 508.0) | 545 kB (measured 522.7) |
+  | Detail | 432 kB (measured 412.6) | 448 kB (measured 427.4) |
+  | Edit | 535 kB (measured 514.0) | 550 kB (measured 528.7) |
+
+  The shared components of `@gaffyard/ui` (DEC-48) changed no page by more than 1.5 kB. CSS grew by 0.1 kB with them, fonts did not change, and the new pages have the limits of the home page.
+
+**Why the home page grew although its code did not change.** Turbopack drops the unused exports of a module once for the whole app and not for each page. As soon as another page uses more of a module of Astryx that the home page has too, the home page carries that as well. Any one of the screens is enough: the list alone, the new page alone and the detail page alone each have most of the effect. A page with one `Button` or `TextInput` added 3 to 6 kB. So the first page with real controls would have cost this in any case, the shells of M0 PR 5 too.
+
+**In numbers:** of the home page's growth, 15.3 kB come from that and 5.4 kB from its scripts being 37 files now instead of 23, which compress less well. It has no code of the slice, of Zod, of the query library or of MSW. Without the removal of unused exports it would be 293.6 kB, so 290 kB is close to the ceiling.
+
+**What the list is made of** (English, after gzip, before the dialogs were deferred): Astryx 313.6 kB, React and Next.js 146.6, Zod and the contracts 35.2, next-intl 13.8 (its ICU parser alone 9.2), TanStack Query 12.7, themes 5.7, nuqs 5.6, the feature itself 5.4, `shared` 3.3. TanStack Form adds 19.1 kB on the pages with a form. MSW with the mock API and the seed is a file of 94.7 kB that loads later and that the gate does not count; it goes away with the real server.
+
+What was tried and did not help: `maxChunkCountPerGroup`, a smaller `minChunkSize`, `requestCost`, `priorityRoutes`, `firstPageLoadPriority`, `generateComponentChunks`, no scope hoisting, no minification before chunking, and tree shaking for CommonJS. None of them saved more than 1 kB. A `minChunkSize` of 7,000 is worth a later look: 12 kB less for the list and 0.5 kB more for the home page. With `turbopackModuleFragments`, the build of the app fails.
+
+**Consequences.**
+
+- The list is above the 467 kB that DEC-29 measured for a dashboard. Its table, menu and pagination are the largest part, and each is on the first screen.
+- The shell of the back office takes over `DataProvider` and `<main>` from `LocationsFrame`, which then goes away. It also needs Astryx's `LayerProvider`: without one, the first toast makes a viewport of its own, which works but warns in development.
+- Until then, each page has its own provider. The query client in the browser is one, so the cache lives on across them.
+
+**Evidence.** The `budgets` gate, `apps/web/e2e/client-bundle.spec.ts`.
+
+### DEC-46 — The Locations slice as the pattern for a feature
+
+**Date.** 2026-12-25
+
+**Context.** Doc 06 asks for one feature that every later one copies.
+
+**Decision.** What the docs left open:
+
+- **The URL holds** `search`, `openOn`, `sort` and `trail` (DEC-44). A change of the first three goes back to the first page. Typing replaces the entry in the history; everything else adds one.
+- **Optimistic is only the deletion in the list.** The row goes at once and comes back with the reason when the API refuses. Several can be on their way: each touches its own row only, and the lists are loaded again after the last one, because an earlier answer still has the rows of the others. A form waits for the answer, because the API can find errors that the form cannot, and then puts the answer into the cache.
+- **Validation:** the schema of the contract, first when the form is sent and then with every change. Zod's issues become codes, and the catalogue has a text for each code. An input that cannot read what was typed (`NumberInput`, `TimeInput`) reports it to the form, so that the last value it knew is not sent. `NumberInput` gets no `min` and `max` and may be empty: with them it would put another number in place of the one that was typed, without a word. The schema says what is wrong.
+- **Focus:** on the heading after a navigation, and when the element that had it is gone, such as the menu of a deleted row or *Clear filters*. After a form was refused, on the first wrong field, or on the message when no field is wrong; the message is an alert too.
+- **The buttons of a form keep the focus in the input until the click.** An input shows its error when it loses the focus, which made the page 36 px longer between press and release, and the button missed the press.
+- **Unsaved changes:** *Cancel* asks, *Load the latest version* asks, and so does the browser when the page is closed or reloaded. That holds until the API has saved them, so also after a refused try. Links in the app and the back button do not, because Next.js has no hook for them.
+- **Two rules of the domain that no document had** are in doc 02 now, approved by the owner: the name of a location is unique for the tenant, and the last location cannot be deleted.
+- **Permissions** are a prop of every screen, read with `can()`, and an argument of the mock API. The new and the edit page say that the permission is missing instead of showing a form that the API would refuse. Until sign-in exists, both get `demoPermissions`, which has all of them.
+- **Weeks start on Monday** on every page, in the order of ISO 8601, whatever the language.
+- **An unknown location is a page with status 200,** because only the browser can read the data. It has `noindex` and is not cached. To be looked at again in M8, when the server can read the data.
+- **No amount of money is in the slice,** because doc 02 gives a location none. `Money` is proven on the home page.
+
+- **List, title, errors and loading are the shared components of `@gaffyard/ui`** (DEC-48), and none of them had to change. The feature adds what they cannot know: the columns, the texts, the URL, and which error offers what. `useTitleFocus` gives the title of `PageHeader` the focus.
+  - A refresh that fails is an error above the old rows, no longer a warning.
+  - The third press on the header of a column goes back to the order of the API, by name.
+  - The count is in the pagination ("1–10 of 27"). It is also announced after a change of the filters.
+
+**Consequences.** After *Try again* on the page of one location, the focus is lost with the button, because only `DataTable` keeps it. To be solved in `ErrorState` for every page (doc 06).
+
+**Evidence.** `apps/web/src/features/locations`, its component tests, `apps/web/e2e/locations.spec.ts`.
+
+### DEC-47 — Component tests of the app
+
+**Date.** 2026-12-25
+
+**Context.** Doc 05 asks for component tests against the mock API. `apps/web` had unit tests in Node only, and `test-files` rejected every `*.test.tsx` there.
+
+**Decision.**
+
+- **`*.test.tsx` in `apps/web/src` runs in Chromium** (`vitest.browser.config.ts`), against the mock API behind the real service worker, not against a replaced `fetch`. The `test` script of the app runs it after the unit tests, so it is part of `pnpm check`. The files run one after the other, because they share the database of one origin.
+- **Helpers are in `shared/testing`.** The new boundary rule `testing-only-from-tests` lets only tests import them, and the rule on development packages leaves the folder out in return.
+- **The stylesheets of the tests are imported in `apps/web/test`,** outside `src`, so that rule U5 needs no exception.
+- **The start of the mock API that fails** is tested end to end only, because the setup of the component tests needs a mock API that runs.
+- **The theme of the tests extends the brand preset,** as that of a tenant does. A preset used directly would need its stylesheet beside it, which doctor checks and rule U5 forbids in `src`.
+- Modules are compiled as in the app, with the React Compiler and StyleX, by the plugin that `packages/ui` uses too (`tooling/vitest/compile-as-app.ts`). Without it, a component of `packages/ui` throws. Astryx's stylesheets are loaded, that of our own StyleX is not. The end-to-end tests and the pictures see the real CSS.
+
+**Evidence.** `tooling/lib/test-files.test.ts`, `tooling/boundary-fixtures`.
+
 ### DEC-48 — The shared components of M0
 
 **Date.** 2026-12-25
@@ -862,21 +1023,22 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 
 **Decision.**
 
-- **Pages: Playwright,** against the production build, in `apps/web/e2e/visual.spec.ts`. Each page is compared for each site and language, in light and dark, at 360, 768 and 1280 px. The two narrow ones are touch devices.
+- **Pages: Playwright,** against the production build, in `apps/web/e2e/visual.spec.ts`. Each page is compared for each site and language, in light and dark, at 360, 768 and 1280 px. The two narrow ones are touch devices. The host is `<tenant>.localhost`, because the demo data comes from a service worker (DEC-43).
 - **Components: every template of `packages/ui`,** in `packages/ui/test/showcases.test.tsx`. Vitest Browser Mode takes the pictures through Playwright, in the looks of both demo tenants, at 800 px. `DataTable` and `PageHeader`, whose layout changes, also at 360 px.
   - Rejected: a route in the app for the templates. It would need a budget and would ship to production.
   - Rejected: a second server that only shows the templates. Browser Mode is one already.
 - **Each system has a set of its own, and both are in the repository:** `pictures/linux` for CI and `pictures/darwin` for the development machine. A third system has none, so its check fails.
   - Rejected: pictures for Linux only. The check on the development machine would then compare nothing, and `pnpm check` would not mean the same as in CI.
 - **`tooling/visual/settings.ts` lists every page, site, mode, width and template,** and `tooling/lib/pictures.ts` lists them again. So a picture goes away only with a change of both. `repository` fails for a missing picture of either system, for one that is not in the list, for a template that is not, and for a picture of more than 200 kB.
-- Fixed for every picture: time zone, browser language, one device pixel for each CSS pixel, reduced motion. Both tools stop animations and wait until two pictures in a row are the same. The fonts come from the repository's packages.
+- Fixed for every picture: time zone, browser language, one device pixel for each CSS pixel, reduced motion, and for the pages the clock, which stands on a day after every date in the demo data. A page is compared when nothing on it is loading. Both tools stop animations and wait until two pictures in a row are the same. The fonts come from the repository's packages.
 
 **Consequences.**
 
 - A change that can be seen needs new pictures from both systems (DEC-51).
-- 72 pictures for each system, 36 of pages and 36 of components: 1.08 MB for Linux and 1.25 MB for macOS, the largest 42 kB. Since PR 5 there are 90, with operations as the page of the shell with a side bar. Git keeps every old version: a change of all of them adds about 2.2 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
+- 90 pictures for each system, 54 of pages and 36 of components: 1.9 MB for Linux and 2.1 MB for macOS, the largest 64 kB. Git keeps every old version: a change of all of them adds about 4 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
+- The form of the Locations is not in the pictures. At 1280 px, one of its pictures for macOS had two variants, which differ by one step of 256 in a few pixels at the rounded corners of a card. In one run 3 of 6 pictures were the second variant, in another 15 of 15, in a third none of 3. The cause is not known. The threshold stays at 0 (DEC-50), so the form comes back when its pictures are the same every time.
 - A new version of the browser, of macOS or of the runner image can change them all.
-- Six pictures of each system show text in a font of the system: `home-sahra-en-*`. The name of the Arabic language is on that English page, and no font for it is loaded there (DEC-41). All others use fonts of the repository only.
+- Twelve pictures of each system show text in a font of the system: `home-sahra-en-*` and `locations-sahra-en-*`. Those English pages have the name of the Arabic language and Arabic place names on them, and no font for that is loaded there (DEC-41). All others use fonts of the repository only.
 
 **What can go wrong with two sets.**
 
@@ -1150,7 +1312,7 @@ It found these gaps:
 - A tenant that is not in the seed data, and so is not known when the app is built.
 - Two builds that run side by side, as during a rollout. That HTML with an old stylesheet name still gets its styles is tested with one build.
 - How long Safari keeps the cookie of the colour mode. It may limit cookies that a script writes to about seven days.
-- A Content-Security-Policy that blocks (DEC-30), and any policy together with MSW. The Report-Only policy is tested on the home page of every area and its 404 page.
+- A Content-Security-Policy that blocks (DEC-30). The Report-Only policy is tested on the home page of every area, its 404 page and the Locations pages, the last with MSW.
 - Interaction to next paint, and the loading times of a real phone. Lighthouse slows down a fast computer (DEC-56).
 - What Next.js shows in a browser after an error in a server component. The end-to-end tests cover errors in the browser (DEC-55).
 - next-intl translations inside `'use cache'`.
@@ -1160,7 +1322,11 @@ It found these gaps:
 - The Arabic copy: no native speaker has read it. That has to happen before a real tenant uses it.
 - A screen reader, in either language.
 - Texts that are longer than the English ones, which a pseudo-locale would show. The pictures do not show cut-off text either, unless the text of today is too long.
-- Latency and failure injection, and `409` version conflicts, in the mock API.
+- The Locations slice with real roles: until sign-in exists, every visitor has all permissions. Component tests and contract tests cover fewer.
+- The Route Handler host on a hosting provider other than Vercel, where nothing refuses it (DEC-43).
+- `401` and `429` from a real server; the mock API sends neither.
+- The longest address of a list behind a proxy or a CDN, whose limit can be lower than that of Node (DEC-44).
+- That a finger, and not only a mouse, presses the button of a form when a field shows an error at the same moment (DEC-46).
 
 ## 7. What was verified by reading, and how
 

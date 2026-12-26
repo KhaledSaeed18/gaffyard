@@ -12,6 +12,7 @@
       "!tooling/boundary-fixtures",
       "!apps/web/src/astryx-themes.ts",
       "!apps/web/src/themes/gaffyard/gaffyard.*",
+      "!apps/web/public/mockServiceWorker.js",
       "!**/*.md",
       "!pnpm-lock.yaml",
       "!pnpm-workspace.yaml"

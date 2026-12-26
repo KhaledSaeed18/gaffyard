@@ -7,7 +7,7 @@ Milestones are ordered so that risk is retired first and every later milestone b
 Purpose: prove the stack and put every quality gate in place before any feature exists.
 
 1. **Done, with gaps listed:** run the spike list in doc 03 section 12 on throwaway branches; results in doc 07 section 6, decisions DEC-18 to DEC-30. Still open: a Vercel preview and the Lighthouse baseline.
-2. Create the workspace: `apps/web`, `packages/{contracts,domain,ui}` (`mock-api` follows in PR 4), shared settings and gate scripts in `tooling/`, strict TypeScript, Biome, dependency-cruiser, knip, Vitest projects, Playwright, set up as in DEC-24 and DEC-27.
+2. Create the workspace: `apps/web`, `packages/{contracts,domain,ui}` (`mock-api` followed in PR 2 and PR 4), shared settings and gate scripts in `tooling/`, strict TypeScript, Biome, dependency-cruiser, knip, Vitest projects, Playwright, set up as in DEC-24 and DEC-27.
 3. Install Astryx at one exact version; the StyleX loader (DEC-19) and the doctor gate (DEC-22); `astryx init` in `apps/web`; Claude Code plugin; `AGENTS.md` with project rules.
 4. **Done:** brand theme extending neutral, the six other presets registered, light/dark/system through the pre-paint script (DEC-20), tenant resolved from the host, with `DEFAULT_TENANT` for unknown hosts, and its accent stylesheet from seed data (DEC-21), no first-paint flash for seeded tenants.
 5. Four application shells from the shell templates, with navigation, breadcrumbs, mobile navigation and the command palette frame.
@@ -25,7 +25,7 @@ The work after the spikes is delivered as five PRs in this order, and one that w
 | 1 | Workspace foundation and gates | 2, 3, 10, and from 9 the `packages/ui` integration skeleton and `Money` |
 | 2 (done) | Themes, mode and tenant theming; the final route skeleton `[tenant]/[locale]`, moved here from PR 3 (DEC-34); size budgets (DEC-37) | 4, and the minimal tenant seed module it needs |
 | 3 (done) | Internationalisation and right-to-left (DEC-38 to DEC-42) | 6, with the search for Latin letters on Arabic pages in place of a pseudo-locale (DEC-39) |
-| 4 | Mock API, data layer and the Locations reference slice | 8 (the full mock API), 11 |
+| 4 (in review) | Mock API, data layer and the Locations reference slice (DEC-43 to DEC-47) | 8 (the full mock API), 11 |
 | Alongside 4 and 5 (done) | The other shared components (DEC-48) and visual regression (DEC-49 to DEC-51) | 9 |
 | 5 | App shells, error pages and the Lighthouse gate (DEC-52 to DEC-56) | 5 |
 | 6 | Mock sign-in | 7 |
@@ -35,8 +35,8 @@ What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
 | Part | Where it lands |
 |---|---|
 | Bundle size budgets | Done in PR 2 (DEC-37) |
-| Contract tests | PR 4 |
-| Visual regression | Done in a PR of its own (DEC-49), for the home page, the 404 page and the components; PR 5 added operations. PR 4 adds its pages (doc 05, section 8) |
+| Contract tests | Done in PR 4 (DEC-43) |
+| Visual regression | Done in a PR of its own (DEC-49), for the home page, the 404 page and the components; PR 5 added operations, PR 4 the list of the Locations (doc 05, section 8) |
 | Lighthouse budgets | Done in PR 5 (DEC-56), as a command and a job of its own |
 | Preview deployments | As soon as the owner has authorised Vercel; not tied to a PR |
 | Branch protection on `main` | The owner's repository setting |
@@ -46,10 +46,8 @@ PR 1 is a one-time exception to the size target of rule G3. The gates depend on 
 Risks for the next PRs:
 
 - **Theme studio and tenant assets:** `X-Frame-Options: DENY` blocks an iframe preview in the theme studio. Fonts, logos and stylesheets of a tenant on another origin will violate the Content-Security-Policy once it is enforced.
-- **PR 4, messages in client components:** they get their texts as props. If a form needs too many, a `NextIntlClientProvider` adds about 12.3 kB of JavaScript (DEC-39). Rendered by a server component, it inherits **all** messages, so always pass it only the namespace of the feature. It does not inherit `onError`, so set that too.
-- **PR 4, validation messages:** those of Zod in `packages/contracts` are English. Map the code of an issue to a message key and never show `issue.message`. Decide in the same way how the `title` of a problem in `app/api` relates to rule I1.
-- **PR 4, dates in the browser:** Astryx's `Timestamp` uses the time zone of the visitor unless it gets `timezoneID`. Pass the zone of the tenant, and the locale with its digits (DEC-40).
-- **PR 4, budgets:** keep the query client out of the root layout. Each area has a budget of its own (DEC-52).
+- **Files at the root:** the proxy redirects `/robots.txt` to `/en/robots.txt`. Each file at the root must be left out of its matcher by an exact match when it is added: `robots.txt`, `sitemap.xml`, the web app manifest and `/.well-known/`. `/mockServiceWorker.js` is left out already.
+- **PR 5, mock API:** the Route Handler host lets anyone write until it has a session, so no build with it may be public before (DEC-43).
 - **Every PR with a page:** add the page to `PagePath` and `routes` in `shared/lib/routes.ts`, to `navigation` in `shared/shell/areas.ts` with its text in both catalogues, and give its route a budget. The shell has the landmark `main` and the padding already. A page with a param that the build does not know needs `export const instant = false` (DEC-53).
 - **PR 6, mock sign-in (item 7)** waits for PR 4, because the users, their roles and the session are data of the mock API, and the API takes the tenant and the permissions from the session. Nothing of it is in PR 5: the side bar says that nobody is signed in, and there is no `AuthPort`, because no component needs one yet (DEC-32). The steps:
   1. `contracts`: the schemas of the session and of the permission keys, and the endpoints to sign in, sign out and switch the account.
@@ -68,27 +66,29 @@ Risks for the next PRs:
   6. Server Actions have no root params, so tenant and locale are passed to them and validated there (DEC-38).
   7. The service worker and the proxy can both read the carrier of the session.
   8. The pages for signing in have budgets of their own.
-- **Merge of the Locations slice (PR 4) and the shells (PR 5).** Whichever comes second does this:
-  1. `LocationsFrame` gives up `role="main"` and its outer padding, which the shell has.
-  2. Locations goes into `routes`, `navigation`, both catalogues, the budgets and the list of the pictures.
-  3. The pages of `[locationId]` need `export const instant = false` (DEC-53). Think again about that setting for every page with a param before the first `orders/[id]`.
-  4. Astryx's `LayerProvider` goes around the content of `WorkspaceShell`, because the slice shows toasts in four components.
-  5. The data provider and the button that resets the demo data move into the layout of the back office and are loaded on demand. They never go into the shell of the storefront.
 - **PR 5, Server Actions:** `getTranslations` does not work in them, because they have no root params (DEC-38). An action returns a code, or builds a translator from `intlConfig` with a validated locale.
-- **PR 4, root files:** the proxy redirects `/mockServiceWorker.js` to `/en/mockServiceWorker.js`, so the worker will not start. Each file at the root must be left out of the matcher when it is added; the same holds for `robots.txt`, `sitemap.xml`, the web app manifest and `/.well-known/`. The API prefix is left out already.
-- **PR 4, service worker file:** leave `/mockServiceWorker.js` out of the matcher with an exact match. The file is generated, so it needs an agreed exception in `biome.json`.
-- **PR 4, tenant records:** the handlers never import the records in `packages/mock-api/src/tenants.ts`, which must not reach the browser (DEC-36). The server layout passes the record of the current tenant as a prop, and the browser builds the mock API from it, as in `createMockApi({ tenant })`.
-- **PR 4 and PR 5, pictures:** a page in the list is compared for every site, mode and width: 36 new pictures for the two systems (doc 05, section 8). It needs a fixed clock and a fixed seed. A page behind sign-in needs a setup project in Playwright that saves the `storageState`, as a dependency of the project `visual`. `pictures:update` in `apps/web` runs with `--no-deps`, which would leave that project out, so change the command then.
-- **PR 4, budgets of the table:** in a measurement in review, one page with `DataTable` in the build raised the JavaScript of the **home page** from 256.7 to 271.9 kB, because the bundler split the shared code in another way. Decide on the budget with the first list.
-- **PR 4, imports:** `mock-api-allowed-imports` does not allow MSW and Faker. Allow them with a decision, or keep MSW in `apps/web`.
-- **PR 4, paths:** the handlers match the prefix of the real API only, `/api/v1/`, so that `/api/tenant-theme/` still reaches the server. `app/api/[...path]` stays dynamic and answers with `no-store`.
-- **PR 4, mock API:** MSW under the Content-Security-Policy is untested, and the policy has no report endpoint.
+- **Pictures:** a page in the list is compared for every site, mode and width: 36 new pictures for the two systems (doc 05, section 8). It needs a fixed clock and a fixed seed. A page behind sign-in needs a setup project in Playwright that saves the `storageState`, as a dependency of the project `visual`. `pictures:update` in `apps/web` runs with `--no-deps`, which would leave that project out, so change the command then.
 - **Storefront, structured data:** JSON-LD needs an inline script. Write one `JsonLd` component that escapes `<`, with an agreed exception of its own like that of DEC-35.
 - **Vercel previews:** the project must expose the system environment variables, and `VERCEL_URL` does not work with standard deployment protection.
 
 The Locations slice is complete only after PR 5, which adds the back-office shell it lives in, and PR 6, which adds the signed-in roles its permissions are checked against.
 
 Exit criteria: every CI gate is green on the reference slice; spike results recorded; bundle and Lighthouse baselines stored as budgets; a new contributor (or agent) can build a second CRUD slice by following the docs alone.
+
+### Follow-ups of the Locations slice
+
+Not in PR 4, and due before the second feature copies the slice:
+
+- `ErrorState` keeps the focus when *Try again* works, as `DataTable` does (DEC-46).
+- Take the cursor, the comparator and the paging out of `packages/mock-api/src/locations.ts`, before a second resource needs them.
+- `Store.change` over several tables in one transaction, before the first command that changes two records.
+- Move `useLeaveWarning`, `table-sort`, the trail of the list and `useFocusAfterRemoval` to `shared`.
+- `LocationsFrame` goes away into the shell of the back office, which owns `<main>`, the focus after a change of route, and later the data provider and the button that resets the demo data, both loaded on demand.
+
+Due with sign-in (PR 5):
+
+- **The pages of the back office can be kept by a shared cache today** (`s-maxage`), because they hold no data. With a session they must become private and dynamic.
+- Sign-in replaces `demoPermissions` in the four pages, in `mock-worker.ts` and in `mock-route.server.ts`, all at once. It handles `401`, and clears the query cache when somebody signs out.
 
 ## M1 — Domain core (L)
 
@@ -161,10 +161,27 @@ The front end changes in these places only:
 - the source of the tenant records, from seed data to the server (DEC-21): `shared/tenant/tenants.server.ts`, which supplies the host map, the prerendered tenants, the stylesheet settings and the site URL of a tenant, and `env.schema.ts`, which checks `DEFAULT_TENANT`;
 - removal of the mock worker from production builds.
 
+What the server must honour, because the front end relies on it and the mock already does it (DEC-44):
+
+- A list is sorted in the alphabet of the tenant, with numbers in a name by their value, and then by the id.
+- A cursor is opaque to the client and bound to its list. With another order, search or filter the answer is `400 invalid_cursor`, never a page of something else.
+- A malformed id gives `400 invalid_request`; an unknown one, or one of another tenant, gives `404`.
+- Invalid input gives `422 validation_failed` with `fieldErrors` under dotted paths, such as `address.city`, and the codes of `field-error.ts`.
+- `version` is in the body of a `PUT` and in the query of a `DELETE`. An old one gives `409 version_conflict`.
+- `401` and `429` use the codes `unauthenticated` and `rate_limited`. No new value of an enum in an answer without a fallback in the schema first.
+- Failures on purpose (`gy-mock-behaviour`) exist in the mock only.
+
+How the mock worker goes away. A browser keeps a registered worker, also when no page asks for it any more:
+
+1. For a period, `/mockServiceWorker.js` is a script that unregisters itself and reloads nothing. It is served with `no-store`.
+2. In the same period, the app deletes the databases `gy-mock-*` and the key `gy-mock-behaviour`.
+3. Then the file, its exception in the proxy and the entries in the fixed lists are removed.
+
 Exit criteria fixed so far:
 
 - An edited tenant accent renders without a flash (DEC-21).
 - In production, an unknown host gets a 404 and not the default tenant (DEC-34).
+- An unknown id is a page with status 404 where the server can know it, or DEC-46 says why not.
 
 To decide there: whether tenants are prerendered, because the build publishes the slugs of those that are (DEC-34).
 

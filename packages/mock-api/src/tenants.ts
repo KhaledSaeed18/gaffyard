@@ -1,3 +1,4 @@
+import '@gaffyard/contracts/zod-setup';
 import { type Tenant, tenantSchema } from '@gaffyard/contracts/tenant';
 import { z } from 'zod';
 

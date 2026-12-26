@@ -30,15 +30,20 @@ test('the scripts for the browser contain no data of a tenant', () => {
   expect(secrets.filter((text) => scripts.toLowerCase().includes(text.toLowerCase()))).toEqual([]);
 });
 
-/** Components render their texts on the server, so no catalogue is part of the budget (DEC-39). */
+/**
+ * No catalogue is part of the budget (DEC-39). A feature with client components gets its texts with the
+ * page, in one language (DEC-46).
+ */
 test('the scripts for the browser contain no message catalogue', () => {
   const scripts = clientScripts();
-  const copy = [en, ar].flatMap(({ home, notFound, areas, error }) => [
+  const copy = [en, ar].flatMap(({ home, notFound, areas, error, locations, apiErrors }) => [
     home.tagline,
     home.exampleRental,
     notFound.description,
     areas.ops.empty,
     error.description,
+    locations.list.emptyDescription,
+    apiErrors.version_conflict,
   ]);
   expect(copy.filter((text) => scripts.includes(text))).toEqual([]);
 });

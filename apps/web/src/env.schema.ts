@@ -1,3 +1,4 @@
+import '@gaffyard/contracts/zod-setup';
 import { tenants } from '@gaffyard/mock-api/tenants';
 import { z } from 'zod';
 
@@ -18,6 +19,13 @@ const serverEnvSchema = z.object({
       return z.NEVER;
     }
     return tenant;
+  }),
+  /**
+   * Where the mock API runs (DEC-23). The browser gets it as `NEXT_PUBLIC_MOCK_API_HOST`. There is one
+   * host in a build and no way from one to the other while it runs.
+   */
+  MOCK_API_HOST: z.enum(['service-worker', 'route-handler'], {
+    error: 'Set NEXT_PUBLIC_MOCK_API_HOST to "service-worker", the default, or to "route-handler".',
   }),
 });
 
@@ -41,8 +49,15 @@ function knownSiteUrl(source: Source): string | undefined {
  */
 export function parseServerEnv(source: Source) {
   const developmentTenant = source.NODE_ENV === 'production' ? '' : 'northlight';
-  return serverEnvSchema.parse({
+  const env = serverEnvSchema.parse({
     SITE_URL: source.NEXT_PUBLIC_SITE_URL || knownSiteUrl(source),
     DEFAULT_TENANT: source.DEFAULT_TENANT || developmentTenant,
+    MOCK_API_HOST: source.NEXT_PUBLIC_MOCK_API_HOST || 'service-worker',
   });
+  if (env.MOCK_API_HOST === 'route-handler' && source.VERCEL_ENV) {
+    throw new Error(
+      'NEXT_PUBLIC_MOCK_API_HOST is "route-handler" on Vercel. That host has no session and is writable by anyone, so it is for checks on one computer only. Use "service-worker".',
+    );
+  }
+  return env;
 }

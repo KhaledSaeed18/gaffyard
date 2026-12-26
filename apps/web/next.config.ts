@@ -6,11 +6,11 @@ import { securityHeaders } from './security-headers';
 import { parseServerEnv } from './src/env.schema';
 import { stylexAliases } from './stylex-aliases.mjs';
 
-const { SITE_URL } = parseServerEnv(process.env);
+const { SITE_URL, MOCK_API_HOST } = parseServerEnv(process.env);
 
 const nextConfig: NextConfig = {
   // Written into the code wherever it reads `process.env.<name>`.
-  env: { NEXT_PUBLIC_SITE_URL: SITE_URL },
+  env: { NEXT_PUBLIC_SITE_URL: SITE_URL, NEXT_PUBLIC_MOCK_API_HOST: MOCK_API_HOST },
   cacheComponents: true,
   partialPrefetching: true,
   typedRoutes: true,

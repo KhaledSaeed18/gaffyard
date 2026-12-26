@@ -48,10 +48,10 @@ describe('pictureSettingProblems', () => {
   });
 
   it('counts the pictures that the lists make', () => {
-    expect(pictureSettingProblems({ ...settings, pagePictures: 35 })).toContainEqual(
-      expect.stringContaining('expected "pagePictures: 54"'),
+    expect(pictureSettingProblems({ ...settings, pagePictures: 71 })).toContainEqual(
+      expect.stringContaining('expected "pagePictures: 72"'),
     );
-    expect(new Set(settings.pictureFiles('linux')).size).toBe(90);
+    expect(new Set(settings.pictureFiles('linux')).size).toBe(108);
   });
 });
 
@@ -74,11 +74,8 @@ describe('pictureConfigProblems', () => {
 
   it.each([
     ['vitest.config.ts', '...vitestPictures,', ''],
-    [
-      'vitest.config.ts',
-      "'{apps,packages}/*/vitest{,.browser}.config.ts'",
-      "'apps/*/vitest.config.ts'",
-    ],
+    ['vitest.config.ts', '{apps,packages}/*/vitest{,.browser}', 'apps/*/vitest{,.browser}'],
+    ['vitest.config.ts', 'vitest{,.browser}.config.ts', 'vitest.browser.config.ts'],
     [webConfig, '...playwrightPictures,', ''],
     [webConfig, "testMatch: 'visual.spec.ts',", "testMatch: 'none.ts',"],
     [webConfig, "testMatch: 'visual.spec.ts',", "// testMatch: 'visual.spec.ts',"],
@@ -128,6 +125,7 @@ describe('pictureConfigProblems', () => {
     [showcases, '{ comparatorOptions: {} }'],
     ['packages/ui/src/Money.test.tsx', '{ allowedMismatchedPixels: 9 }'],
     ['packages/domain/vitest.config.ts', 'update: true'],
+    ['apps/web/vitest.browser.config.ts', 'update: true'],
   ])('notices in %s the option %s', (file, option) => {
     const problems = problemsWith(file, (content) => `${content}\n${option}`);
     expect(problems).toEqual([expect.stringContaining(`${file}: "`)]);
@@ -175,6 +173,6 @@ describe('pictureFileProblems', () => {
   });
 
   it('notices a large picture', () => {
-    expect(pictureFileProblems(files, () => 200_001)).toHaveLength(180);
+    expect(pictureFileProblems(files, () => 200_001)).toHaveLength(216);
   });
 });

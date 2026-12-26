@@ -1,9 +1,10 @@
+import './zod-setup.ts';
 import { z } from 'zod';
 import { currencySchema } from './currency.ts';
 import { idSchema } from './id.ts';
 import { localeSchema } from './locale.ts';
 
-const tenantIdSchema = idSchema('ten', 'TenantId');
+export const tenantIdSchema = idSchema('ten', 'TenantId');
 
 export type TenantId = z.infer<typeof tenantIdSchema>;
 

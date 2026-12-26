@@ -44,20 +44,17 @@ test.afterAll(() => {
 const files = () =>
   readdirSync(path.join(app, '.next'), { recursive: true, encoding: 'utf8' }).toSorted();
 
-const families = [
-  '/api/tenant-theme/',
-  '/api/tenant-theme/sahra.ar-',
-  '/api/',
-  '/_next/',
-  '/_next/static/',
-  '/en/',
-  '/en/orders/',
-  '/en/admin/',
-  '/ar/',
-  '/ar/orders/',
-  '/ar/account/',
-  '/',
-] as const;
+const kinds = {
+  files: [
+    '/api/tenant-theme/',
+    '/api/tenant-theme/sahra.ar-',
+    '/api/',
+    '/_next/',
+    '/_next/static/',
+  ],
+  'English pages': ['/en/', '/en/orders/', '/en/admin/'],
+  'other pages': ['/ar/', '/ar/orders/', '/ar/account/', '/'],
+} as const;
 /** Northlight, the default tenant, has no Arabic: there each path under `/ar` is an unknown page. */
 const hosts = [
   { host: 'localhost', malformed: '/en/%zz' },
@@ -99,9 +96,12 @@ const junk = Array.from({ length: requestsPerFamily }, (_, index) => `junk${inde
 // A name that is no valid file name, and one that is too long for one.
 const names = ['x%00', 'x'.repeat(600), ...junk];
 
-// A test for each host, because all requests together take a slow computer longer than a test may.
-for (const { host, malformed } of hosts) {
-  test(`requests for unknown paths of ${host} store nothing`, async ({ request }) => {
+// Many small tests, because all requests together take a busy computer longer than a test may.
+const cases = hosts.flatMap((host) =>
+  Object.entries(kinds).map(([kind, families]) => ({ ...host, kind, families })),
+);
+for (const { host, malformed, kind, families } of cases) {
+  test(`requests for unknown ${kind} of ${host} store nothing`, async ({ request }) => {
     for (const family of families) {
       await expectUncached(request, `${family}first`, host);
     }
@@ -125,6 +125,28 @@ test('requests for old stylesheet names store nothing', async ({ request }) => {
   await expectAllUncached(
     request,
     junk.map((_, index) => [staleName(index), 'localhost', 200] as const),
+  );
+  expect(await traces()).toEqual(before);
+});
+
+/** Whether a record exists is known to the browser only, so the server answers each id (DEC-46). */
+test('requests for made-up records store nothing', async ({ request }) => {
+  const pages = [
+    ['/en/admin/locations/', '', 'localhost'],
+    ['/en/admin/locations/', '/edit', 'localhost'],
+    ['/ar/admin/locations/', '', 'sahra.localhost'],
+    ['/ar/admin/locations/', '/edit', 'sahra.localhost'],
+  ] as const;
+  for (const [start, end, host] of pages) {
+    await expectUncached(request, `${start}first${end}`, host, 200);
+  }
+  const before = await traces();
+  const ids = ['x%00', 'x'.repeat(600), ...junk.slice(0, 50).map((_, index) => `loc_${index}`)];
+  await expectAllUncached(
+    request,
+    pages.flatMap(([start, end, host]) =>
+      ids.map((id) => [`${start}${id}${end}`, host, 200] as const),
+    ),
   );
   expect(await traces()).toEqual(before);
 });

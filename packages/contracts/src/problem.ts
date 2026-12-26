@@ -1,3 +1,4 @@
+import './zod-setup.ts';
 import { z } from 'zod';
 
 /** Stable and machine-readable. The UI branches on codes, never on message text (rule D8). */
