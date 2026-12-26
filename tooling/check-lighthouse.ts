@@ -3,8 +3,8 @@
  * the Chromium that Playwright has installed. What it measures and the limits are in
  * `lib/lighthouse.ts`.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { cpus, tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
+import { cpus } from 'node:os';
 import path from 'node:path';
 import lighthouse from 'lighthouse';
 import { chromium } from 'playwright';
@@ -17,6 +17,7 @@ import {
   type Run,
   typicalRun,
 } from './lib/lighthouse.ts';
+import { startBrowser } from './lib/lighthouse-browser.ts';
 import { startProductionServer } from './lib/production-server.ts';
 import { report } from './lib/repository-files.ts';
 
@@ -27,25 +28,6 @@ const metrics: readonly Metric[] = [
   'total-blocking-time',
   'cumulative-layout-shift',
 ];
-
-/**
- * Lighthouse talks to the browser over a port. The browser chooses a free one itself and writes it into
- * the folder of its profile, so nothing can take it in between.
- */
-async function startBrowser() {
-  const profile = mkdtempSync(path.join(tmpdir(), 'lighthouse-'));
-  const browser = await chromium.launchPersistentContext(profile, {
-    args: ['--remote-debugging-port=0'],
-  });
-  const [port] = readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
-  return {
-    port: Number(port),
-    stop: async () => {
-      await browser.close();
-      rmSync(profile, { recursive: true, force: true });
-    },
-  };
-}
 
 interface Measured {
   readonly run: Run;
@@ -81,8 +63,11 @@ async function checkPages(): Promise<{ problems: string[]; log: string[] }> {
   const machine = describeMachine(cpus());
   const log: string[] = [`host: ${machine.cpu}, ${machine.cores} cores`];
   const server = await startProductionServer('localhost');
-  const browser = await startBrowser();
+  let browser: Awaited<ReturnType<typeof startBrowser>> | undefined;
   try {
+    browser = await startBrowser((profile) =>
+      chromium.launchPersistentContext(profile, { args: ['--remote-debugging-port=0'] }),
+    );
     for (const [page, kind] of Object.entries(pages)) {
       const [tenant, ...segments] = page.split('/');
       const url = new URL(segments.join('/'), server.origin);
@@ -99,8 +84,10 @@ async function checkPages(): Promise<{ problems: string[]; log: string[] }> {
       log.push(`  weak audits: ${weak}`, ...runLines(page, machine, measured));
     }
   } finally {
-    await browser.stop();
+    // Whatever failed, also the start of the browser. A server that is left over keeps the output open,
+    // and the job in CI would wait for it. It goes first, because closing the browser can fail.
     server.stop();
+    await browser?.stop();
   }
   return { problems, log };
 }

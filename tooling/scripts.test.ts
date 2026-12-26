@@ -527,3 +527,79 @@ require('node:fs').cpSync('artifact', process.argv.at(-1), { recursive: true, ve
     expect(download(args)).toMatchObject({ status: 1, output: expect.stringContaining('Usage') });
   });
 });
+
+describe('check-lighthouse', () => {
+  const env = { ...process.env, NEXT_PUBLIC_SITE_URL: 'http://localhost', DEFAULT_TENANT: 'a' };
+  const check = () =>
+    run('check-lighthouse.ts', {
+      cwd: path.join(root, 'apps/web'),
+      env: { ...env, TMPDIR: path.join(root, 'temporary') },
+    });
+  const ending = (name: string) => readFileSync(path.join(root, `${name}.txt`), 'utf8');
+
+  // Stand-ins that note how they ended. A server that nobody stops ends by itself, so that a gate that
+  // forgets it fails here instead of leaving a process behind.
+  const server = `import { writeFileSync } from 'node:fs';
+const end = (how) => { writeFileSync('../../server.txt', how); process.exit(); };
+process.on('SIGTERM', () => end('stopped'));
+setTimeout(() => end('left over'), 5000);
+console.log('http://localhost:1 ');
+`;
+  const browser = `import { writeFileSync } from 'node:fs';
+export const chromium = { launchPersistentContext: async (profile) => {
+  setTimeout(() => writeFileSync(profile + '/DevToolsActivePort', '4321\\n/devtools'), 200);
+  return { close: async () => writeFileSync('../../browser.txt', 'closed') };
+} };
+`;
+  const lighthouse = `const good = new Proxy({}, { get: () => ({ score: 1, numericValue: 0 }) });
+export default async (url, { port }) => ({ lhr: {
+  categories: good,
+  audits: { 'largest-contentful-paint': { numericValue: port - 4320 }, 'total-blocking-time': { numericValue: 0 },
+    'cumulative-layout-shift': { numericValue: 0 } },
+  environment: { benchmarkIndex: 1 },
+  configSettings: { throttling: { cpuSlowdownMultiplier: 4 } },
+} });
+`;
+
+  function installed(name: string, content: string) {
+    write(`node_modules/${name}/package.json`, '{ "type": "module", "main": "index.js" }');
+    write(`node_modules/${name}/index.js`, content);
+  }
+
+  beforeEach(() => {
+    copy('tooling/check-lighthouse.ts', 'tooling/lib');
+    write('package.json', '{ "type": "module" }');
+    write('apps/web/.next/BUILD_ID', 'id');
+    write('apps/web/node_modules/next/dist/bin/next', server);
+    write('apps/web/node_modules/next/package.json', '{ "type": "module" }');
+    mkdirSync(path.join(root, 'temporary'));
+    installed('playwright', browser);
+    installed('lighthouse', lighthouse);
+  });
+
+  it('passes with a port that the browser writes late, and stops what it started', () => {
+    const { status, output } = check();
+    expect(output).toContain('largest-contentful-paint: 1, 1, 1 (limit 2500)');
+    expect(status).toBe(0);
+    expect([ending('server'), ending('browser')]).toEqual(['stopped', 'closed']);
+  });
+
+  it('stops the server when the browser does not start', () => {
+    installed('playwright', browser.replace('setTimeout(', "throw new Error('no browser');("));
+    expect(check()).toMatchObject({ status: 1, output: expect.stringContaining('no browser') });
+    expect(ending('server')).toBe('stopped');
+  });
+
+  it('stops the server and the browser when Lighthouse fails', () => {
+    installed('lighthouse', "export default async () => { throw new Error('no result'); };\n");
+    expect(check()).toMatchObject({ status: 1, output: expect.stringContaining('no result') });
+    expect([ending('server'), ending('browser')]).toEqual(['stopped', 'closed']);
+  });
+
+  it('stops the server when the browser cannot be closed', () => {
+    const failing = "close: async () => { throw new Error('not closed'); }";
+    installed('playwright', browser.replace(/close: .+(?= };)/, failing));
+    expect(check()).toMatchObject({ status: 1, output: expect.stringContaining('not closed') });
+    expect(ending('server')).toBe('stopped');
+  });
+});
