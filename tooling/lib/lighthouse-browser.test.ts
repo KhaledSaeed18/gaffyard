@@ -1,7 +1,9 @@
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { lighthouseSettings } from './lighthouse.ts';
 import { startBrowser } from './lighthouse-browser.ts';
 import { temporaryFolder } from './temporary-folder.ts';
 
@@ -14,6 +16,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   rmSync(parent, { recursive: true, force: true });
 });
 
@@ -41,6 +44,24 @@ describe('startBrowser', () => {
     await browser.stop();
     expect(close).toHaveBeenCalledOnce();
     expect(readdirSync(parent)).toEqual([]);
+  });
+
+  it('waits as long as the setting says, and no longer', async () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const outcome = vi.fn();
+    const { launch } = browserThatWrites();
+    const started = startBrowser(launch).catch(outcome);
+    await vi.waitFor(() => expect(clock).toHaveBeenCalled());
+    now = lighthouseSettings.millisecondsForPort - 1;
+    // Real time, enough for a few looks at the file.
+    await sleep(200);
+    expect(outcome).not.toHaveBeenCalled();
+    now = lighthouseSettings.millisecondsForPort;
+    await started;
+    expect(outcome).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('within 30000 ms') }),
+    );
   });
 
   it('says so and closes the browser when no port is written', async () => {

@@ -641,6 +641,18 @@ export default async (url, { port }) => ({ lhr: {
     expect(output).toContain('no result');
   });
 
+  it('waits for the port as long as the setting says', () => {
+    const settings = 'tooling/lib/lighthouse.ts';
+    const text = readFileSync(path.join(root, settings), 'utf8');
+    // The stand-in writes the port after 200 ms.
+    write(settings, text.replace('millisecondsForPort: 30_000', 'millisecondsForPort: 100'));
+    expect(check()).toMatchObject({
+      status: 1,
+      output: expect.stringContaining('wrote no port for Lighthouse within 100 ms'),
+    });
+    expect([ending('server'), ending('browser')]).toEqual(['stopped', 'closed']);
+  });
+
   it('stops the server when the browser does not start', () => {
     installed('playwright', browser.replace('setTimeout(', "throw new Error('no browser');("));
     expect(check()).toMatchObject({ status: 1, output: expect.stringContaining('no browser') });
