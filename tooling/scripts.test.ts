@@ -93,7 +93,8 @@ describe('check-repository', () => {
   beforeEach(() => {
     copy('tooling/check-repository.ts', 'tooling/lib', 'tooling/visual');
     copy('tooling/check-lighthouse.ts', '.github/workflows/ci.yml');
-    copy('vitest.config.ts', 'apps/web/package.json', 'apps/web/playwright.config.ts');
+    copy('vitest.config.ts', 'apps/web/package.json', 'apps/web/next.config.ts');
+    copy('apps/web/playwright.config.ts');
     copy('packages/ui/package.json', 'packages/ui/vitest.config.ts');
     copy('biome.json', 'knip.json', 'package.json', 'pnpm-workspace.yaml', 'turbo.json');
     copy('apps/web/src/app/globals.css');

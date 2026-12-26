@@ -8,11 +8,11 @@
 import { biomeConfigProblems } from './lib/biome-config.ts';
 import { workflowProblems } from './lib/ci-workflow.ts';
 import {
+  agreedTextProblems,
   checkScriptProblems,
   knipKeyProblems,
   knipProblems,
   lighthouseProblems,
-  lighthouseTextProblems,
   nestedTurboProblems,
   turboProblems,
 } from './lib/gate-settings.ts';
@@ -48,7 +48,7 @@ const problems = [
   ...turboProblems(JSON.parse(readRepositoryFile('turbo.json'))),
   ...nestedTurboProblems(files),
   ...lighthouseProblems(lighthouseSettings),
-  ...lighthouseTextProblems(readRepositoryFile),
+  ...agreedTextProblems(readRepositoryFile),
   ...workflowProblems(readRepositoryFile),
   // A second configuration in a subfolder would replace the rules there.
   ...files

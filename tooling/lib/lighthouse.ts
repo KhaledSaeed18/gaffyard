@@ -61,13 +61,19 @@ export const lighthouseSettings = {
       atMost: paint,
     },
   },
-  /** By tenant and path: every home page, and the heavier shell in each language. */
+  /**
+   * By tenant and path: every home page, the heavier shell in each language, and the first pages with
+   * data or a form. Those whose title comes with the data are not here yet (DEC-56).
+   */
   pages: {
     'northlight/en': 'public',
     'sahra/en': 'public',
     'sahra/ar': 'public',
     'northlight/en/ops': 'private',
     'sahra/ar/account': 'private',
+    'northlight/en/admin/locations': 'private',
+    'sahra/ar/admin/locations': 'private',
+    'northlight/en/admin/locations/new': 'private',
   },
 } as const satisfies {
   readonly runs: number;

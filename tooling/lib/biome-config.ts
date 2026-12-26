@@ -15,6 +15,7 @@ const agreedExceptions: readonly string[] = [
   'no-locale-formatting.grit: apps/web/src/**, !apps/web/src/shared/i18n/**, packages/**',
   'no-hardcoded-copy.grit: apps/web/src/**/*.ts, apps/web/src/**/*.tsx, !apps/web/src/shared/i18n/messages/**, packages/ui/src/**/*.tsx, !**/*.test.ts, !**/*.test.tsx',
   'no-raw-html.grit: apps/web/src/**, packages/**',
+  'no-raw-form.grit: apps/web/src/**, !apps/web/src/shared/form/form.tsx, packages/**',
   'no-cookie-store.grit: apps/web/src/**, packages/**',
   'no-document-cookie.grit: apps/web/src/**, !apps/web/src/shared/theme/color-mode-cookie.ts, packages/**',
   'no-disabled-tests.grit: **/*.test.ts, **/*.test.tsx, apps/web/e2e/**',

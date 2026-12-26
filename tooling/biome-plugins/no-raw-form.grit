@@ -1,0 +1,12 @@
+// Rule F5. The shared form cannot be sent before React has started, and never writes a field into the URL.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsxOpeningElement(name=$name) where { $name <: r"^form$" },
+  JsxSelfClosingElement(name=$name) where { $name <: r"^form$" },
+  `createElement($name, $...)` where { $name <: r"^[\"']form[\"']$" },
+  `$_.createElement($name, $...)` where { $name <: r"^[\"']form[\"']$" }
+} where {
+  register_diagnostic(span=$name, message="[no-raw-form] Use RecordForm or Form from shared/form (rule F5).", severity="error")
+}

@@ -111,6 +111,26 @@ export default {
       to: { path: `${web}/shared/api/mock/` },
     },
     {
+      name: 'mock-api-only-from-its-hosts',
+      comment:
+        'The hosts of the mock API, the tests, and three files of the server: the two that need the demo tenants and the route below /api. Anything else would ship the seed or the store, and would have to change when the server comes (DEC-43).',
+      severity: 'error',
+      from: {
+        path: '^(apps|packages)/',
+        pathNot: [
+          '^packages/mock-api/',
+          `${web}/shared/api/mock/`,
+          `${web}/env\\.schema\\.ts$`,
+          `${web}/shared/tenant/tenants\\.server\\.ts$`,
+          `${web}/app/api/\\[\\[\\.\\.\\.path\\]\\]/route\\.ts$`,
+          `${web}/shared/testing/`,
+          '^apps/web/e2e/',
+          '\\.test\\.tsx?$',
+        ],
+      },
+      to: { path: '^packages/mock-api/' },
+    },
+    {
       name: 'contracts-allowed-imports',
       comment: 'Rule A4. A list of what is allowed, so that every new package is a decision.',
       severity: 'error',

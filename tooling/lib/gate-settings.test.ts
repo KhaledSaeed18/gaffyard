@@ -5,11 +5,11 @@ import knip from '../../knip.json' with { type: 'json' };
 import manifest from '../../package.json' with { type: 'json' };
 import turbo from '../../turbo.json' with { type: 'json' };
 import {
+  agreedTextProblems,
   checkScriptProblems,
   knipKeyProblems,
   knipProblems,
   lighthouseProblems,
-  lighthouseTextProblems,
   nestedTurboProblems,
   turboProblems,
 } from './gate-settings.ts';
@@ -138,20 +138,23 @@ describe('lighthouseProblems', () => {
   });
 });
 
-describe('lighthouseTextProblems', () => {
+describe('agreedTextProblems', () => {
   const read = (file: string) =>
     readFileSync(path.join(import.meta.dirname, '../..', file), 'utf8');
 
   it('accepts the files of the project', () => {
-    expect(lighthouseTextProblems(read)).toEqual([]);
+    expect(agreedTextProblems(read)).toEqual([]);
   });
 
   it.each([
     ['tooling/check-lighthouse.ts', '{ ...phone, port,', '{ ...phone, throttling: {}, port,'],
     ['package.json', 'turbo run lighthouse"', 'turbo run lint"'],
+    ['apps/web/next.config.ts', 'minChunkSize: 6000 }', 'minChunkSize: 5000 }'],
+    ['apps/web/next.config.ts', 'minChunkSize: 6000 }', 'minChunkSize: 10_000 }'],
+    ['apps/web/next.config.ts', 'minChunkSize: 6000 }', 'minChunkSize: 10000 }'],
   ])('notices in %s that "%s" became "%s"', (file, from, to) => {
     expect(read(file)).toContain(from);
     const changed = (name: string) => (name === file ? read(name).replace(from, to) : read(name));
-    expect(lighthouseTextProblems(changed)).toEqual([expect.stringContaining(`${file}: `)]);
+    expect(agreedTextProblems(changed)).toEqual([expect.stringContaining(`${file}: `)]);
   });
 });

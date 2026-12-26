@@ -1,2 +1,2 @@
-// Would get the records of all tenants through another module, so the rule rejects that module.
+// expect: mock-api-only-from-its-hosts
 export { tenants } from '../../../../../../packages/mock-api/src/seed';

@@ -62,11 +62,9 @@ export function RawElements() {
       <svg aria-hidden="true" /> {/* expect: noRestrictedElements */}
       <img src="/gear.png" alt="" /> {/* expect: noImgElement */}
       {/* Allowed: Astryx has no component for these (doc 05). */}
-      <form>
-        <fieldset>
-          <legend>1</legend>
-        </fieldset>
-      </form>
+      <fieldset>
+        <legend>1</legend>
+      </fieldset>
       <figure>
         <figcaption>
           <em>1</em>

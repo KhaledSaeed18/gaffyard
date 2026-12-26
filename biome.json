@@ -87,6 +87,10 @@
       "includes": ["apps/web/src/**", "packages/**"]
     },
     {
+      "path": "./tooling/biome-plugins/no-raw-form.grit",
+      "includes": ["apps/web/src/**", "!apps/web/src/shared/form/form.tsx", "packages/**"]
+    },
+    {
       "path": "./tooling/biome-plugins/no-cookie-store.grit",
       "includes": ["apps/web/src/**", "packages/**"]
     },

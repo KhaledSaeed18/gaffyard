@@ -109,6 +109,9 @@ const agreedLighthouseSettings: readonly string[] = [
   'pages.sahra/ar: public',
   'pages.northlight/en/ops: private',
   'pages.sahra/ar/account: private',
+  'pages.northlight/en/admin/locations: private',
+  'pages.sahra/ar/admin/locations: private',
+  'pages.northlight/en/admin/locations/new: private',
 ];
 
 /** `pnpm check` runs every task, and only through `turbo run`, where one failure fails the command. */
@@ -151,7 +154,8 @@ export function lighthouseProblems(config: unknown): string[] {
 }
 
 /**
- * Text without which Lighthouse would measure something else, or nothing.
+ * Text without which Lighthouse would measure something else, or nothing, and one setting of the build
+ * that a budget may not notice (DEC-45).
  */
 const agreedText: Readonly<Record<string, readonly string[]>> = {
   'tooling/check-lighthouse.ts': [
@@ -161,10 +165,11 @@ const agreedText: Readonly<Record<string, readonly string[]>> = {
   'package.json': [
     '"lighthouse": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight turbo run lighthouse",',
   ],
+  'apps/web/next.config.ts': ['turbopackChunking: { minChunkSize: 6000 },'],
   'apps/web/package.json': ['"lighthouse": "node ../../tooling/check-lighthouse.ts",'],
 };
 
-export function lighthouseTextProblems(read: (file: string) => string): string[] {
+export function agreedTextProblems(read: (file: string) => string): string[] {
   return Object.entries(agreedText).flatMap(([file, texts]) => {
     const content = read(file).replace(/^\s*\/\/.*\n/gm, '');
     return texts
