@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import {
   choose,
@@ -435,6 +437,39 @@ test('a page of the shell without data starts no mock API', async ({ page }) => 
   await expect.poll(() => requests).toContain('/en/admin/locations');
 });
 
+test('a page opened while the worker is being installed does not reload itself', async ({
+  page,
+  context,
+}) => {
+  // The next page is asked for before the worker is there, and is ready before the worker takes it over.
+  const code = readFileSync(
+    path.join(import.meta.dirname, '../public/mockServiceWorker.js'),
+    'utf8',
+  );
+  const takeover = 'event.waitUntil(self.clients.claim())';
+  expect(code).toContain(takeover);
+  const slow = code.replace(
+    takeover,
+    'event.waitUntil(new Promise((done) => setTimeout(done, 3000)).then(() => self.clients.claim()))',
+  );
+  const asked = Promise.withResolvers<void>();
+  await context.route('**/mockServiceWorker.js', async (route) => {
+    asked.resolve();
+    await new Promise((done) => setTimeout(done, 300));
+    await route.fulfill({ contentType: 'text/javascript', body: slow });
+  });
+  await page.goto(list, { waitUntil: 'commit' });
+  await asked.promise;
+
+  let pages = 0;
+  page.on('request', (request) => {
+    pages += request.isNavigationRequest() ? 1 : 0;
+  });
+  await page.goto(`${list}?sort=-name`);
+  await expect(rows(page)).toHaveCount(10);
+  expect(pages).toBe(1);
+});
+
 test('the address holds the view of the list, and Back brings the last one', async ({ page }) => {
   await page.goto(`${list}?sort=-name&openOn=sunday`);
   await expect(page.getByRole('columnheader', { name: 'Name' })).toHaveAttribute(
@@ -691,6 +726,10 @@ for (const site of [sites[0], sites[2]]) {
     await expect(search).toBeDisabled();
     const table = page.getByRole('table');
     await expect(table).toHaveAttribute('aria-busy', 'true');
+    // One pulse for each row of placeholders. One for each cell holds up a slow phone (DEC-56).
+    const pulses = () =>
+      table.evaluate((element) => element.getAnimations({ subtree: true }).length);
+    await expect.poll(pulses).toBe(10);
     const before = await title.elementHandle();
     const tableBefore = await table.elementHandle();
     const box = await title.boundingBox();

@@ -16,6 +16,9 @@ import { useKeptFocus } from './use-kept-focus';
 const styles = stylex.create({
   // The room of the progress bar is always there, so nothing moves when it comes and goes.
   frame: { paddingBlockStart: spacingVars['--spacing-2'], position: 'relative' },
+  // One pulse for each row is enough. One for each cell holds up a slow phone when they start and when the
+  // rows take their place (DEC-56).
+  still: { animationName: 'none' },
   refreshing: { insetBlockStart: 0, insetInline: 0, position: 'absolute' },
 });
 
@@ -177,14 +180,18 @@ export function DataTable<Row, SortKey extends string = never>({
             data={items}
             idKey="id"
             columns={columns.map(
-              ({ header, isHeaderHidden, sortKey, renderCell, width, align, key }) => ({
+              ({ header, isHeaderHidden, sortKey, renderCell, width, align, key }, index) => ({
                 key,
                 width: width ?? defaultWidth,
                 ...(align ? { align } : {}),
                 header: isHeaderHidden ? <VisuallyHidden>{header}</VisuallyHidden> : header,
                 sortable: sorting && sortKey ? { sortKey } : false,
                 renderCell: ({ row }) =>
-                  row === undefined ? <Skeleton height="1lh" /> : renderCell(row),
+                  row === undefined ? (
+                    <Skeleton height="1lh" xstyle={index > 0 && styles.still} />
+                  ) : (
+                    renderCell(row)
+                  ),
               }),
             )}
             emptyState={emptyState}

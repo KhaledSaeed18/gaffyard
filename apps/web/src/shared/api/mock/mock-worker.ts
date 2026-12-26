@@ -35,6 +35,7 @@ export async function startMockWorker(tenant: MockTenant, onReplaced: () => void
   const handler = http.all(`${location.origin}${apiPrefix}/*`, ({ request }) => api(request));
   const worker = setupWorker(handler);
   try {
+    await inTime(workerInstalled());
     await inTime(
       worker.start({
         serviceWorker: { url: '/mockServiceWorker.js' },
@@ -49,6 +50,29 @@ export async function startMockWorker(tenant: MockTenant, onReplaced: () => void
     throw error;
   }
   return { reset: store.reset };
+}
+
+/**
+ * MSW reloads a page that has a worker but is not under its control. That is so for a page opened while
+ * the worker of the page before is still being installed, and the reload would take what the visitor has
+ * typed by then. The worker takes over all pages before it says that it is activated.
+ */
+async function workerInstalled(): Promise<void> {
+  const registration = await navigator.serviceWorker.getRegistration();
+  const worker = registration?.installing ?? registration?.waiting ?? registration?.active;
+  if (!worker || navigator.serviceWorker.controller) {
+    return;
+  }
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const settle = () => {
+    if (worker.state === 'activated' || worker.state === 'redundant') {
+      worker.removeEventListener('statechange', settle);
+      resolve();
+    }
+  };
+  worker.addEventListener('statechange', settle);
+  settle();
+  await promise;
 }
 
 /** MSW waits for its worker without an end, for example when a browser keeps it from starting. */

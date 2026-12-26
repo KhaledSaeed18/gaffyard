@@ -1,7 +1,14 @@
 'use client';
 
 import { type SetValues, type UseQueryStatesKeysMap, useQueryStates, type Values } from 'nuqs';
-import { type ReactNode, Suspense, useLayoutEffect, useState } from 'react';
+import {
+  type ReactNode,
+  Suspense,
+  startTransition,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 interface UrlState<Params extends UseQueryStatesKeysMap> {
   readonly values: Values<Params>;
@@ -45,9 +52,17 @@ function UrlReader<Params extends UseQueryStatesKeysMap>({
   readonly onChange: (state: UrlState<Params>) => void;
 }) {
   const [values, setValues] = useQueryStates(params, { history: 'push' });
-  // Before the browser paints, so that a letter is in a field as soon as it is typed.
+  const isFirst = useRef(true);
+  // Before the browser paints, so that a letter is in a field as soon as it is typed. Nobody has typed
+  // anything before the first time, so React can take that in small steps.
   useLayoutEffect(() => {
-    onChange({ values, setValues, isKnown: true });
+    const tell = () => onChange({ values, setValues, isKnown: true });
+    if (isFirst.current) {
+      isFirst.current = false;
+      startTransition(tell);
+    } else {
+      tell();
+    }
   }, [values, setValues, onChange]);
   return null;
 }
