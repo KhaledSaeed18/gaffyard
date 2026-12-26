@@ -79,16 +79,19 @@ Exit criteria: every CI gate is green on the reference slice; spike results reco
 
 Done in PR 4 with the shell: `LocationsFrame` is gone, the data provider and the reset button are in the back office (DEC-45), and *Try again* does not lose the focus (DEC-46).
 
-Not in PR 4, and due before the second feature copies the slice:
+Also done there: what a second feature has in common with the slice is in `shared/form`, `shared/delete`, `shared/list` and `packages/mock-api/src/paging.ts` (DEC-46), and the title of a list is in the HTML of the server (DEC-56).
 
-- Take the cursor, the comparator and the paging out of `packages/mock-api/src/locations.ts`, before a second resource needs them.
-- `Store.change` over several tables in one transaction, before the first command that changes two records.
-- Move `useLeaveWarning`, `table-sort`, the trail of the list and `useFocusAfterRemoval` to `shared`.
+Not in PR 4, and due before the first command that changes two records: `Store.change` over several tables in one transaction.
 
-Due when a page of the storefront has more than 380 kB of JavaScript in English, or at M2 at the latest:
+**Preconditions of the feature work in M1.** Each needs a decision or a change before the first feature that depends on it:
 
-- **Decide whether the storefront gets a build of its own.** It grows with features of the back office, because the bundler keeps every export of a shared module that any page uses: 331.3 kB before the first pages with data, 348.5 after (DEC-45). To compare: a build for each area with Next.js's multi-zones, imports for each area, another bundler, and a gap report to Astryx about exports without side effects. Known so far: with webpack the home page has 373.9 kB and grows in the same way; a lighter shell without `AppShell` has 298.9 kB, but no drawer on phones (DEC-52).
-- **The title of a page with data comes late.** The list of the Locations sends its loading state from the server, so on a slow phone the title appears only when all scripts have run (DEC-56). A title in the HTML of the server would help before the server can read the data. The focus after a navigation must then not be lost with it.
+- **Separate storefront build: a decision before the feature work of M1 starts.** The storefront grows with features of the back office, because the bundler keeps every export of a shared module that any page uses. Alone it has 304.1 kB, in the shared build 348.5: 44 kB, 11 of them from the pages of the Locations. The work areas alone have 413.5 kB, and 568.8 with the list. No option of the bundler helps, and neither does webpack (DEC-45). To compare: a build for each area with Next.js's multi-zones, imports for each area, and a gap report to Astryx about exports without side effects. A lighter shell without `AppShell` has 298.9 kB, but no drawer on phones (DEC-52).
+- **Idempotency keys.** Doc 03, section 4, asks for an `Idempotency-Key` on payment, stock and status changes, and nothing sends or reads one yet. It belongs in `Endpoint` and `callApi`. Until then, a create that ran into the time limit may exist although the page says that it was not saved.
+- **Arabic letters in a search.** "ابوظبي" does not find "أبوظبي", because the forms of alef, and others such as ة and ه, count as different letters. The search needs one form for them. Whether two names that differ only in this are the same name is a decision of its own.
+- **A sign that a page is on its way.** On a slow phone nothing happens for about 3.5 seconds after a tap on a link of the shell (DEC-54).
+- **Messages that are compiled in the build.** next-intl sends its parser for messages to the browser, 7.5 kB.
+- **Zod in the browser** is 32.9 kB on every page with data. `jitless` does not make it smaller.
+- **`TimeInput` of Astryx** always loads its picker for touch: `BottomSheet` 19.5 kB and gestures 25.6 kB on the page with the form. A candidate for `astryx gap-report`; not sent.
 
 Due with sign-in (PR 6):
 
@@ -169,10 +172,19 @@ The front end changes in these places only:
 What the server must honour, because the front end relies on it and the mock already does it (DEC-44):
 
 - A list is sorted in the alphabet of the tenant, with numbers in a name by their value, and then by the id.
-- A cursor is opaque to the client and bound to its list. With another order, search or filter the answer is `400 invalid_cursor`, never a page of something else.
+- A cursor is bound to its list. With another order, search or filter the answer is `400 invalid_cursor`, never a page of something else.
+- **The cursors of the real server are opaque.** Those of the mock are the sort value and the id in base64, which anyone can read in the address, in the history and in a log. That is harmless for a location and a leak for a list of customers.
+- `limit` is 1 to 100, and 25 without one. A parameter that is there twice gives `400 invalid_request`.
+- The permission is checked first: `403 forbidden` comes before a complaint about the input and before `404`, so nobody learns what exists.
+- `filter[search]` finds a part of the name or of the city; case, the form of the letters and spaces do not count, as for the uniqueness of a name. `filter[openOn]` is a day of the week and finds the locations with opening hours on it.
+- `total` is optional. The client shows a count with it and never decides by it (DEC-44).
 - A malformed id gives `400 invalid_request`; an unknown one, or one of another tenant, gives `404`.
 - Invalid input gives `422 validation_failed` with `fieldErrors` under dotted paths, such as `address.city`, and the codes of `field-error.ts`.
-- `version` is in the body of a `PUT` and in the query of a `DELETE`. An old one gives `409 version_conflict`.
+- `version` is in the body of a `PUT` and in the query of a `DELETE`. An old one gives `409 version_conflict`, also when the name is taken as well.
+- A name that is in use gives `409 location_name_taken` with `fieldErrors.name` and the code `taken`. Deleting the only location gives `409 last_location`.
+- `PUT` replaces the whole record. A key of the body that the contract does not know is dropped without a word.
+- A path or a method that does not exist gives `404 route_not_found`. The mock does not send `405` with `Allow`: that needs a code in the contract and a text for it, and no client asks for a method that is not in the table. The server may send it.
+- Every answer has `Cache-Control: no-store`, and every problem a `correlationId`, which is also in the log.
 - A body of more than 100,000 bytes gives `413 payload_too_large`, and one that is not `application/json` gives `415 unsupported_media_type`.
 - `401` and `429` use the codes `unauthenticated` and `rate_limited`. No new value of an enum in an answer without a fallback in the schema first.
 - Failures on purpose (`gy-mock-behaviour`) exist in the mock only.

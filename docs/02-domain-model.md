@@ -51,6 +51,7 @@ Rules of a location, approved by the owner on 2026-12-26:
 
 - **Its name is unique for the tenant,** whatever its case, its spaces and the encoding of its letters, because staff pick a location by its name. `nameKey` in `packages/domain` gives the text to compare; a database needs it for its unique index.
 - **The last location cannot be deleted,** because every order is picked up from one and returned to one.
+- **Opening hours are one span for each day,** or the day is closed. The span ends before midnight, and there are no breaks in it. A current limit, confirmed by the owner on 2026-12-26 as not needed now. To be looked at again when a tenant needs more: it would change the shape of the data in the contract.
 - **For M1:** a location that an asset, bulk stock, a pick list or a member of staff refers to must not be deleted for good. Either the API refuses (`location_in_use`), or the location is archived. To be decided with the first record that refers to one.
 
 ### Customers

@@ -72,7 +72,7 @@ app/                            Routing only (rule A6)
                                 Each area has its shell in `layout.tsx`, `error.tsx`, `not-found.tsx`, and
                                 `[...path]/` for a 404 inside the shell (DEC-52, DEC-55)
   global-error.tsx              When a shell or the document itself fails (DEC-55)
-  api/                          tenant-theme/[file]: the stylesheet of a tenant (DEC-36); [...path]: the mock API in builds that select it, otherwise a 404 as problem details (DEC-23, DEC-34, DEC-43)
+  api/                          tenant-theme/[file]: the stylesheet of a tenant (DEC-36); [[...path]]: the mock API in builds that select it, otherwise a 404 as problem details (DEC-23, DEC-34, DEC-43)
 features/                       One folder per business capability
   catalog/  gear-list/  booking/  quotes/  orders/  fulfilment/
   inventory/  availability/  maintenance/  incidents/  customers/
@@ -84,7 +84,9 @@ features/                       One folder per business capability
     index.ts                    The only public entry (rule A2)
 shared/
   api/                          API client, error type, query client setup, `DataProvider`; `mock/` has the host in the browser
-  form/                         `useAppForm`, the Astryx inputs bound once (DEC-25), error codes of fields
+  form/                         The one `<form>`, `useRecordForm` and `RecordForm`, the Astryx inputs bound once (DEC-25), error codes of fields
+  delete/                       The question before a deletion, and what follows the answer (DEC-46)
+  list/                         Position, order, search and focus of a list whose state is in the URL (DEC-44)
   auth/                         AuthPort, session context, `can()` and `<Can>`
   tenant/                       Tenant lookup by host and slug, and the tenant's theme. Later the tenant
                                 context: branding, currency, time zone, features
@@ -146,12 +148,13 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 | Host | Used for | Data |
 |---|---|---|
 | MSW service worker | Default: development and the hosted demo | Private to each visitor; survives reloads through IndexedDB |
-| Next.js Route Handler | Builds that select it, for clients without service workers and for checks made with plain HTTP | Shared by all visitors of a server instance; lost on restart |
+| Next.js Route Handler | Builds that select it, for checks made with plain HTTP on the computer that runs them. Never public (DEC-43) | Shared by all visitors of a server instance; lost on restart |
 | None: the function is called directly, in Node | Contract tests | Reset and reseeded for each test |
 
 - The host is selected per build by a validated environment variable. The Route Handler is included only in builds that select it, and there is no runtime fallback between hosts.
+- A build with the Route Handler is started with `pnpm --filter @gaffyard/web start --hostname localhost`. Without `--hostname`, `next start` listens on every address of the computer, and anyone in the same network can read and write the data. Nothing enforces the option. Enforced are the build variable, the refusal on Vercel and a warning in the log at the first request (DEC-43).
 - The API client waits for the worker before its first request. The UI is never gated on the worker: a component that hid its children until the worker was ready broke Next.js's instant-navigation check.
-- The worker's start promise is remembered, because React Strict Mode starts it twice in development. The UI is not held back while the worker starts, but a failed or blocked start shows a blocking, recoverable error state: what happened, a retry action that clears the remembered promise, and a note that a build using the route host exists for environments without service workers.
+- The worker's start promise is remembered, because React Strict Mode starts it twice in development. The UI is not held back while the worker starts, but a failed or blocked start shows a blocking, recoverable error state: what happened, and a retry action that clears the remembered promise.
 - An in-memory relational store with deterministic seed data (fixed seed), persisted to IndexedDB in the browser, with a visible "reset demo data" action. Writes are per record, never a whole snapshot, so two open tabs do not overwrite each other; a two-tab test proves it.
 - Handlers are thin: parse with `contracts`, authorise and compute with `domain`, respond. Rule D6 applies: same validation, permissions, transitions and errors as production.
 - Configurable latency and failure injection (an error for an endpoint, a forced `409` among them, and offline; always or never, no error rate) so loading, error and conflict states are developed and tested deliberately.
@@ -161,10 +164,10 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 
 - A tenant is one rental house. Every business record carries `tenantId`; the session fixes the tenant.
 - Resolution is by host (`{tenant}.<domain>` or a custom domain) in `proxy.ts`, which looks the host up in the host map and passes the tenant to the app as a root param (DEC-21).
-- The proxy rewrites `/en/gear` to `/<tenant>/en/gear`. A path without a locale of the app is redirected to the same path with the default locale of the tenant in front, whatever the languages of the browser are. A locale that the app has and the tenant does not offer is a 404 in the default locale of the tenant (DEC-38). Requests for `/_next/static/`, `/_next/image`, `/api/`, `/favicon.ico` and `/mockServiceWorker.js` do not go through the proxy.
+- The proxy rewrites `/en/gear` to `/<tenant>/en/gear`. A path without a locale of the app is redirected to the same path with the default locale of the tenant in front, whatever the languages of the browser are. A locale that the app has and the tenant does not offer is a 404 in the default locale of the tenant (DEC-38). Requests for `/_next/static/`, `/_next/image`, `/api` and everything below it, `/favicon.ico` and `/mockServiceWorker.js` do not go through the proxy.
 - `Host` is the only header that counts. A reverse proxy in front of the app must pass it on unchanged, because `X-Forwarded-Host` is ignored. The app itself must not be bound to a loopback address such as `127.0.0.1` or `::1`, also not behind a reverse proxy on the same machine, because every page would redirect without end. Use `--hostname localhost`, with `localhost` as the upstream of the reverse proxy too, or the default behind a firewall. Every shared cache must have the host in its key (DEC-34).
 - The proxy is not a security boundary: anyone can send any `Host` header. The tenant it finds selects a look and nothing else.
-- Next.js stores the 404 of `[tenant]/[locale]` for each path, so no path may reach that page past the proxy. Unknown paths below `/api/` and `/_next/static/` end in `app/api/[...path]`, a 404 that no cache stores (DEC-34).
+- Next.js stores the 404 of `[tenant]/[locale]` for each path, so no path may reach that page past the proxy. `/api` itself and unknown paths below `/api/` and `/_next/static/` end in `app/api/[[...path]]`, a 404 that no cache stores (DEC-34).
 - `<tenant>.localhost` works in development and for a production build on one's own machine (DEC-34). A host that is not in the map, such as plain `localhost` or a Vercel preview URL, resolves to the tenant named by the validated environment value `DEFAULT_TENANT`. From M8 on, an unknown host in production is a 404 instead (doc 06).
 - Client-first phase: seeded demo tenants, resolved the same way; the development switcher moves to the other tenant's host instead of storing the tenant in a cookie, so that one URL never has two versions of its HTML. The host selects the branding; the API still takes the tenant from the session (section 4).
 - `TenantContext` provides branding (theme preset, accent seed, logo), currency, time zone, the locales the tenant offers and the default one, business hours, enabled features and policy settings (deposit, damage waiver, buffer times).
@@ -219,7 +222,7 @@ CI on every PR. The locale parts of step 10 arrive with the code they check (doc
 10. End-to-end tests with accessibility checks, in both locales. They include the theme-mode flash test (DEC-20), the test that unknown paths fill no cache (DEC-34), the search for tenant data in the scripts (DEC-36), the check that a `packages/ui` component keeps its styles in a production build (DEC-19) and the two-tab mock store test (DEC-23).
 11. Visual regression (DEC-49): each page and each template of `packages/ui` in the list in `tooling/visual/settings.ts`, compared with a picture in the repository, in light and dark and in both directions. The pages run with step 10, the templates with step 7.
 12. Size budgets for JavaScript, CSS and fonts (`budgets`, DEC-37, DEC-42): for every page of the build, a script adds up, after gzip, what the browser loads first. The home page has a budget for each language. An end-to-end test counts what a browser really loads (DEC-54).
-13. In the job of its own, Lighthouse measures five pages of the production build three times each, as on a slow phone, and compares the medians with fixed limits (`lighthouse`, DEC-56).
+13. In the job of its own, Lighthouse measures eight pages of the production build three times each, as on a slow phone, and compares the medians with fixed limits (`lighthouse`, DEC-56).
 
 Lint, enforcement and toolchain details are in DEC-24 and DEC-27; what the gates cannot see is in doc 05 section 11. A second workflow runs `pnpm audit --prod` every week and does not block PRs. A preview deployment for each PR needs the owner's Vercel authorisation and is not set up yet (doc 06).
 
@@ -265,22 +268,54 @@ Nothing on the list is entirely undone. Points that remain open are listed in do
 
 ## 13. How to add a feature
 
-The Locations slice is the worked example (DEC-46). A feature is built in this order, because each step uses the one before it.
+The Locations slice is the worked example (DEC-46). A feature is built in this order, because each step uses the one before it. Where a step names a list with a fixed number, the gate that checks it fails until the list is changed too.
 
 1. **Domain model, doc 02.** The record with its fields, its rules, and what keeps it from being deleted. A rule that no document has needs the owner's approval first.
 2. **`packages/contracts`.** The first line of a module with schemas is `import './zod-setup.ts';`.
    - The input schema, with limits and `trim`. The limits are a constant that the texts and the form use too.
    - A separate, looser schema of the answer: fields, types, brands and time stamps, without the rules of the input (DEC-44).
-   - The orders and filters of the list, and the table of endpoints with `defineEndpoints`.
+   - The orders and filters of the list, and the table of endpoints with `defineEndpoints`. Each order exists in both directions, `name` and `-name`.
    - Permissions in `permission.ts`, problem codes in `error-code.ts`, and codes for new rules of a field in `field-error.ts`, used through `rejectWith`. The types then ask for a text for each code in both catalogues.
 3. **`packages/domain`.** The rules as pure functions, with every branch tested. A gate asks for 100%.
-4. **`packages/mock-api`.** The table in `store.ts`, the seed with ids from `seedIdBody`, and the handlers through `implement(endpoints, { … })`, passed on in `createMockApi`. Raise `schemaVersion` in `indexed-db-store.ts`; a test says when. Contract tests for validation, permissions, conflicts, paging, and the id of another tenant.
+4. **`packages/mock-api`.**
+   - A new table needs four changes in `store.ts`: `Tables`, `rowSchemas`, `tableNames`, and `fill` in `createMemoryStore`. The types ask for all but `tableNames`; without that one, the browser has no table.
+   - The seed in `seed.ts`, for each tenant, with ids from `seedIdBody`.
+   - The handlers through `implement(endpoints, { … })`, passed on in `createMockApi`. The list uses `pageOf` from `paging.ts`, and a search compares texts as the uniqueness of a name does.
+   - Raise `schemaVersion` in `apps/web/src/shared/api/mock/indexed-db-store.ts` and write the new hash into `indexed-db-store.test.ts`. The test covers the shape of every table and the seed, and prints the hash it expects.
+   - Contract tests for validation, permissions, conflicts, paging, and the id of another tenant.
 5. **`features/<name>/api`.** One key factory, and the options of each query and mutation. Each mutation says what it makes out of date (rule D3); an optimistic one takes back its own change only, because others can be on their way.
-6. **`features/<name>/model`.** The parsers of the URL state, default values, and what the form starts from.
+6. **`features/<name>/model`.** The parsers of the URL state, with `parseAsTrail` for the position and `tableSorting` for the order, default values, and what the form starts from.
 7. **`features/<name>/components`.** List, detail and form, each from the Astryx template that doc 04 names. Loading, empty, no match, error and data; an old answer with a warning when it cannot be refreshed. Every screen takes `permissions` and asks `can()`. When the element with the focus goes away, the focus moves to a defined place (rule I5). Dialogs through `next/dynamic`, mounted from the start (DEC-45).
-8. **`features/<name>/index.ts`.** Screens and their skeletons, nothing else.
-9. **Routes.** The paths in `shared/lib/routes.ts`, and the entry in the navigation in `shared/shell/areas.ts`. A page with data is in the route group `(data)` of its area, whose layout has `DataProvider` (DEC-45). A layout of the feature hands over only the message namespaces that its screens use. A page sets its title without the name of the tenant, and has `Suspense` around what needs the URL or the id. With an id in the path it needs `export const instant = false` (DEC-53). The landmark `main`, the padding, the breadcrumbs, `noindex` and the focus on the title come from the shell.
-10. **Texts** in both catalogues.
-11. **Tests and gates.** Component tests for the states and the main interactions; an end-to-end journey in English and in Arabic with axe in both modes; a budget for each page in `tooling/check-budgets.ts`, with a decision record; the page in the list of `tooling/scripts.test.ts`, and in the list of pictures (doc 05, section 8). A test is worth keeping when it fails without the code it is about, so try that once.
+   - **A list page renders its header and filters on the server; only what depends on the URL or data sits inside `Suspense`.** The page file renders the screen directly. In the screen, `PageHeader` and the filters are outside `Suspense`, and the part that calls `useQueryStates` is inside, with a table that loads as its fallback. That part hands the state of the filters up, and until then they are disabled. A `Suspense` in the page file, around the whole screen, is not enough: React replaces the title when it starts, and the browser counts it as painted late (DEC-56).
+   - **A form is `useRecordForm` and `RecordForm` from `shared/form`;** the feature adds the fields, the texts and what happens next. Biome rejects any other `<form>` (rule F5). What it gets without doing anything: the fields are closed until React has started, and a browser that sends the form by itself cannot write it into the URL. One attempt at a time, and *Cancel* waits for the answer. The focus goes to the first wrong field, or to the message. *Discard changes?* and *Load the latest version* ask first.
+   - **What comes after an answer goes through `useFormVisit`,** as `visit.finish(() => router.push(…))`. A visitor can leave while the API answers, with the back button or the side bar. Then nothing opens and the focus stays, and the form is new at the next visit. An edit page also passes on `newer`, the record as the API has it now, and the form takes it over as long as nothing was typed.
+   - **A deletion is `DeleteDialog` with `useDeleteDialog` from `shared/delete`.** It has the same guarantees: one request, no way to close it while the API answers, and `onDeleted` only for a visitor who is still there.
+8. **`features/<name>/index.ts`.** Screens, nothing else.
+9. **Routes.** The paths in `shared/lib/routes.ts`, and the entry in the navigation in `shared/shell/areas.ts`. A test compares both with the folders of `app`.
+   - A page with data is in the route group `(data)` of its area, whose layout has `DataProvider` (DEC-45). Only the back office has that group. The first feature with data in another area adds `<area>/(data)/layout.tsx`, a copy of the one in `admin`.
+   - A layout of the feature hands over only the message namespaces that its screens use, with `form` for a form.
+   - A page sets its title without the name of the tenant. A page whose title comes with the data has `Suspense` around what needs the id. With an id in the path it needs `export const instant = false` (DEC-53). The landmark `main`, the padding, the breadcrumbs, `noindex` and the focus on the title come from the shell.
+10. **Texts** in both catalogues. An argument with a new name, such as `{serial}`, needs a value in `values` and another one in `otherValues` of `shared/i18n/messages.test.ts`.
+11. **Tests.** A test is worth keeping when it fails without the code it is about, so try that once.
+    - Component tests, `*.test.tsx`, for the states and the main interactions, against the mock API. `TestApp` from `shared/testing` has every provider, `setMockBehaviour` makes the API slow or lets an endpoint fail, `toast` finds a message, and `expectAccessible` comes from `@gaffyard/ui/test/expect-accessible`. A screen that navigates needs `vi.mock('next/navigation', …)`, as in `locations-screen.test.tsx`.
+    - An end-to-end journey in English and in Arabic, with axe in both modes. It uses `http://<tenant>.localhost:3300`, because a browser runs the service worker of the mock API on no other plain HTTP address.
+12. **Gates.** Each new page is in these lists:
+    - a budget in `tooling/lib/page-budgets.ts`, with a decision record, and the page in the list of `tooling/scripts.test.ts`;
+    - the pictures: the page in `tooling/visual/settings.ts` (doc 05, section 8), and the new numbers of pictures in `tooling/lib/pictures.ts`, `tooling/lib/pictures.test.ts` and `tooling/scripts.test.ts`;
+    - the Lighthouse gate, in `tooling/lib/lighthouse.ts` and `tooling/lib/gate-settings.ts`, when the page has its title in the HTML of the server.
 
-Reuse these and do not write them again: `callApi`, `useAppForm`, `schemaErrors` and `apiFieldErrors` (`form-errors.ts`), `keepEntryFocus` and `endEntry`, `useErrorText`, `ClientMessages`, `can()`, `useFormVisit`, `useFocusAfterRetry`, and from `@gaffyard/ui` `DataTable`, `PageHeader`, `ErrorState` and `LoadingState`.
+Reuse these and do not write them again:
+
+| From | What |
+|---|---|
+| `shared/api` | `callApi`, `useErrorText`, `useErrorRetry` |
+| `shared/form` | `useRecordForm`, `RecordForm`, `useFormVisit`, the inputs of `useAppForm`, `keepEntryFocus` and `endEntry` |
+| `shared/delete` | `useDeleteDialog`, `DeleteDialog` |
+| `shared/list` | `parseAsTrail`, `useCursorPages`, `useSettledView`, `tableSorting`, `useFocusAfterRemoval`, `useCountAnnouncement` |
+| `shared/i18n` | `ClientMessages`, `usePageLocale`, `useTenantTimeZone` |
+| `shared/lib` | `localePath` and `routes`, `focusTitle`, `useFocusAfterRetry`, `useFocusAfterReplacement`, `useIsShown`, `useHydrated` |
+| `shared/auth` | `can()` |
+| `@gaffyard/ui` | `DataTable`, `PageHeader`, `ErrorState`, `LoadingState` |
+| `packages/mock-api` | `pageOf`, `implement` |
+
+Nothing in `features/locations` has to be copied. What a second feature will have in common with it beyond this list, such as a loader for the page of one record (`location-loader.tsx`), moves to `shared` when that feature is written and both uses are known.
