@@ -165,6 +165,7 @@ These gates have a committed test of themselves, which fails when the gate stops
 - **Suppression check, repository check, plain-Node check, doctor gate, budgets and check of the generated themes:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
 - **The worker file of MSW and the setup of Zod:** a test that the served file is that of the installed version, and one that every module that takes code from Zod, in the packages and in the app, sets it up first (DEC-43). A schema that is created elsewhere before any contract is loaded is found only by the end-to-end tests of the policy.
 - **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
+- **How the Lighthouse gate starts, reports and ends:** a test of the script with stand-ins for the server, the browser and Lighthouse (`test:tooling`).
 
 These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, the coverage threshold, the script behind `depcruise:fixtures`, and the tests themselves. They were proven by hand in PR #3. Neither has the guard of `env.server.ts`, which is Next.js's own check in the build.
 

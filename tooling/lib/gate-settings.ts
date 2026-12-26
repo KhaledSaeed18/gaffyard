@@ -78,6 +78,7 @@ const agreedTurboSettings: readonly string[] = [
 /** The limits of `lighthouse.ts` (DEC-56). A looser number needs a decision, as in the budgets. */
 const agreedLighthouseSettings: readonly string[] = [
   'runs: 3',
+  'millisecondsForPort: 30000',
   'phone.formFactor: mobile',
   'phone.screenEmulation.mobile: true',
   'phone.screenEmulation.width: 412',

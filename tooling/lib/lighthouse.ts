@@ -24,6 +24,8 @@ const paint: Limits['atMost'] = {
 export const lighthouseSettings = {
   /** Odd, so that the median is one of the runs. */
   runs: 3,
+  /** The browser can write its port some time after it has started. This is the longest wait for it. */
+  millisecondsForPort: 30_000,
   /**
    * Everything that Lighthouse is told about the phone. The network and the processor are its own
    * defaults for a phone, written out so that they are in the fixed list. The browser really is slowed
@@ -77,6 +79,7 @@ export const lighthouseSettings = {
   },
 } as const satisfies {
   readonly runs: number;
+  readonly millisecondsForPort: number;
   readonly phone: object;
   readonly limits: Readonly<Record<string, Limits>>;
   readonly pages: Readonly<Record<string, string>>;
