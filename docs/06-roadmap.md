@@ -36,7 +36,7 @@ What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
 |---|---|
 | Bundle size budgets | Done in PR 2 (DEC-37) |
 | Contract tests | Done in PR 4 (DEC-43) |
-| Visual regression | Done in a PR of its own (DEC-49), for the home page, the 404 page and the components; PR 5 added operations, PR 4 the list of the Locations (doc 05, section 8) |
+| Visual regression | Done in a PR of its own (DEC-49), for the home page, the 404 page and the components; PR 5 added operations, PR 4 the list and the form of the Locations (doc 05, section 8) |
 | Lighthouse budgets | Done in PR 5 (DEC-56), as a command and a job of its own |
 | Preview deployments | As soon as the owner has authorised Vercel; not tied to a PR |
 | Branch protection on `main` | The owner's repository setting |
@@ -47,7 +47,7 @@ Risks for the next PRs:
 
 - **Theme studio and tenant assets:** `X-Frame-Options: DENY` blocks an iframe preview in the theme studio. Fonts, logos and stylesheets of a tenant on another origin will violate the Content-Security-Policy once it is enforced.
 - **Files at the root:** the proxy redirects `/robots.txt` to `/en/robots.txt`. Each file at the root must be left out of its matcher by an exact match when it is added: `robots.txt`, `sitemap.xml`, the web app manifest and `/.well-known/`. `/mockServiceWorker.js` is left out already.
-- **PR 5, mock API:** the Route Handler host lets anyone write until it has a session, so no build with it may be public before (DEC-43).
+- **PR 4, mock API:** the Route Handler host lets anyone write until it has a session, so no build with it may be public before (DEC-43).
 - **Every PR with a page:** add the page to `PagePath` and `routes` in `shared/lib/routes.ts`, to `navigation` in `shared/shell/areas.ts` with its text in both catalogues, and give its route a budget. The shell has the landmark `main` and the padding already. A page with a param that the build does not know needs `export const instant = false` (DEC-53).
 - **PR 6, mock sign-in (item 7)** waits for PR 4, because the users, their roles and the session are data of the mock API, and the API takes the tenant and the permissions from the session. Nothing of it is in PR 5: the side bar says that nobody is signed in, and there is no `AuthPort`, because no component needs one yet (DEC-32). The steps:
   1. `contracts`: the schemas of the session and of the permission keys, and the endpoints to sign in, sign out and switch the account.
@@ -71,21 +71,26 @@ Risks for the next PRs:
 - **Storefront, structured data:** JSON-LD needs an inline script. Write one `JsonLd` component that escapes `<`, with an agreed exception of its own like that of DEC-35.
 - **Vercel previews:** the project must expose the system environment variables, and `VERCEL_URL` does not work with standard deployment protection.
 
-The Locations slice is complete only after PR 5, which adds the back-office shell it lives in, and PR 6, which adds the signed-in roles its permissions are checked against.
+The Locations slice lives in the back-office shell of PR 5. It is complete only after PR 6, which adds the signed-in roles its permissions are checked against.
 
 Exit criteria: every CI gate is green on the reference slice; spike results recorded; bundle and Lighthouse baselines stored as budgets; a new contributor (or agent) can build a second CRUD slice by following the docs alone.
 
 ### Follow-ups of the Locations slice
 
+Done in PR 4 with the shell: `LocationsFrame` is gone, the data provider and the reset button are in the back office (DEC-45), and *Try again* does not lose the focus (DEC-46).
+
 Not in PR 4, and due before the second feature copies the slice:
 
-- `ErrorState` keeps the focus when *Try again* works, as `DataTable` does (DEC-46).
 - Take the cursor, the comparator and the paging out of `packages/mock-api/src/locations.ts`, before a second resource needs them.
 - `Store.change` over several tables in one transaction, before the first command that changes two records.
 - Move `useLeaveWarning`, `table-sort`, the trail of the list and `useFocusAfterRemoval` to `shared`.
-- `LocationsFrame` goes away into the shell of the back office, which owns `<main>`, the focus after a change of route, and later the data provider and the button that resets the demo data, both loaded on demand.
 
-Due with sign-in (PR 5):
+Due when a page of the storefront has more than 380 kB of JavaScript in English, or at M2 at the latest:
+
+- **Decide whether the storefront gets a build of its own.** It grows with features of the back office, because the bundler keeps every export of a shared module that any page uses: 331.3 kB before the first pages with data, 348.5 after (DEC-45). To compare: a build for each area with Next.js's multi-zones, imports for each area, another bundler, and a gap report to Astryx about exports without side effects. Known so far: with webpack the home page has 373.9 kB and grows in the same way; a lighter shell without `AppShell` has 298.9 kB, but no drawer on phones (DEC-52).
+- **The title of a page with data comes late.** The list of the Locations sends its loading state from the server, so on a slow phone the title appears only when all scripts have run (DEC-56). A title in the HTML of the server would help before the server can read the data. The focus after a navigation must then not be lost with it.
+
+Due with sign-in (PR 6):
 
 - **The pages of the back office can be kept by a shared cache today** (`s-maxage`), because they hold no data. With a session they must become private and dynamic.
 - Sign-in replaces `demoPermissions` in the four pages, in `mock-worker.ts` and in `mock-route.server.ts`, all at once. It handles `401`, and clears the query cache when somebody signs out.
@@ -168,6 +173,7 @@ What the server must honour, because the front end relies on it and the mock alr
 - A malformed id gives `400 invalid_request`; an unknown one, or one of another tenant, gives `404`.
 - Invalid input gives `422 validation_failed` with `fieldErrors` under dotted paths, such as `address.city`, and the codes of `field-error.ts`.
 - `version` is in the body of a `PUT` and in the query of a `DELETE`. An old one gives `409 version_conflict`.
+- A body of more than 100,000 bytes gives `413 payload_too_large`, and one that is not `application/json` gives `415 unsupported_media_type`.
 - `401` and `429` use the codes `unauthenticated` and `rate_limited`. No new value of an enum in an answer without a fallback in the schema first.
 - Failures on purpose (`gy-mock-behaviour`) exist in the mock only.
 

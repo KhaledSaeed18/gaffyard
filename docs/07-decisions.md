@@ -789,7 +789,8 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 
 **Decision.**
 
-- **`turbopackChunking.minChunkSize` is 5,000 bytes.** That removes the copies, 16 kB on every page. The price is requests: 23 script files instead of 16 in English, 24 instead of 18 in Arabic.
+- **`turbopackChunking.minChunkSize` is 6,000 bytes.** It was 5,000 until the Locations slice. On 2026-12-26, 6,000 was smaller on all six pages that were compared, and on `main` before the slice too (table in DEC-45). No list in `tooling` holds the value. The budgets refuse one that is much worse, such as 10,000, but would let 5,000 pass.
+- **At first it was 5,000.** That removes the copies, 16 kB on every page. The price is requests: 23 script files instead of 16 in English, 24 instead of 18 in Arabic.
 
   | Chunk size | Home page, English | Home page, Arabic |
   |---|---|---|
@@ -836,8 +837,10 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 - **The handlers get the tenant as an argument** and never import the records (DEC-36). The page passes on `id`, `slug` and `defaultLocale` only.
 - **The records of the seed have ids with the tenant in them,** so an id that gets to another tenant is unknown there. A test compares the ids of all seeds, and contract tests ask for a record of another tenant in both hosts.
 - **`NEXT_PUBLIC_MOCK_API_HOST` selects the host in a build:** `service-worker`, the default, or `route-handler`. It is validated like the other variables. In a build with the worker, `app/api/[...path]` answers `404` with a problem and `no-store`; in a build with the Route Handler, no code of the worker is in the scripts. Neither host ever takes over for the other.
-- **The Route Handler host is not for a public server,** because it has no session and is writable by anyone. A build or start with `VERCEL_ENV` set refuses it, and the first request logs a warning. No other hosting provider is recognised: on one of those, only the warning and `.env.example` say it. It reads at most 100 kB of a body. Both hosts require `Content-Type: application/json`, so a form on another site cannot write.
+- **The Route Handler host is not for a public server,** because it has no session and is writable by anyone. A build or start with `VERCEL_ENV` set refuses it, and the first request logs a warning. No other hosting provider is recognised: on one of those, only the warning and `.env.example` say it. 
+- **Both hosts read at most 100,000 bytes of a body,** counted while it arrives, and require `Content-Type: application/json`, so a form on another site cannot write. More gives `413 payload_too_large`, another type `415 unsupported_media_type`. Both codes are in the contract, and the client has a text for each.
 - **A start of the worker that fails** shows an error in place of the page, with a button that tries again. It is an error too when the worker has not started after 15 seconds, because MSW waits without an end. Before the next try, the failed one is stopped: MSW has replaced `WebSocket` by then and refuses to do it twice.
+- **A browser that refuses its storage** gives the same state: without IndexedDB or service workers there is no mock API, so every page of the slice has its shell, that error and the button. A refused `sessionStorage` changes nothing, because it only holds the behaviour for tests. Tested with every page in a sandbox where cookies, storage and service workers throw, in English and Arabic.
 - **A database for each tenant** in IndexedDB, `gy-mock-<slug>`. A change reads, decides and writes one record in one transaction, so two tabs cannot decide on the same old state. A new `schemaVersion` replaces the data of a visitor. It goes up with every change of the seed or of the shape of a table; a unit test holds a hash of both next to the version and fails until the pair is written again.
 - **Every endpoint has a handler, and every route an endpoint:** `implement(locationEndpoints, { … })` does not compile without both, and the type `Route` has a symbol that only `route.ts` can set. That a whole new table is passed to `createMockApi` is left to review.
 - **Only `shared/api` and the pages import `shared/api/mock`** (`mock-host-only-from-shared-api`), so no feature knows that the API is a mock.
@@ -870,7 +873,7 @@ Zod did need a change. It tries `new Function()` as soon as an object schema is 
   - Rejected: only there. Without the check, a wrong answer becomes an error somewhere in a component. The price is size, not time: list and detail have no form, so the check is the only reason for Zod on them, about 32 kB. Ten rows take 0.04 ms.
   - So the contract has a rule: **a new value of an enum, or a new key of a record with fixed keys, in an answer is a breaking change** unless the schema has a fallback for it. A new field of an object is not, because Zod leaves it out.
 - **The schema of an answer has no rules of the input.** It says which fields there are, their types, brands and time stamps. Limits, `trim` and "closes after it opens" are in `locationInputSchema` only. With one schema for both, a limit that is lowered would make every older record unreadable, and its list with it. The form starts from such a record and shows what has to change.
-- **An error keeps its HTTP status and correlation id.** A 5xx without a known code counts as `internal_error`, and an answer that is not JSON as `network_error`, because it comes from a proxy or a public network; both may work a moment later. `401` and `429` have codes of their own and are not tried again. A request ends after 30 seconds. A missing path parameter throws before anything is sent, because `/locations/` would be another endpoint.
+- **An error keeps its HTTP status and correlation id.** A 5xx without a known code counts as `internal_error`, and an answer that is not JSON as `network_error`, because it comes from a proxy or a public network; both may work a moment later. `401`, `413`, `415` and `429` have codes of their own and are not tried again. A request ends after 30 seconds. A missing path parameter throws before anything is sent, because `/locations/` would be another endpoint.
 - **The base URL is the origin of the page,** not a variable. The tenant is in the host, so an address in the environment could not be right for all.
 - **The URL holds the trail:** the cursors of the pages after the first one, up to the one on show. *Next* adds one, *Previous* takes the last one away, and a new order or filter clears them all. The number of the page is the length of the trail plus one. While a page loads, or while a typed search has not reached the list yet, the rows are the old ones and both buttons are disabled, so no press can use a cursor of the list before. After Back, the query waits until search and cursor belong together.
   - Rejected: a `previousCursor` in the answer. It was built first and keeps the URL short, but each list of the real server would have to page in both directions. The price of the trail is a URL that grows with each page, by about 90 characters for an English name and 125 for an Arabic one, and by the search on top.
@@ -886,13 +889,14 @@ Zod did need a change. It tries `new Function()` as soon as an object schema is 
 
 **Date.** 2026-12-25
 
-**Status.** The budgets were accepted by the tech lead in review on 2026-12-26. Those of the Locations pages are provisional ceilings for this slice, and no allowance for the next feature.
+**Status.** The budgets were accepted by the tech lead in review on 2026-12-26. Those of the storefront and the shells were raised by a ruling of the tech lead on the same day, with the conditions that this record answers. Those of the Locations pages are ceilings for this slice, and no allowance for the next feature.
 
 **Context.** The query client, nuqs, the start of the mock API and next-intl for the browser are needed by pages with data only. The English home page had about 7 kB of its budget left.
 
 **Decision.**
 
-- **`DataProvider` is not in the root layout.** It wraps the pages with data, and later the shells that hold them. No code of it is on the home page or the 404 page.
+- **`DataProvider` is in the layout of the route group `admin/(data)`,** below the shell. The overview of the back office and its page for unknown paths are outside the group, so they load no code for data and start no mock API. An end-to-end test checks that. The next feature with data goes into the group too.
+- **The button that resets the demo data is in the side bar of the back office,** on every page. Its dialog, and with it the query client, comes with the first press, as the command palette does. It starts the mock API itself where no page has done so.
 - **Client components get their texts from `ClientMessages`,** a server component that hands over only the namespaces it is given. It sets `onError`, which is not inherited, so a missing text throws.
   - Rejected: every text as a prop. The slice has more than 100 texts, among them plurals that depend on data.
   - Cost: 12.7 kB of JavaScript for next-intl, and 1.9 kB of HTML for the three namespaces of the slice, both after gzip. No catalogue is in the scripts.
@@ -908,34 +912,117 @@ Zod did need a change. It tries `new Function()` as soon as an object schema is 
   | Home page | 278.2 kB | 276.8 kB |
 
 - **Dialogs load after the page.** The three `AlertDialog`s (delete, reset, discard) come through `next/dynamic` with `ssr: false`. They are on the page from the start, closed, and not first with the press: a dialog that is mounted when it opens does not know which element had the focus, and loses it after Escape. They no longer count for the budget (section 11 of doc 05), which took 33 kB off the list and 52 kB off the detail page.
-- **Budgets:**
+- **Budgets,** the measured size and 2.5%, rounded down, all with the shell and a chunk size of 6,000:
 
-  | Page | JavaScript, English | JavaScript, Arabic |
-  |---|---|---|
-  | Home page | 290 kB (measured 277.4; before 256.8, budget 264) | 306 kB (measured 292.1; before 269.1, budget 282) |
-  | 404 of a tenant, from the manifests | 263 kB (measured 250.5; before 230.9, budget 242) | same number |
-  | List | 535 kB (measured 511.7) | 550 kB (measured 526.4) |
-  | New | 529 kB (measured 508.0) | 545 kB (measured 522.7) |
-  | Detail | 432 kB (measured 412.6) | 448 kB (measured 427.4) |
-  | Edit | 535 kB (measured 514.0) | 550 kB (measured 528.7) |
+  | Page | JavaScript, English | Limit | JavaScript, Arabic | Limit |
+  |---|---|---|---|---|
+  | Storefront, home page | 348.5 kB | 357 kB (was 341) | 363.2 kB | 372 kB (was 354) |
+  | Portal, operations, back office | 415.8 to 416.4 kB | 426 kB (was 404) | 430.6 to 431.1 kB | 441 kB (was 417) |
+  | Unknown path, storefront, from the manifests | 347.3 kB | 355 kB (was 340) | | |
+  | Unknown path, other areas, from the manifests | 415.8 to 416.4 kB | 426 kB (was 404) | | |
+  | `/_not-found` | 213.6 kB | 218 kB (was 204) | | |
+  | Locations, list | 571.2 kB | 585 kB | 585.9 kB | 600 kB |
+  | Locations, new | 611.8 kB | 627 kB | 626.5 kB | 642 kB |
+  | Locations, detail, from the manifests | 508.3 kB | 521 kB | | |
+  | Locations, edit, from the manifests | 618.0 kB | 633 kB | | |
 
-  The shared components of `@gaffyard/ui` (DEC-48) changed no page by more than 1.5 kB. CSS grew by 0.1 kB with them, fonts did not change, and the new pages have the limits of the home page.
+  The limits for CSS and fonts have not changed. What a browser really loads on the home pages, in operations, in the portal and on the overview of the back office is the same number (`first-load.spec.ts`).
 
-**Why the home page grew although its code did not change.** Turbopack drops the unused exports of a module once for the whole app and not for each page. As soon as another page uses more of a module of Astryx that the home page has too, the home page carries that as well. Any one of the screens is enough: the list alone, the new page alone and the detail page alone each have most of the effect. A page with one `Button` or `TextInput` added 3 to 6 kB. So the first page with real controls would have cost this in any case, the shells of M0 PR 5 too.
+**Why pages grew whose code did not change.** Turbopack drops the unused exports of a module once for the whole app and not for each page. As soon as one page uses more of a module of Astryx, every page with that module carries it. The scripts of the storefront and of the overview have no module that they did not have before: none of the slice, of Zod, of the query library or of MSW.
 
-**In numbers:** of the home page's growth, 15.3 kB come from that and 5.4 kB from its scripts being 37 files now instead of 23, which compress less well. It has no code of the slice, of Zod, of the query library or of MSW. Without the removal of unused exports it would be 293.6 kB, so 290 kB is close to the ceiling.
+- **Taking parts out** (home page in English, chunk size 6,000):
 
-**What the list is made of** (English, after gzip, before the dialogs were deferred): Astryx 313.6 kB, React and Next.js 146.6, Zod and the contracts 35.2, next-intl 13.8 (its ICU parser alone 9.2), TanStack Query 12.7, themes 5.7, nuqs 5.6, the feature itself 5.4, `shared` 3.3. TanStack Form adds 19.1 kB on the pages with a form. MSW with the mock API and the seed is a file of 94.7 kB that loads later and that the gate does not count; it goes away with the real server.
+  | Build | JavaScript |
+  |---|---|
+  | `main` before the slice | 331.3 kB |
+  | With the shell's `LayerProvider` only, no page with data | 331.5 kB |
+  | With the reset button too, no page with data | 337.4 kB |
+  | With a list page that is nearly empty | 338.0 kB |
+  | With the detail page only | 338.4 kB |
+  | With the new page only | 342.6 kB |
+  | With the list page only | 349.0 kB |
+  | The list without `DataTable` | 344.0 kB |
+  | The list without the row menu | 346.2 kB |
+  | The list without `Selector`, `TextInput`, `Timestamp` or the delete dialog, each | 349.0 kB |
+  | Everything | 348.3 kB |
+  | Everything without the reset button | 348.7 kB |
 
-What was tried and did not help: `maxChunkCountPerGroup`, a smaller `minChunkSize`, `requestCost`, `priorityRoutes`, `firstPageLoadPriority`, `generateComponentChunks`, no scope hoisting, no minification before chunking, and tree shaking for CommonJS. None of them saved more than 1 kB. A `minChunkSize` of 7,000 is worth a later look: 12 kB less for the list and 0.5 kB more for the home page. With `turbopackModuleFragments`, the build of the app fails.
+  `LayerProvider` costs the areas with a side bar about 1 kB and the storefront nothing. No single part is the cause.
+- **How much is code, and how much is the split into files** (home page, main and now, at the chunk size that each has): all scripts as one file would be 314.9 kB before and 326.8 kB after, so 12 kB is code. The other 7 kB came from more copies of shared modules (34 before, 46 after) and from more files (37 before, 54 after), which compress less well. With 6,000 it is 49 files.
+- **Whose code it is,** by source map, at 6,000 for both: of the 17.7 kB on the home page, 15.3 kB is Astryx, 0.6 kB React and Next.js, 0.4 kB our own app, and nothing `@gaffyard/ui`. 1.4 kB belongs to no source. 268 modules grew, most of them by less than 0.1 kB. The ten that grew most have 5.9 kB together:
+
+  | Module | More |
+  |---|---|
+  | Astryx `keyboard/keyboardHeight` | 1.41 kB |
+  | Astryx `Spinner/Spinner` | 0.62 kB |
+  | Astryx `utils/getNodeText` | 0.54 kB |
+  | Astryx `theme/tokenValues` | 0.50 kB |
+  | Astryx `utils/hitArea` | 0.49 kB |
+  | Astryx `theme/generateThemeRules` | 0.49 kB |
+  | Astryx `theme/tokenReferences` | 0.47 kB |
+  | `react-dom` | 0.45 kB |
+  | Astryx `hooks/useMediaQuery` | 0.40 kB |
+  | Astryx `utils/selectionLock` | 0.39 kB |
+
+- **Options of the bundler that were tried,** each with the whole slice:
+
+  | `minChunkSize` | Home, English | Home, Arabic | Operations | List | Files, home |
+  |---|---|---|---|---|---|
+  | 1 | 347.9 | 362.7 | 417.8 | 574.0 | 108 |
+  | 1,000 | 361.5 | 376.3 | 430.1 | 585.5 | 85 |
+  | 1,500 | 357.8 | 372.7 | 426.7 | 581.6 | 76 |
+  | 2,000 | 360.4 | 375.3 | 427.6 | 584.5 | 71 |
+  | 2,500 | 346.2 | 361.1 | 421.6 | 578.2 | 64 |
+  | 3,000 | 347.0 | 361.9 | 421.1 | 577.4 | 63 |
+  | 3,500 | 347.0 | 361.9 | 420.5 | 576.5 | 58 |
+  | 4,000 | 345.9 | 360.8 | 420.1 | 576.2 | 56 |
+  | 4,500 | 351.9 | 366.6 | 429.2 | 584.8 | 55 |
+  | 5,000 | 351.2 | 365.9 | 418.2 | 573.8 | 54 |
+  | 5,500 | 349.2 | 363.9 | 416.3 | 571.6 | 50 |
+  | **6,000** | 348.3 | 363.0 | 415.6 | 571.0 | 49 |
+  | 6,500 | 351.1 | 365.8 | 417.8 | 573.0 | 48 |
+  | 7,000 | 355.9 | 370.6 | 422.3 | 577.5 | 47 |
+  | 8,000 | 355.4 | 370.1 | 421.5 | 575.8 | 44 |
+  | 10,000 | 362.7 | 380.9 | 429.2 | 582.3 | 39 |
+
+  On `main` before the slice, 5,000 gave 332.3 kB in 37 files for the home page and 394.0 in 40 for operations, and 6,000 gave 331.3 in 35 and 393.1 in 38. 4,000 is 2.4 kB better for the home page and 4.5 kB worse for operations.
+
+  Nothing changed by more than 0.5 kB with `requestCost`, `maxMergeChunkSize`, `clusters`, `priorityRoutes` with `priorityBoost`, `firstPageLoadPriority`, `generateComponentChunks`, `turbopackCrossModuleConstants`, `turbopackMangleExportNames` and `turbopackCjsScopeHoisting`. With `turbopackModuleFragments` the build fails: prerendering ends with an error on the pages of the Locations.
+- **It is not only Turbopack.** The same code built with webpack (`next build --webpack`, with our StyleX loader as a rule of webpack): the home page has 362.9 kB before and 373.9 kB after, operations 392.6 and 415.1. The home page is larger there, and grows in the same way.
+
+**What to expect.** The unused exports have an end, the split into files has none that we know.
+
+- If no unused export were dropped at all, the home page would have 368.8 kB today. It has 348.5, so 94.5% of the most that its present modules can cost. Before the slice it was 331.3 of 355.0, 93.3%.
+- That ceiling went up by 13.8 kB itself with this slice, although the pages have no new module. The split into more files is a part of it; how large a part was not measured. So expect each feature to add something to the storefront, and no fixed end. The first page with real controls was the large step: a nearly empty page with data already costs 6.7 kB, the real list 11 more, and the other three pages of the slice nothing on top.
+- Doc 06 says when to look at a separate build for the storefront.
+
+**What the list is made of** (English, after gzip, by source map; 574.1 kB with the references to the maps):
+
+  | Part | kB |
+  |---|---|
+  | Astryx: theme 39.7, motion 34.8, utilities 31.2, `Layer` 26.7, hooks 26.2 | 158.6 |
+  | Astryx: menus 14.1, `Table` 13.0, `SideNav` 11.6, keyboard 10.8, `Resizable` 10.6, `Selector` 10.3 | 70.4 |
+  | Astryx: everything else, its neutral theme and its texts among it | 107.0 |
+  | `react-dom` and React | 76.9 |
+  | Next.js | 59.3 |
+  | Zod 32.9 and our contracts 2.3 | 35.2 |
+  | TanStack Query | 12.6 |
+  | next-intl with its parser for messages | 12.9 |
+  | nuqs | 6.2 |
+  | The app: `shared` 6.9, the slice 4.9, `app` 0.8 | 12.6 |
+  | `@gaffyard/ui` | 1.9 |
+  | The runtime of Turbopack, icons, StyleX and code of no source | 20.5 |
+
+  MSW with the mock API and the seed is a file of 94.8 kB that loads later. The gate does not count it, and it goes away with the real server. Nothing is loaded twice by the shell and the slice: 48 small modules have a copy in another file, 13.9 kB, against 44 and 12.0 kB on the overview.
 
 **Consequences.**
 
-- The list is above the 467 kB that DEC-29 measured for a dashboard. Its table, menu and pagination are the largest part, and each is on the first screen.
-- The shell of the back office takes over `DataProvider` and `<main>` from `LocationsFrame`, which then goes away. It also needs Astryx's `LayerProvider`: without one, the first toast makes a viewport of its own, which works but warns in development.
-- Until then, each page has its own provider. The query client in the browser is one, so the cache lives on across them.
+- The list is above the 467 kB that DEC-29 measured for a dashboard. Its table, menu and pagination are on the first screen.
+- **The list is not in the Lighthouse gate,** because it cannot pass (DEC-56).
+- Astryx's `LayerProvider` is around the shell of every area except the storefront. So a toast stays while the visitor goes on to another page, and is above an open dialog.
+- **On a phone, a toast over the open navigation can be read and not pressed.** It is drawn above the drawer and announced in it, but its button works only when the drawer has closed. `MobileNav` opens a modal and, unlike `Dialog` and `Drawer`, does not tell Astryx to move the toasts into it. A candidate for `astryx gap-report`.
 
-**Evidence.** The `budgets` gate, `apps/web/e2e/client-bundle.spec.ts`.
+**Evidence.** The `budgets` gate, `apps/web/e2e/client-bundle.spec.ts`, `apps/web/e2e/first-load.spec.ts`. The measurements were made on 2026-12-26 on macOS with production builds.
 
 ### DEC-46 — The Locations slice as the pattern for a feature
 
@@ -957,12 +1044,16 @@ What was tried and did not help: `maxChunkCountPerGroup`, a smaller `minChunkSiz
 - **An unknown location is a page with status 200,** because only the browser can read the data. It has `noindex` and is not cached. To be looked at again in M8, when the server can read the data.
 - **No amount of money is in the slice,** because doc 02 gives a location none. `Money` is proven on the home page.
 
-- **List, title, errors and loading are the shared components of `@gaffyard/ui`** (DEC-48), and none of them had to change. The feature adds what they cannot know: the columns, the texts, the URL, and which error offers what. `useTitleFocus` gives the title of `PageHeader` the focus.
+- **List, title, errors and loading are the shared components of `@gaffyard/ui`** (DEC-48), and none of them had to change. The feature adds what they cannot know: the columns, the texts, the URL, and which error offers what. The shell gives the title the focus.
   - A refresh that fails is an error above the old rows, no longer a warning.
   - The third press on the header of a column goes back to the order of the API, by name.
   - The count is in the pagination ("1–10 of 27"). It is also announced after a change of the filters.
 
-**Consequences.** After *Try again* on the page of one location, the focus is lost with the button, because only `DataTable` keeps it. To be solved in `ErrorState` for every page (doc 06).
+- **One mechanism moves the focus after a navigation: `RouteFocus` of the shell** (DEC-53), through `focusTitle`. The slice had one of its own, which is gone. The title of a record comes with its data, so until then the main region has the focus, and the title gets it only if the visitor has not gone on. Next.js keeps earlier pages in the document, hidden, so the title is the one that can be seen.
+- **After *Try again*, the title gets the focus,** because the button is gone (`useFocusAfterRetry`). That holds for the page of one location and for the start of the mock API. `DataTable` keeps the focus itself.
+- **`useFormVisit`: a form that was saved or given up is new at the next visit,** and one that was only left still has its draft. Next.js keeps the state of a page that was left. Without this hook, *Add location* showed the last location again, and a second change was sent with the old version.
+- **The shell shows the breadcrumbs,** so the slice has none of its own.
+- **The two times of a day are next to each other only from 200 px each.** At 360 px they are below each other. With less room, a label such as "Closes on Wednesday" breaks into two lines.
 
 **Evidence.** `apps/web/src/features/locations`, its component tests, `apps/web/e2e/locations.spec.ts`.
 
@@ -1035,8 +1126,9 @@ What was tried and did not help: `maxChunkCountPerGroup`, a smaller `minChunkSiz
 **Consequences.**
 
 - A change that can be seen needs new pictures from both systems (DEC-51).
-- 90 pictures for each system, 54 of pages and 36 of components: 1.9 MB for Linux and 2.1 MB for macOS, the largest 64 kB. Git keeps every old version: a change of all of them adds about 4 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
-- The form of the Locations is not in the pictures. At 1280 px, one of its pictures for macOS had two variants, which differ by one step of 256 in a few pixels at the rounded corners of a card. In one run 3 of 6 pictures were the second variant, in another 15 of 15, in a third none of 3. The cause is not known. The threshold stays at 0 (DEC-50), so the form comes back when its pictures are the same every time.
+- 126 pictures for each system, 90 of pages and 36 of components: 3.7 MB for Linux and 4.1 MB for macOS, the largest 100 kB. Git keeps every old version: a change of all of them adds about 4 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
+- The form of the Locations was left out at first, because its pictures were not the same every time. The cause is known now, and it is in (DEC-50).
+- A page in a shell scrolls inside the shell, so its picture ends at the lower edge of the window. Of the form, the pictures show the first part.
 - A new version of the browser, of macOS or of the runner image can change them all.
 - Twelve pictures of each system show text in a font of the system: `home-sahra-en-*` and `locations-sahra-en-*`. Those English pages have the name of the Arabic language and Arabic place names on them, and no font for that is loaded there (DEC-41). All others use fonts of the repository only.
 
@@ -1065,6 +1157,9 @@ What was tried and did not help: `maxChunkCountPerGroup`, a smaller `minChunkSiz
 - **Text is drawn without subpixel smoothing** (`--disable-lcd-text`). Linux uses it by default, with coloured edges, and they were not the same on every run. So the pictures do not show how text is smoothed for a visitor on Linux. macOS does not use it, and its pictures did not change.
   - Measured in CI, each page 20 times: with it, one of the 36 differed by 2 pixels in 5 of its 20 pictures, and another picture of the same page did not help. Without it, all 720 were the same byte by byte, and two runners took the same 72 files.
   - Rejected: a threshold for the pages, which was the way back if exact pictures were unstable. It would hide real differences too.
+- **Chromium draws every tile of the page anew** (`--disable-partial-raster`). By default it keeps the old tile and draws only the part that has changed over it. The smooth edges in that part then differ a little from those of a page that is drawn at once. That made the form of the Locations unstable: one step of 256 at rounded corners, up to 26 in the text of a time.
+  - Measured on macOS, 12 looks of the form with 24 pictures each. Without the argument, 5 looks had two to four variants, also within one page load. With `--disable-gpu-rasterization` 8 of 12 did, with one raster thread 8, without Playwright's hidden caret 3. With `--disable-partial-raster` none did, and then none of all 18 looks with 60 pictures each.
+  - The other pictures did not change with it, on macOS and on Linux.
 - The settings are in `tooling/visual/settings.ts`, and a second time in `tooling/lib/pictures.ts`. `repository` compares the two. In the configurations and tests of the two suites it also rejects options that hide a difference, such as `mask:`, and options that leave tests out, such as `grep` or `exclude`. It requires both suites, their calls that compare, and the commands `test:e2e` of the app and `test` of `packages/ui`.
 - **Each suite counts what it compared** and fails when a picture of the list is not among it: Playwright with a reporter, for a run of all tests, and Vitest with a last test.
 - A higher number needs a decision record. An unstable picture is a problem of the page or of the test.
@@ -1132,12 +1227,14 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | Storefront, home page | 332.3 kB | 341 kB (was 264) | 344.9 kB | 354 kB (was 282) |
   | Portal, operations, back office | 394.0 kB | 404 kB | 406.7 kB | 417 kB |
 
-  The pages for unknown paths have the limits 340 and 404 kB, without the catalogue of Astryx for Arabic. The limits for CSS and fonts have not changed. `/_not-found` goes from 145 to 204 kB, because Next.js gives it the scripts of `global-error.tsx`; the proxy lets nobody get to that page.
+  **These limits were raised with the first pages that have data,** to 357 and 372 kB for the storefront and 426 and 441 kB for the others. The shells did not change. Turbopack keeps the exports that any page of the app uses, so the home page went from 331.3 to 348.5 kB, 12 kB of it code and the rest the split into more files. DEC-45 has the measurements, what was tried and what to expect.
+
+  At first, the pages for unknown paths had the limits 340 and 404 kB, without the catalogue of Astryx for Arabic. The limits for CSS and fonts have not changed. `/_not-found` went from 145 to 204 kB, because Next.js gives it the scripts of `global-error.tsx`; the proxy lets nobody get to that page. Its limit is now 218 kB, for the reason above.
 - The colour mode and the language are in the footer of the storefront and in the side bar elsewhere, in the drawer on phones.
 
 **Consequences.**
 
-- The home page loads 76 kB more than before. The lower limits were for a page without any navigation.
+- With the shell, the home page loaded 76 kB more than before. The lower limits were for a page without any navigation.
 - A page in a shell renders only its content: the shell has the landmark `main`, the padding and the width.
 - The pages set `viewport-fit=cover`, and `AppShell` keeps clear of the notch.
 
@@ -1172,8 +1269,9 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
 **Decision.**
 
-- The language switch and every link to another area use `LinkOnDemand`, which is Next.js's link with `prefetch={false}`. Links within an area keep the default.
-- No exception for prefetched stylesheets is needed. The size budget is not quite all that a page loads: it adds up the scripts in the HTML, and a component from `next/dynamic` that is shown at once is not among them. An end-to-end test therefore counts the scripts that a browser gets on the five pages of DEC-56 without any action, after gzip, and allows 2 kB more than the budget. Today both numbers are the same.
+- The language switch and every link to another area use `LinkOnDemand`, which is Next.js's link with `prefetch={false}`. Links in the content of a page keep the default.
+- **The links in a side bar load their page when the pointer or the focus comes to them** (`LinkOnIntent`, a pattern of the Next.js docs). All of them are in view on every page. With the default, the overview of the back office loaded all scripts of the Locations ahead, 571 kB instead of 416.
+- No exception for prefetched stylesheets is needed. The size budget is not quite all that a page loads: it adds up the scripts in the HTML, and a component from `next/dynamic` that is shown at once is not among them. An end-to-end test therefore counts the scripts that a browser gets on the five pages of DEC-56 and on the overview of the back office without any action, after gzip, and allows 2 kB more than the budget. Today both numbers are the same.
 - The price is the first click. On a local production build the switch to Arabic took 410 to 435 ms. A change of the language is rare, and it replaces the whole document either way.
 - The language switch keeps the path and the query. The HTML has the link without the query, because a prerendered page cannot know it; the browser adds it. A query is written in its normal form, so `%20` becomes `+`.
 - **The language switch drops the part after `#`.** Next.js changes it without an event that a component could follow, so the link would be wrong at times. No page has such an address yet.
@@ -1228,6 +1326,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | Other pages | performance 0.85, others 1, no search score | 2.5 s | 300 ms | 0.1 |
 
 - **No page has limits of its own.** The first runs in CI failed for Sahra, with an LCP of 6.7 to 7.7 s. That was a defect of this project and not of the limits, with two causes. The provider of the colour mode made React render the page again (DEC-20), and the default variant of `AppShell` did so in the portal on phones (DEC-52). If a page cannot meet a limit one day, the only way is an exception with a name: the page, the value, the reason and a date after which it fails. It must also fail when it is no longer needed, and a person decides on it.
+- **The list of the Locations is not in the gate, because it cannot pass.** No limit was changed for it, and it has no exception. The server cannot know the data, so it sends the loading state, and the title is what the LCP measures. The title appears when all scripts have run, among them MSW: after 10.2 s in English and 11.2 s in Arabic on this phone, where 2.5 are allowed. The performance is 0.64 and 0.67. The blocking time, 98 and 128 ms, and the layout shift, 0.058, are within the limits. Doc 06 has the follow-up.
 - **The fonts are not preloaded.** Their late arrival does not move the LCP, and shifts the layout by about 0.01. A preload of three to seven files would compete with the stylesheets, which do hold back the first paint.
 
 **Consequences.**
@@ -1251,6 +1350,27 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | `sahra/ar/account` | 0.98 | 1.81 s | 72 ms | 0.005 |
 
   Accessibility, best practices and, for the public pages, SEO are 1 everywhere.
+- With the Locations slice (DEC-45), in CI on 2026-12-26, run 51927760830:
+
+  | Page | Performance | LCP | Blocking time | Layout shift |
+  |---|---|---|---|---|
+  | `northlight/en` | 0.98 | 1.85 s | 109 ms | 0.002 |
+  | `sahra/en` | 0.97 | 1.82 s | 138 ms | 0.002 |
+  | `sahra/ar` | 0.97 | 1.86 s | 132 ms | 0.027 |
+  | `northlight/en/ops` | 0.90 | 1.81 s | 174 ms | 0.058 |
+  | `sahra/ar/account` | 0.95 | 1.84 s | 207 ms | 0.005 |
+
+- **The blocking time depends more on the computer that CI gets than on this change.** The same shell without the slice had 72 to 172 ms for the portal in five runs, and 80 to 158 ms for operations. To compare the code, both versions were measured one after the other on one Mac, with the processor slowed down 14 times and not 4. Two measurements of three runs each, medians:
+
+  | Page | `main` | With the slice |
+  |---|---|---|
+  | `northlight/en` | 175 and 172 ms | 189 and 188 ms |
+  | `sahra/en` | 226 and 239 ms | 239 and 241 ms |
+  | `sahra/ar` | 224 and 230 ms | 239 and 239 ms |
+  | `northlight/en/ops` | 267 and 269 ms | 289 and 278 ms |
+  | `sahra/ar/account` | 294 and 289 ms | 306 and 301 ms |
+
+  The slice adds 3 to 8%. The portal has the least room: a slow computer of CI brings it to two thirds of the limit.
 
 ## 6. Spike results (M0)
 
@@ -1325,6 +1445,7 @@ It found these gaps:
 - The Locations slice with real roles: until sign-in exists, every visitor has all permissions. Component tests and contract tests cover fewer.
 - The Route Handler host on a hosting provider other than Vercel, where nothing refuses it (DEC-43).
 - `401` and `429` from a real server; the mock API sends neither.
+- What a visitor of a browser that refuses storage sees in Safari and Firefox (DEC-43). It was tested in Chromium only.
 - The longest address of a list behind a proxy or a CDN, whose limit can be lower than that of Node (DEC-44).
 - That a finger, and not only a mouse, presses the button of a form when a field shows an error at the same moment (DEC-46).
 
