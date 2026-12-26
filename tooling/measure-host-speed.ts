@@ -17,7 +17,7 @@ import { startProductionServer } from './lib/production-server.ts';
 const { pages, phone } = lighthouseSettings;
 const file = process.env['MEASUREMENT_FILE'] ?? 'measurement.jsonl';
 const setup = JSON.parse(process.env['MEASUREMENT'] ?? '{}') as {
-  rates: number[];
+  plan: (number | string)[];
   synthetic: Record<string, number[]>;
   pages?: string[];
   reference?: number;
@@ -209,17 +209,16 @@ try {
       workloads.push(await workload(browser.context));
     }
     write('samples', { page, indexes, workloads });
-    const plan = setup.rates.map((rate) => ({ mode: 'fixed', rate }));
-    if (setup.reference) {
-      // The proposed design, applied: the highest of the five samples before the page.
-      const rate = (4 * Math.max(...indexes)) / setup.reference;
-      plan.push(...[1, 2, 3].map(() => ({ mode: 'index', rate })));
-    }
-    if (setup.workloadReference) {
-      // The same with the fixed work: the shortest of the five times.
-      const rate = (4 * setup.workloadReference) / Math.min(...workloads);
-      plan.push(...[1, 2, 3].map(() => ({ mode: 'workload', rate })));
-    }
+    // The proposed design, applied: the highest of the five samples before the page. And the same with
+    // the fixed work: the shortest of the five times. In turns with the fixed rates, so that a host that
+    // becomes slower in between does not harm one of them only.
+    const byIndex = (4 * Math.max(...indexes)) / (setup.reference ?? Number.NaN);
+    const byWorkload = (4 * (setup.workloadReference ?? Number.NaN)) / Math.min(...workloads);
+    const plan = setup.plan.map((step) => {
+      if (step === 'index') return { mode: 'index', rate: byIndex };
+      if (step === 'workload') return { mode: 'workload', rate: byWorkload };
+      return { mode: 'fixed', rate: Number(step) };
+    });
     for (const [order, { mode, rate }] of plan.entries()) {
       const started = Date.now();
       const found = await measure(url, browser.port, rate);

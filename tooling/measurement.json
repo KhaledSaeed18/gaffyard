@@ -1,8 +1,9 @@
 {
-  "jobs": 8,
+  "jobs": 32,
   "measurement": {
-    "rates": [4, 4, 4],
-    "synthetic": { "40": [40, 40, 40], "50": [50, 50, 50], "60": [60, 60, 60] },
-    "pages": ["northlight/en"]
+    "plan": [4, "index", "workload", 3, 5, 4, "workload", "index", 2.5, 6, 4, "index", "workload", 3.5],
+    "synthetic": { "270": [29, 29, 29], "330": [33, 33, 33] },
+    "reference": 3000,
+    "workloadReference": 320
   }
 }
