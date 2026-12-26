@@ -1348,7 +1348,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
 ### DEC-56 — The Lighthouse gate
 
-**Date.** 2026-12-26
+**Date.** 2026-12-26, with an exception for three pages of 2026-12-27
 
 **Context.** Rule P1 asks for a largest contentful paint (LCP) within 2.5 seconds on a mid-range phone. DEC-33 asks for a gate with fixed thresholds.
 
@@ -1368,7 +1368,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 - **The gate reports how fast the machine was, and does not judge it.** For each page and run it prints the model of the processor and the number of logical processors, Lighthouse's own benchmark (`benchmarkIndex`), the slowdown, the work of the main thread and the longest task: for a person in the summary, and as one line of JSON for each run, which starts with `lighthouse-run`. The machine is printed at the start and each page when it is done, so an error on a later page does not lose them. In CI the lines appear only when the task ends, because turbo holds them back until then, so a job that is killed can still show nothing. The slowdown of 4 is relative to the machine, and those of GitHub are not equally fast, so the same page gets another blocking time on another machine. Without these numbers a log does not show whether the page or the machine was slow.
 - **The gate waits for the browser and cleans up after an error.** Chromium can write the file with its port after it has started, so the gate looks for it for up to 30 seconds, which is one of the fixed settings, or until the browser has ended. That is before the first measurement, and no run is repeated. In the experiment below a copy of the old start failed in this way in 2 of 4 jobs, and with the wait 2 of 40 jobs needed it. Before that, Playwright itself waits up to 180 seconds for the browser to say that it listens, so a broken start can take about 210 seconds. After an error in the gate the server is stopped, the browser is closed and its profile is removed, because a server that is left over keeps the output open and the job does not end. If the clean-up fails too, both errors are reported.
 - **What it does not clean up,** as seen with real processes. A SIGINT to the process of the gate alone leaves `next-server` running, as it did before, and any SIGINT leaves the folder of the profile. A kill, for example by a time limit in CI, runs no clean-up at all. A browser that is frozen holds the gate until the time limit of the job. Doc 06 has both as follow-ups.
-- **No page has limits of its own.** The first runs in CI failed for Sahra, with an LCP of 6.7 to 7.7 s. That was a defect of this project and not of the limits, with two causes. The provider of the colour mode made React render the page again (DEC-20), and the default variant of `AppShell` did so in the portal on phones (DEC-52). If a page cannot meet a limit one day, the only way is an exception with a name: the page, the value, the reason and a date after which it fails. It must also fail when it is no longer needed, and a person decides on it.
+- **No page has limits of its own, and an exception has a name and a last day.** The first runs in CI failed for Sahra, with an LCP of 6.7 to 7.7 s. That was a defect of this project and not of the limits, with two causes. The provider of the colour mode made React render the page again (DEC-20), and the default variant of `AppShell` did so in the portal on phones (DEC-52). If a page cannot meet a limit, the only way is an exception with the page, the reason and a date after which it fails, and a person decides on it. There are two kinds, both in `tooling/lib/lighthouse-exceptions.ts`: limits that are lifted for a page of the gate, and pages that are not in the gate. The text of both is fixed in `tooling/lib/gate-settings.ts`, so a new entry, a wider one or a later date fails `repository` until that text is changed in the same commit.
 - **A list page has its title and its filters in the HTML of the server.** The first version of this record said that the list of the Locations cannot pass, because its data is in the browser. That was wrong: only the rows are. The page had `Suspense` around the whole screen, so the server sent a skeleton without a title, and the title, which is what the LCP measures, waited for all scripts: 10.1 seconds in English and 11.1 in Arabic. Now only what reads the address is inside. `Suspense` in the page file, around a screen with the title in it, is not enough: React replaces the title when it starts, and after the font has changed it counts as painted again.
 - **What the first two runs with the list found,** 51952675830 and 51954630164 in CI: performance 0.71 to 0.72 in English and 0.84 in Arabic, blocking time 434 to 452 ms, and in English a layout shift of 0.204. No limit moved; the page did.
   - The table was inside `Suspense`. React does not start from the HTML in there. It drew the placeholders a second time, in one piece. Now a small component reads the address (`useUrlState`), and the table is outside.
@@ -1384,8 +1384,16 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
   - The placeholders were the largest cost. Each `Skeleton` has an animation, and with 50 of them the task in which the rows replace them took about 110 ms. With 10 it takes about 50. In `DataTable` only the first cell of a row has one now; the others stand still. In CI, run 51962628828, the list then had 156 and 172 ms.
   - The gate now writes down which element moved, by how much and why.
-- **Exception, since 2026-12-26 and until 2027-03-31: the detail and the edit page of a location are not in the gate.** Their title is the name of the record, and only the browser has the records. Measured: performance 0.65, LCP 11 to 12 seconds. They are not measured in the gate, so nothing gets looser for other pages.
-  - The list is `tooling/lib/lighthouse-exceptions.ts`. Every later page whose title comes with its data has the same limitation and gets an entry there, by a decision of a person.
+- **Exception, by decision of the owner on 2026-12-27 and until 2027-03-31: three pages of the Locations may miss the limits for the blocking time and the performance score.** They are the list in English (`northlight/en/admin/locations`) and in Arabic (`sahra/ar/admin/locations`) and the form for a new location (`northlight/en/admin/locations/new`).
+  - **Why.** On the slower computers of CI they are over these two limits, whatever the change is. The shell of the staff areas alone is about 1.5 seconds of work for the main thread at the slow setting. The pages need 20 to 25% less work, and no contained change of the pages gives that (the measurements are under Evidence). The cause is the shell that all staff pages share, and a lighter one is the first item before the feature work of M1 (doc 06).
+  - **What is lifted:** the 300 ms of blocking time and the 0.85 of the performance score, and nothing else. While it holds, there is no upper bound for these two, so a page that gets slower in only them stays green. The number is in every log.
+  - **What still fails for these pages:** the largest contentful paint, the layout shift, the scores for accessibility and best practices, a value that could not be measured, and the size budgets. They are measured on every run like all others.
+  - **It is never silent.** A value over a lifted limit has a line of its own, such as `excepted until 2027-03-31: total-blocking-time is 394, expected at most 300`, and the last line of the gate has the number of such values. A value within the limit prints nothing more.
+  - **It ends by itself.** 2027-03-31 is its last day, in UTC. From 2027-04-01 the same value fails, and the message names the exception that ended. On one's own computer, Turborepo can show a result from before the date; CI starts without its cache.
+  - **It cannot notice that it is no longer needed.** Whether these pages pass depends on the computer that a job gets, so a green run proves nothing. A person takes it away when two things are true: the lighter shell is merged, and the three pages pass in a measurement run on the slowest kind of computer seen, an AMD EPYC 7763 (`benchmarkIndex` 2520 to 2540) or one with a lower index. What `repository` does notice is an entry whose page is no longer in the gate.
+  - **For a visitor nothing is better.** On a slow phone these pages answer as late as before, until the shell is lighter.
+- **Exception, since 2026-12-26 and until 2027-03-31: the detail and the edit page of a location are not in the gate.** Their title is the name of the record, and only the browser has the records. Measured: performance 0.65, LCP 11 to 12 seconds. They are not measured in the gate, so nothing gets looser for other pages. The date was chosen by the author, and the owner was informed.
+  - Every later page whose title comes with its data has the same limitation and gets an entry in the list, by a decision of a person.
   - After the date, `test:tooling` fails, and with it `pnpm check`. A person then decides again: the pages go into the gate, or the exception gets a new date with a reason. The reason itself is gone in M8, when the server reads the data. On one's own computer, Turborepo can show a result from before the date; CI starts without its cache.
   - It fails earlier when it is not needed any more. `lighthouse-exceptions.spec.ts` looks into the HTML of the server for the title, and an entry whose page is in the gate is rejected.
 - **The fonts are not preloaded.** Their late arrival does not move the LCP, and shifts the layout by about 0.01. A preload of three to seven files would compete with the stylesheets, which do hold back the first paint.
@@ -1452,7 +1460,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
 **Evidence.**
 
-- `tooling/lib/lighthouse.test.ts`, `tooling/lib/host-speed.test.ts`, `tooling/lib/lighthouse-browser.test.ts`, `tooling/lib/gate-settings.test.ts`, `tooling/scripts.test.ts`.
+- `tooling/lib/lighthouse.test.ts`, `tooling/lib/lighthouse-exceptions.test.ts`, `tooling/lib/host-speed.test.ts`, `tooling/lib/lighthouse-browser.test.ts`, `tooling/lib/gate-settings.test.ts`, `tooling/scripts.test.ts`.
 - That a red `Lighthouse` and a red `Gates` each make `Check` red was tried in PR #8, in the runs 51874320820 and 51873629805.
 - Measured in CI on 2026-12-26, run 51873629805, medians of three:
 
@@ -1488,7 +1496,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | `sahra/ar/admin/locations` | 0.92 | 1.82 s | 172 ms | 0.058 |
   | `northlight/en/admin/locations/new` | 0.91 | 1.79 s | 178 ms | 0.058 |
 
-- **Open: the pages of the Locations do not pass on a slow computer of CI.** The next two runs, 51965464455 and 51968183321, had the same pages; between the runs, only the start of the worker and texts of the docs changed. Every page took two to three times as long, the home page too, and the three new pages failed. The first of the two:
+- **The pages of the Locations do not pass on a slow computer of CI,** which is why three of them have an exception. The next two runs, 51965464455 and 51968183321, had the same pages; between the runs, only the start of the worker and texts of the docs changed. Every page took two to three times as long, the home page too, and the three new pages failed. The first of the two:
 
   | Page | Performance | LCP | Blocking time | Layout shift |
   |---|---|---|---|---|
@@ -1503,7 +1511,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
   - Run 51968183321 failed in `Gates` too, for another reason: a page of the Locations reloaded itself in the middle of a test, because the worker did not control it yet. That was a defect of the app and is mended (DEC-43).
   - In the second, the home page had 140 ms, the list 521 ms in English and 541 in Arabic, with a performance of 0.78 and 0.80, and the form 419 ms with 0.83.
-  - How often CI gives such a computer: 14 of 32 jobs in a sample of its own. The three pages were over a limit in 15 of the 32, and the five pages of `main` in none. `Check` is then red whatever the change was. Running it again until it is green would hide that.
+  - How often CI gives such a computer: 14 of 32 jobs in a sample of its own. The three pages were over a limit in 15 of the 32, and the five pages of `main` in none. Without an exception, `Check` is then red whatever the change was. Running it again until it is green would hide that.
   - A Mac slowed down 11 times stands for the slowest of them, the AMD EPYC 7763. Work of the main thread, Mac and median in CI: 3.27 and 3.47 s for the English list, 3.51 and 3.65 for the Arabic one, 2.67 and 2.59 for the form. Blocking time: 433 and 434 ms, 448 and 468, 423 and 411.
   - Tried there and not kept: starting the mock API in two pieces took the list to 327 ms and the form nowhere, and the rows came half a second later, because it is one more request after the other. Loading the dialog for deleting after the rows made no difference that could be measured.
   - The largest piece that is left is the code of the page that runs at the start, about 115 ms in one task, much of it Zod and the contracts.
@@ -1531,7 +1539,18 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
     So a form without a single field would not reach it, and neither would a list that never gets its rows. The bare shell has about 1.5 of the 2.7 seconds. The rest has no large piece: starting the modules costs 0.25 seconds more than in the shell, and React draws, inserts and connects more. The table, the selector, the times, the forms library, TanStack Query and the texts have 5 to 40 ms each. The last row also has the largest gain in blocking time, not scaled: 433 → 295 ms for the English list, 448 → 294 for the Arabic one and 423 → 302 for the form. That is the limit of 300 and no margin, and the change that brings it is not one that can be kept.
   - `defaultIsMobile` is no way out. It takes the shift of 0.065 away on a phone, and brings one of 0.20 to 0.22 to a tablet and a desktop, where there is 0 to 0.006 today. The limit is 0.1.
-  - The limits stay, and the three pages stay in the gate. What to do about them is open.
+  - Run 52013307739, on an Intel Xeon Platinum 8573C with an index of 2584 to 2783, is the state for which the exception was decided. The other five pages are within all limits:
+
+    | Page | Performance | LCP | Blocking time | Layout shift | Work of the main thread |
+    |---|---|---|---|---|---|
+    | `northlight/en` | 0.98 | 1.83 s | 101 ms | 0.002 | 1.27 s |
+    | `sahra/en` | 0.97 | 1.80 s | 125 ms | 0.002 | 1.42 s |
+    | `sahra/ar` | 0.97 | 1.86 s | 126 ms | 0.028 | 1.57 s |
+    | `northlight/en/ops` | 0.90 | 1.80 s | 172 ms | 0.058 | 1.37 s |
+    | `sahra/ar/account` | 0.96 | 1.83 s | 194 ms | 0.005 | 1.49 s |
+    | `northlight/en/admin/locations` | **0.82** | 1.86 s | **394 ms** | 0.058 | 3.41 s |
+    | `sahra/ar/admin/locations` | 0.85 | 1.89 s | **391 ms** | 0.058 | 3.53 s |
+    | `northlight/en/admin/locations/new` | **0.84** | 1.82 s | **368 ms** | 0.058 | 2.55 s |
 
 - **The blocking time depends more on the computer that CI gets than on this change.** The same shell without the slice had 72 to 172 ms for the portal in five runs, and 80 to 158 ms for operations. To compare the code, both versions were measured one after the other on one Mac, with the processor slowed down 14 times and not 4. Two measurements of three runs each, medians:
 

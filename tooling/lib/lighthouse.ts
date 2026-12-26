@@ -12,6 +12,14 @@ interface Limits {
 export type Category = 'performance' | 'accessibility' | 'best-practices' | 'seo';
 export type Metric = 'largest-contentful-paint' | 'total-blocking-time' | 'cumulative-layout-shift';
 
+/** What a page may miss until a day, by an entry in `lighthouse-exceptions.ts`. */
+export interface PageException {
+  readonly lifts: readonly (Category | Metric)[];
+  /** The last day on which it holds, as `2027-03-31`. */
+  readonly until: string;
+  readonly hasEnded: boolean;
+}
+
 /** One run on one page. A value that Lighthouse could not find is `null`. */
 export type Run = Readonly<Partial<Record<Category | Metric, number | null>>>;
 
@@ -94,13 +102,18 @@ function median(values: readonly number[]): number {
   return middle;
 }
 
-/** Compares the medians of one page with its limits. The summary has every run, to see how they vary. */
+/**
+ * Compares the medians of one page with its limits. The summary has every run, to see how they vary. A
+ * value over a limit that an exception lifts is no problem, but it is never silent: it is in `excepted`.
+ */
 export function judge(
   page: string,
   runs: readonly Run[],
   { atLeast, atMost }: Limits,
-): { readonly problems: string[]; readonly summary: string } {
+  exception?: PageException,
+): { readonly problems: string[]; readonly excepted: string[]; readonly summary: string } {
   const problems: string[] = [];
+  const excepted: string[] = [];
   const summary: string[] = [];
   const check = (name: string, limit: number, isLeast: boolean) => {
     const values = runs.map((run) => new Map(Object.entries(run)).get(name));
@@ -113,7 +126,14 @@ export function judge(
     const middle = median(found);
     if (isLeast ? middle < limit : middle > limit) {
       const direction = isLeast ? 'at least' : 'at most';
-      problems.push(`${page}: ${name} is ${round(middle)}, expected ${direction} ${limit}`);
+      const missed = `${name} is ${round(middle)}, expected ${direction} ${limit}`;
+      if (!exception?.lifts.some((lifted) => lifted === name)) {
+        problems.push(`${page}: ${missed}`);
+      } else if (exception.hasEnded) {
+        problems.push(`${page}: ${missed} (its exception ended on ${exception.until}, DEC-56)`);
+      } else {
+        excepted.push(`excepted until ${exception.until}: ${missed}`);
+      }
     }
   };
   for (const [name, limit] of Object.entries(atLeast)) {
@@ -122,7 +142,7 @@ export function judge(
   for (const [name, limit] of Object.entries(atMost)) {
     check(name, limit, false);
   }
-  return { problems, summary: [page, ...summary].join('\n') };
+  return { problems, excepted, summary: [page, ...summary].join('\n') };
 }
 
 /** The place of the run with the median of the performance scores, which shows what is typical. */

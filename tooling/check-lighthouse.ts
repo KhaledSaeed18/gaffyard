@@ -18,6 +18,7 @@ import {
   typicalRun,
 } from './lib/lighthouse.ts';
 import { errorAfter, startBrowser } from './lib/lighthouse-browser.ts';
+import { exceptionFor } from './lib/lighthouse-exceptions.ts';
 import { startProductionServer } from './lib/production-server.ts';
 import { report } from './lib/repository-files.ts';
 
@@ -76,8 +77,9 @@ function shifts(details: Audits[string]['details']): string[] {
 }
 
 /** Prints the results of each page as soon as it is done, so that a later failure does not lose them. */
-async function checkPages(): Promise<string[]> {
+async function checkPages(now: Date) {
   const problems: string[] = [];
+  let exceptedValues = 0;
   const machine = describeMachine(cpus());
   console.log(`host: ${machine.cpu}, ${machine.logicalProcessors} logical processors`);
   const server = await startProductionServer('localhost');
@@ -101,11 +103,15 @@ async function checkPages(): Promise<string[]> {
         measured.push(await measure(url.href, browser.port));
       }
       const results = measured.map(({ run }) => run);
-      const judged = judge(page, results, limits[kind]);
+      const judged = judge(page, results, limits[kind], exceptionFor(page, now));
       const typical = measured[typicalRun(results)];
       const weak = typical?.weak.join(', ') || 'none';
       problems.push(...judged.problems);
+      exceptedValues += judged.excepted.length;
       console.log(judged.summary);
+      for (const line of judged.excepted) {
+        console.log(`  ${line}`);
+      }
       console.log(hostSpeedSummary(measured.map(({ speed }) => speed)));
       console.log(`  weak audits: ${weak}`);
       for (const shift of typical?.moved ?? []) {
@@ -117,7 +123,7 @@ async function checkPages(): Promise<string[]> {
     throw await errorAfter(error, stop);
   }
   await stop();
-  return problems;
+  return { problems, exceptedValues };
 }
 
 /** Without them `next start` ends at once, long before anything could say why. */
@@ -126,7 +132,9 @@ const missing = ['NEXT_PUBLIC_SITE_URL', 'DEFAULT_TENANT'].filter((name) => !pro
 if (missing.length > 0) {
   report([`${missing.join(' and ')} must be set: run \`pnpm lighthouse\` in the root folder`], '');
 } else if (existsSync(path.join('.next', 'BUILD_ID'))) {
-  report(await checkPages(), `Lighthouse: the medians of ${runs} runs are within the limits`);
+  const { problems, exceptedValues } = await checkPages(new Date());
+  const but = exceptedValues > 0 ? `, but for ${exceptedValues} with an exception (see above)` : '';
+  report(problems, `Lighthouse: the medians of ${runs} runs are within the limits${but}`);
 } else {
   report(['There is no production build in .next: run `pnpm build` first'], '');
 }

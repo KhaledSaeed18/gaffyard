@@ -160,12 +160,12 @@ What `pnpm check` and `pnpm lighthouse` enforce, as of M0 PR 4 and PR 5 (DEC-43 
 These gates have a committed test of themselves, which fails when the gate stops working (DEC-33):
 
 - **Lint rules and boundary rules:** fixtures that must be rejected (`lint:fixtures`, `depcruise:fixtures`). The script behind `lint:fixtures` has a test too.
-- **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `outputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json`, all of `ci.yml` but its comments, the pages, limits, network and processor of Lighthouse, and the size of the chunks in `next.config.ts` (DEC-45). A `package.json` with settings of knip is rejected, and so is a second `turbo.json` in a package.
+- **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `outputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json`, all of `ci.yml` but its comments, the pages, limits, network, processor and exceptions of Lighthouse, and the size of the chunks in `next.config.ts` (DEC-45). A `package.json` with settings of knip is rejected, and so is a second `turbo.json` in a package.
 - **The settings of the picture comparison and the list of the pictures:** compared with a fixed list too (DEC-50).
 - **Suppression check, repository check, plain-Node check, doctor gate, budgets and check of the generated themes:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
 - **The worker file of MSW and the setup of Zod:** a test that the served file is that of the installed version, and one that every module that takes code from Zod, in the packages and in the app, sets it up first (DEC-43). A schema that is created elsewhere before any contract is loaded is found only by the end-to-end tests of the policy.
 - **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
-- **How the Lighthouse gate starts, reports and ends:** a test of the script with stand-ins for the server, the browser and Lighthouse (`test:tooling`).
+- **How the Lighthouse gate starts, reports and ends, and what its exceptions let through:** a test of the script with stand-ins for the server, the browser and Lighthouse, and unit tests (`test:tooling`).
 
 These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, the coverage threshold, the script behind `depcruise:fixtures`, and the tests themselves. They were proven by hand in PR #3. Neither has the guard of `env.server.ts`, which is Next.js's own check in the build.
 
@@ -208,7 +208,7 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | I4 | Partly | axe on the home page of every area and its 404 page and on the Locations pages, for both demo tenants, in each of their languages, in light and dark, and on each component of `packages/ui` |
 | I5 | Partly | End-to-end tests of the focus after a navigation, also from the drawer and the command palette. In the Locations slice also after a refused form, after a dialog and after another try, and its main journey with the keyboard. Announcements and other screens are left to review |
 | I6 | Review | — |
-| P1 | Partly | `pnpm lighthouse` on eight pages, with a slowed-down desktop browser; the numbers of CI count (DEC-56). A page whose title comes with its data is not one of them and would not pass. INP is not measured, nor is a real phone |
+| P1 | Partly | `pnpm lighthouse` on eight pages, with a slowed-down desktop browser; the numbers of CI count (DEC-56). Until 2027-03-31, three pages of the Locations may miss the limits for the blocking time and the performance score. A page whose title comes with its data is not one of them and would not pass. INP is not measured, nor is a real phone |
 | P4, P7 | Not yet | P7 at each milestone exit |
 | P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails, and so does a language of a page. Fonts are counted for pages with HTML. Scripts that load later are not counted, except in an end-to-end test of six pages (DEC-54). **Review only:** that a higher number comes with a decision record |
 | P3, P6 | Review | — |

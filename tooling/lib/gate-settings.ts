@@ -3,6 +3,7 @@
  * that ignores a file, reports nothing. They are listed here a second time (doc 05, section 11).
  */
 import { agreedListProblems, settingLines } from './agreed-list.ts';
+import type { liftedLimits, unmeasuredPages } from './lighthouse-exceptions.ts';
 
 const listedIn = 'tooling/lib/gate-settings.ts';
 
@@ -115,6 +116,19 @@ const agreedLighthouseSettings: readonly string[] = [
   'pages.northlight/en/admin/locations/new: private',
 ];
 
+/**
+ * The exceptions of `lighthouse-exceptions.ts` (DEC-56). The owner allowed the lifted limits on
+ * 2026-12-27, for these pages, these limits and this date. Another page, limit or date is a new decision
+ * of the owner. The dates of the pages that are not measured were chosen by the author, owner informed.
+ */
+const agreedLighthouseExceptions: readonly string[] = [
+  'lifted for northlight/en/admin/locations until 2027-03-31: performance, total-blocking-time',
+  'lifted for sahra/ar/admin/locations until 2027-03-31: performance, total-blocking-time',
+  'lifted for northlight/en/admin/locations/new until 2027-03-31: performance, total-blocking-time',
+  'not measured until 2027-03-31: northlight/en/admin/locations/*',
+  'not measured until 2027-03-31: northlight/en/admin/locations/*/edit',
+];
+
 /** `pnpm check` runs every task, and only through `turbo run`, where one failure fails the command. */
 export function checkScriptProblems(manifest: { scripts?: { check?: string } }): string[] {
   const command = manifest.scripts?.check ?? '';
@@ -152,6 +166,20 @@ export function turboProblems(config: unknown): string[] {
 export function lighthouseProblems(config: unknown): string[] {
   const file = 'tooling/lib/lighthouse.ts';
   return agreedListProblems(file, settingLines(config), agreedLighthouseSettings, listedIn);
+}
+
+export function lighthouseExceptionProblems(
+  lifted: typeof liftedLimits,
+  unmeasured: typeof unmeasuredPages,
+): string[] {
+  const found = [
+    ...lifted.flatMap(({ pages, lifts, until }) =>
+      pages.map((page) => `lifted for ${page} until ${until}: ${lifts.join(', ')}`),
+    ),
+    ...unmeasured.map(({ page, until }) => `not measured until ${until}: ${page}`),
+  ];
+  const file = 'tooling/lib/lighthouse-exceptions.ts';
+  return agreedListProblems(file, found, agreedLighthouseExceptions, listedIn);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { lighthouseSettings } from '../../../tooling/lib/lighthouse.ts';
-import { lighthouseExceptions } from '../../../tooling/lib/lighthouse-exceptions.ts';
+import { unmeasuredPages } from '../../../tooling/lib/lighthouse-exceptions.ts';
 import { sites } from './sites';
 
 /** Any location. The server does not know the records, so it sends the same page for each. */
@@ -23,7 +23,7 @@ const listPage = 'northlight/en/admin/locations';
  * The largest thing on these pages is their title, and the server does not send it, so they cannot meet
  * the limits. With the title in the HTML of the server, that reason is gone.
  */
-for (const { page: name } of lighthouseExceptions) {
+for (const { page: name } of unmeasuredPages) {
   test(`${name} still needs its exception from the Lighthouse gate`, async ({ page }) => {
     const html = await htmlOf(page, name);
     expect(html).toContain('role="main"');

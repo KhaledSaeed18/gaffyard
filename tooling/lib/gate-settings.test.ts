@@ -9,11 +9,13 @@ import {
   checkScriptProblems,
   knipKeyProblems,
   knipProblems,
+  lighthouseExceptionProblems,
   lighthouseProblems,
   nestedTurboProblems,
   turboProblems,
 } from './gate-settings.ts';
 import { lighthouseSettings } from './lighthouse.ts';
+import { liftedLimits, unmeasuredPages } from './lighthouse-exceptions.ts';
 
 const { check } = manifest.scripts;
 const problemsOf = (command: string) => checkScriptProblems({ scripts: { check: command } });
@@ -137,6 +139,39 @@ describe('lighthouseProblems', () => {
     ['a page that is gone', '"sahra/ar":"public",', ''],
   ])('notices %s', (_name, from, to) => {
     expect(changed(from, to)).not.toEqual([]);
+  });
+});
+
+describe('lighthouseExceptionProblems', () => {
+  const changed = (from: string, to: string) => {
+    const text = JSON.stringify([liftedLimits, unmeasuredPages]);
+    expect(text).toContain(from);
+    const [lifted, unmeasured] = JSON.parse(text.replace(from, to));
+    return lighthouseExceptionProblems(lifted, unmeasured);
+  };
+
+  it('accepts the exceptions of the project', () => {
+    expect(lighthouseExceptionProblems(liftedLimits, unmeasuredPages)).toEqual([]);
+  });
+
+  it.each([
+    ['a page more', '"pages":[', '"pages":["northlight/en/ops",'],
+    ['another page', '"sahra/ar/admin/locations"', '"sahra/ar/account"'],
+    ['a page less', '"sahra/ar/admin/locations",', ''],
+    ['a limit more', '"lifts":[', '"lifts":["largest-contentful-paint",'],
+    ['a limit less', '"performance",', ''],
+    ['a later date', '"until":"2027-03-31"', '"until":"2027-06-30"'],
+    ['a page more that is not measured', '"page":"northlight', '"page":"sahra'],
+    ['a later date there', '(M8).","until":"2027-03-31"', '(M8).","until":"2027-06-30"'],
+  ])('notices %s', (_name, from, to) => {
+    expect(changed(from, to)).not.toEqual([]);
+  });
+
+  it('notices a second entry', () => {
+    const second = { pages: ['sahra/en'], lifts: [], reason: '', until: '2027-03-31' };
+    expect(lighthouseExceptionProblems([...liftedLimits, second], unmeasuredPages)).toEqual([
+      expect.stringContaining('lifted for sahra/en until 2027-03-31'),
+    ]);
   });
 });
 
