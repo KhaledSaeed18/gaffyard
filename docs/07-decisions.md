@@ -842,7 +842,7 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 - **It is for one computer, and that is not enforced.** `next start` listens on every address of the computer, so anyone in the same network can read and write. The command is `pnpm --filter @gaffyard/web start --hostname localhost`. What is enforced: the variable at build time, the refusal with `VERCEL_ENV`, and the warning at the first request. A check of the address was not built, because the app does not learn which one it listens on.
 - **Both hosts read at most 100,000 bytes of a body,** counted while it arrives, and require `Content-Type: application/json`, so a form on another site cannot write. More gives `413 payload_too_large`, another type `415 unsupported_media_type`. Both codes are in the contract, and the client has a text for each.
 - **A start of the worker that fails** shows an error in place of the page, with a button that tries again. It is an error too when the worker has not started after 15 seconds, because MSW waits without an end. Before the next try, the failed one is stopped: MSW has replaced `WebSocket` by then and refuses to do it twice.
-- **A page waits for a worker that is still being installed.** MSW reloads a page that has a worker but is not under its control. That happened to a page opened before the worker of the page before was ready, and would take what the visitor had typed. The worker takes over all pages by itself, so `startMockWorker` waits until it is activated. A page that the visitor loads with Shift has no worker, so MSW still reloads that one once.
+- **A page waits for a worker that is still being installed.** MSW reloads a page that has a worker but is not under its control. That happened to a page opened before the worker of the page before was ready, and would take what the visitor had typed. The worker takes over all pages by itself, so `startMockWorker` waits until it is activated. It registers the worker itself for that: while the script is still on its way, the browser lists a registration without a worker, and a first version that only looked at the list still reloaded in CI (run 51962628828). A page that the visitor loads with Shift has no worker, so MSW still reloads that one once.
 - **A browser that refuses its storage** gives the same state: without IndexedDB or service workers there is no mock API, so every page of the slice has its shell, that error and the button. A refused `sessionStorage` changes nothing, because it only holds the behaviour for tests. Tested with every page in a sandbox where cookies, storage and service workers throw, in English and Arabic.
 - **A database for each tenant** in IndexedDB, `gy-mock-<slug>`. A change reads, decides and writes one record in one transaction, so two tabs cannot decide on the same old state. A new `schemaVersion` replaces the data of a visitor. It goes up with every change of the seed or of the shape of any table; a unit test holds a hash of all of them next to the version and fails until the pair is written again.
 - **A database that is newer than the code,** after the app has gone back to an earlier version, is deleted and starts from the seed. Browsers refuse to open it (`VersionError`), and no button could help. The other way round, a tab that is older than the database gets `page_outdated`: every request fails from then on, and the error offers to load the page again instead of another try.
@@ -930,7 +930,7 @@ Zod did need a change. It tries `new Function()` as soon as an object schema is 
   | Unknown path, storefront, from the manifests | 347.3 kB | 355 kB (was 340) | | |
   | Unknown path, other areas, from the manifests | 415.9 to 416.7 kB | 426 kB (was 404) | | |
   | `/_not-found` | 213.6 kB | 218 kB (was 204) | | |
-  | Locations, list | 571.7 kB | 585 kB | 586.4 kB | 600 kB |
+  | Locations, list | 572.2 kB | 585 kB | 586.9 kB | 600 kB |
   | Locations, new | 612.7 kB | 627 kB | 627.4 kB | 642 kB |
   | Locations, detail, from the manifests | 508.7 kB | 521 kB | | |
   | Locations, edit, from the manifests | 619.2 kB | 633 kB | | |
@@ -1370,7 +1370,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
     | One pulse for each row of placeholders | 272 ms | 299 ms |
     | Also reading the address in small steps, and loading the dialog for deleting with the rows | 228 ms | 259 ms |
 
-  - The placeholders were the largest cost. Each `Skeleton` has an animation, and with 50 of them the task in which the rows replace them took about 110 ms. With 10 it takes about 50. In `DataTable` only the first cell of a row has one now; the others stand still.
+  - The placeholders were the largest cost. Each `Skeleton` has an animation, and with 50 of them the task in which the rows replace them took about 110 ms. With 10 it takes about 50. In `DataTable` only the first cell of a row has one now; the others stand still. In CI, run 51962628828, the list then had 156 and 172 ms.
   - The gate now writes down which element moved, by how much and why.
 - **Exception, since 2026-12-26: the detail and the edit page of a location are not in the gate.** Their title is the name of the record, and only the browser has the records. Measured: performance 0.65, LCP 11 to 12 seconds. They are not measured in the gate, so nothing gets looser for other pages. The exception ends with M8, when the server reads the data; both pages go into the gate then. Every later page whose title comes with its data has the same limitation and is added to this line.
 - **The fonts are not preloaded.** Their late arrival does not move the LCP, and shifts the layout by about 0.01. A preload of three to seven files would compete with the stylesheets, which do hold back the first paint.
@@ -1405,6 +1405,19 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | `sahra/ar` | 0.97 | 1.86 s | 132 ms | 0.027 |
   | `northlight/en/ops` | 0.90 | 1.81 s | 174 ms | 0.058 |
   | `sahra/ar/account` | 0.95 | 1.84 s | 207 ms | 0.005 |
+
+- With the list and the new page in the gate, in CI on 2026-12-26, run 51962628828:
+
+  | Page | Performance | LCP | Blocking time | Layout shift |
+  |---|---|---|---|---|
+  | `northlight/en` | 0.99 | 1.77 s | 48 ms | 0.002 |
+  | `sahra/en` | 0.99 | 1.77 s | 50 ms | 0.002 |
+  | `sahra/ar` | 0.99 | 1.80 s | 49 ms | 0.027 |
+  | `northlight/en/ops` | 0.92 | 1.75 s | 79 ms | 0.058 |
+  | `sahra/ar/account` | 0.98 | 1.78 s | 97 ms | 0.005 |
+  | `northlight/en/admin/locations` | 0.90 | 1.78 s | 156 ms | 0.058 |
+  | `sahra/ar/admin/locations` | 0.92 | 1.82 s | 172 ms | 0.058 |
+  | `northlight/en/admin/locations/new` | 0.91 | 1.79 s | 178 ms | 0.058 |
 
 - **The blocking time depends more on the computer that CI gets than on this change.** The same shell without the slice had 72 to 172 ms for the portal in five runs, and 80 to 158 ms for operations. To compare the code, both versions were measured one after the other on one Mac, with the processor slowed down 14 times and not 4. Two measurements of three runs each, medians:
 

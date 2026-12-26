@@ -10,6 +10,7 @@ import { openIndexedDbStore } from './indexed-db-store';
 import type { MockTenant } from './mock-tenant';
 
 const startTimeoutMs = 15_000;
+const workerUrl = '/mockServiceWorker.js';
 
 /**
  * The mock API behind the service worker of MSW, the default host (DEC-23). It answers in the page that
@@ -38,7 +39,7 @@ export async function startMockWorker(tenant: MockTenant, onReplaced: () => void
     await inTime(workerInstalled());
     await inTime(
       worker.start({
-        serviceWorker: { url: '/mockServiceWorker.js' },
+        serviceWorker: { url: workerUrl },
         onUnhandledFrame: 'bypass',
         quiet: true,
       }),
@@ -56,11 +57,17 @@ export async function startMockWorker(tenant: MockTenant, onReplaced: () => void
  * MSW reloads a page that has a worker but is not under its control. That is so for a page opened while
  * the worker of the page before is still being installed, and the reload would take what the visitor has
  * typed by then. The worker takes over all pages before it says that it is activated.
+ *
+ * While the script of the worker is on its way, the browser lists a registration without a worker.
+ * Registering it a second time waits for the script and gives the same worker.
  */
 async function workerInstalled(): Promise<void> {
-  const registration = await navigator.serviceWorker.getRegistration();
-  const worker = registration?.installing ?? registration?.waiting ?? registration?.active;
-  if (!worker || navigator.serviceWorker.controller) {
+  if (navigator.serviceWorker.controller) {
+    return;
+  }
+  const { installing, waiting, active } = await navigator.serviceWorker.register(workerUrl);
+  const worker = installing ?? waiting ?? active;
+  if (!worker) {
     return;
   }
   const { promise, resolve } = Promise.withResolvers<void>();
