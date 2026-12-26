@@ -33,10 +33,12 @@ test('the scripts for the browser contain no data of a tenant', () => {
 /** Components render their texts on the server, so no catalogue is part of the budget (DEC-39). */
 test('the scripts for the browser contain no message catalogue', () => {
   const scripts = clientScripts();
-  const copy = [en, ar].flatMap(({ home, notFound }) => [
+  const copy = [en, ar].flatMap(({ home, notFound, areas, error }) => [
     home.tagline,
     home.exampleRental,
     notFound.description,
+    areas.ops.empty,
+    error.description,
   ]);
   expect(copy.filter((text) => scripts.includes(text))).toEqual([]);
 });

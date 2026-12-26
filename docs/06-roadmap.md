@@ -27,7 +27,8 @@ The work after the spikes is delivered as five PRs in this order, and one that w
 | 3 (done) | Internationalisation and right-to-left (DEC-38 to DEC-42) | 6, with the search for Latin letters on Arabic pages in place of a pseudo-locale (DEC-39) |
 | 4 | Mock API, data layer and the Locations reference slice | 8 (the full mock API), 11 |
 | Alongside 4 and 5 (done) | The other shared components (DEC-48) and visual regression (DEC-49 to DEC-51) | 9 |
-| 5 | App shells and mock sign-in | 5, 7 |
+| 5 | App shells, error pages and the Lighthouse gate (DEC-52 to DEC-56) | 5 |
+| 6 | Mock sign-in | 7 |
 
 What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
 
@@ -36,7 +37,7 @@ What is not in PR 1, although item 10 names it or doc 03 section 10 lists it:
 | Bundle size budgets | Done in PR 2 (DEC-37) |
 | Contract tests | PR 4 |
 | Visual regression | Done in a PR of its own (DEC-49), for the home page, the 404 page and the components. PR 4 and PR 5 add their pages (doc 05, section 8) |
-| Lighthouse budgets | PR 5, when the shells exist |
+| Lighthouse budgets | Done in PR 5 (DEC-56) |
 | Preview deployments | As soon as the owner has authorised Vercel; not tied to a PR |
 | Branch protection on `main` | The owner's repository setting |
 
@@ -48,8 +49,16 @@ Risks for the next PRs:
 - **PR 4, messages in client components:** they get their texts as props. If a form needs too many, a `NextIntlClientProvider` adds about 12.3 kB of JavaScript (DEC-39). Rendered by a server component, it inherits **all** messages, so always pass it only the namespace of the feature. It does not inherit `onError`, so set that too.
 - **PR 4, validation messages:** those of Zod in `packages/contracts` are English. Map the code of an issue to a message key and never show `issue.message`. Decide in the same way how the `title` of a problem in `app/api` relates to rule I1.
 - **PR 4, dates in the browser:** Astryx's `Timestamp` uses the time zone of the visitor unless it gets `timezoneID`. Pass the zone of the tenant, and the locale with its digits (DEC-40).
-- **PR 4, budgets:** keep the query client out of the root layout. The English home page has about 7 kB of JavaScript left.
-- **PR 5, budgets:** settle the budget of the shells first. They add to the JavaScript of every page, and about 7 kB are left in English and 13 kB in Arabic. `SegmentedControl` alone added 53 kB to the home page, because it brings Astryx's gesture and motion code.
+- **PR 4, budgets:** keep the query client out of the root layout. Each area has a budget of its own (DEC-52).
+- **Every PR with a page:** add the page to `PagePath` and `routes` in `shared/lib/routes.ts`, to `navigation` in `shared/shell/areas.ts` with its text in both catalogues, and give its route a budget. The shell has the landmark `main` and the padding already. A page with a param that the build does not know needs `export const instant = false` (DEC-53).
+- **Defect of the colour mode:** report it to Astryx and tighten the last two rows of the Lighthouse limits (DEC-56).
+- **The first page with a toast:** put Astryx's `LayerProvider` around the content of `WorkspaceShell`. Toasts work without it, with a warning in development, so no shell has it yet. A data provider belongs there too, and never in the shell of the storefront.
+- **PR 6, mock sign-in (item 7)** waits for PR 4, because the users, their roles and the session are data of the mock API, and the API takes the tenant and the permissions from the session. Nothing of it is in PR 5: the side bar says that nobody is signed in, and there is no `AuthPort`, because no component needs one yet (DEC-32). The steps:
+  1. `contracts`: the schemas of the session and of the permission keys, and the endpoints to sign in, sign out and switch the account.
+  2. `mock-api`: seeded users for each role of both tenants, the session in the store, and `401` and `403` in the handlers. The service worker cannot see an `httpOnly` cookie, so the session needs another carrier in this phase; decide which one.
+  3. `shared/auth`: `AuthPort`, its mock adapter, `can()` and `<Can>`.
+  4. The route group `(auth)` with a form in the shell of the storefront, and in the shells the name and the menu of the user in place of the sentence.
+  5. The navigation takes the permission of each item from `areas.ts`; the proxy redirects a visitor without a session. The API stays the authority.
 - **PR 5, language switch:** in a shell it must keep the path and the query string, because filters live in the URL. Today's switch is a server component that gets its page as a prop. It drops the query string and is proven on `/` only. `usePathname` sees the public path in the browser and the rewritten one while Next.js prerenders; compare the two before React starts.
 - **PR 5, Server Actions:** `getTranslations` does not work in them, because they have no root params (DEC-38). An action returns a code, or builds a translator from `intlConfig` with a validated locale.
 - **PR 5, pages:** there is no `error.tsx` yet. It must be localised, and the first page that formats data at run time cannot do without it (DEC-39). Also, the page titles need a template with the name of the tenant.

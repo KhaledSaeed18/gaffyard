@@ -6,6 +6,7 @@ describe('testFileProblems', () => {
     const files = [
       'apps/web/e2e/home.spec.ts',
       'apps/web/src/env.test.ts',
+      'apps/web/src/shared/shell/area-error.test.tsx',
       'packages/contracts/src/money.test.ts',
       'packages/domain/src/pricing/tax.test.ts',
       'packages/mock-api/src/tenants.test.ts',
@@ -28,7 +29,8 @@ describe('testFileProblems', () => {
     'packages/domain/src/money.spec.ts',
     'packages/domain/test/money.test.ts',
     'packages/mock-api/test/tenants.test.ts',
-    'apps/web/src/app/page.test.tsx',
+    'apps/web/e2e/page.test.tsx',
+    'apps/web/src/shared/shell/area-error.spec.tsx',
     'apps/web/src/env.spec.ts',
     'apps/web/e2e/home.test.ts',
     'tooling/stylex/options.test.ts',

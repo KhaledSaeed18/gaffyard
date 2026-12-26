@@ -42,7 +42,8 @@ async function recordFrames(page: Page) {
       requestAnimationFrame(record);
     };
     requestAnimationFrame(record);
-  }, `${modeSwitch}, ${announcer}, script`);
+    // A `template` is never painted. React leaves one where the browser has to add the query.
+  }, `${modeSwitch}, ${announcer}, script, template`);
 }
 const recordedFrames = (page: Page) =>
   page.evaluate(() => ('frames' in window && Array.isArray(window.frames) ? window.frames : []));
@@ -64,11 +65,32 @@ const combinations = [
   { tenant: sahra, locale: 'ar', stored: 'system', system: 'light', shown: 'light' },
   { tenant: sahra, locale: 'ar', stored: 'system', system: 'dark', shown: 'dark' },
   { tenant: sahra, locale: 'ar', stored: 'light', system: 'dark', shown: 'light' },
+  // The shells with a side bar, where the mode switch is in the bar.
+  {
+    tenant: northlight,
+    locale: 'en',
+    path: '/ops',
+    stored: 'dark',
+    system: 'light',
+    shown: 'dark',
+  },
+  { tenant: sahra, locale: 'en', path: '/admin', stored: 'light', system: 'dark', shown: 'light' },
+  {
+    tenant: sahra,
+    locale: 'ar',
+    path: '/account',
+    stored: undefined,
+    system: 'light',
+    shown: 'dark',
+  },
 ] as const;
 
-for (const { tenant, locale, stored, system, shown } of combinations) {
+for (const { tenant, locale, path, stored, system, shown } of combinations.map((combination) => ({
+  path: '',
+  ...combination,
+}))) {
   const { modes } = sites.find((site) => site.locale === locale) ?? sites[0];
-  test(`${tenant.name} in ${locale} shows ${shown} from the first frame: stored ${stored ?? 'nothing'}, system ${system}`, async ({
+  test(`${tenant.name} in ${locale}${path} shows ${shown} from the first frame: stored ${stored ?? 'nothing'}, system ${system}`, async ({
     page,
     context,
   }) => {
@@ -87,7 +109,7 @@ for (const { tenant, locale, stored, system, shown } of combinations) {
     });
     await recordFrames(page);
 
-    await page.goto(`${tenant.origin}/${locale}`, { waitUntil: 'commit' });
+    await page.goto(`${tenant.origin}/${locale}${path}`, { waitUntil: 'commit' });
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.locator('body')).toHaveCSS('background-color', tenant.background[shown]);
     // A font that arrives between the two pictures is a change of the text, not of the colours.

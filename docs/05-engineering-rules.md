@@ -152,12 +152,12 @@ Never raise a threshold to get a picture through (DEC-50). When a check fails, t
 
 ## 11. Mechanical enforcement and its limits
 
-What `pnpm check` enforces, as of the pull request with the shared components (DEC-48 to DEC-51). "Partly" means that a tool catches the usual form and the rest is left to review.
+What `pnpm check` enforces, as of M0 PR 5. "Partly" means that a tool catches the usual form and the rest is left to review.
 
 These gates have a committed test of themselves, which fails when the gate stops working (DEC-33):
 
 - **Lint rules and boundary rules:** fixtures that must be rejected (`lint:fixtures`, `depcruise:fixtures`). The script behind `lint:fixtures` has a test too.
-- **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `outputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json`. A `package.json` with settings of knip is rejected, and so is a second `turbo.json` in a package.
+- **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `outputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json` and the pages and limits of Lighthouse. A `package.json` with settings of knip is rejected, and so is a second `turbo.json` in a package.
 - **The settings of the picture comparison and the list of the pictures:** compared with a fixed list too (DEC-50).
 - **Suppression check, repository check, plain-Node check, doctor gate, budgets and check of the generated themes:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
 - **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
@@ -180,9 +180,9 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | A5, A6, A7 | Review | — |
 | A8 | Yes | Biome |
 | A9 | Yes | dependency-cruiser, knip |
-| A10 | Partly | Types, for a path from the route helper. That a `Link` gets no other path is left to review |
+| A10 | Partly | Types, for a path from the route helper. A unit test compares the route helper with the folders of `app`. That a `Link` gets no other path is left to review |
 | U1, U2, U6, U9 to U11 | Review | — |
-| U12 | Partly | Pictures of the pages in `tooling/visual/settings.ts` at the three widths, in both modes and directions (DEC-49). That a new page is added to the list is left to review |
+| U12 | Partly | Pictures of the pages in `tooling/visual/settings.ts` at the three widths, in both modes and directions (DEC-49). An end-to-end test that no shell is wider than the window. That a new page is added to the list is left to review |
 | U3, U13 | Partly | Biome in the app and `packages/ui`, doctor gate in the app |
 | U4 | Partly | A GritQL plugin on hex, colour functions, lengths and durations inside `stylex.create` and `stylex.keyframes` |
 | U5 | Partly | Biome (also `<style>` and `<link>`), two GritQL plugins, the check of stylesheets and of `globals.css`, dependency-cruiser (`astryx-themes.ts`). A stylesheet that `preinit` from `react-dom` loads is left to review |
@@ -198,9 +198,11 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | I1 | Partly | A GritQL plugin on text in JSX, and on props and object properties with a name such as `label`, `title` or `header`. Types and a unit test: the same messages and arguments in every catalogue, every form in each plural. dependency-cruiser and `server-only`: no catalogue in client code. An end-to-end test: no Latin letters on Arabic pages |
 | I2 | Partly | Biome and a GritQL plugin |
 | I3 | Partly | A GritQL plugin |
-| I4 | Partly | axe on the home page and the 404 page of both demo tenants, in each of their languages, in light and dark, and on each component of `packages/ui` |
-| I5, I6 | Review | — |
-| P1, P4, P7 | Not yet | P1 with Lighthouse in M0 PR 5; P7 at each milestone exit |
+| I4 | Partly | axe on the home page of every area and its 404 page, for both demo tenants, in each of their languages, in light and dark, and on each component of `packages/ui` |
+| I5 | Partly | An end-to-end test of the focus after a navigation; announcements are left to review |
+| I6 | Review | — |
+| P1 | Partly | The `lighthouse` gate on five pages. Two of them are over the limit for LCP because of a known defect (DEC-56). INP is not measured |
+| P4, P7 | Not yet | P7 at each milestone exit |
 | P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails, and so does a language of a page. Fonts are counted for pages with HTML. Scripts that load later are not counted. **Review only:** that a higher number comes with a decision record |
 | P3, P6 | Review | — |
 | P5 | Partly | Biome rejects `<img>`; dimensions are left to review |

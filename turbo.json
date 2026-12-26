@@ -76,6 +76,18 @@
         "VERCEL_URL"
       ]
     },
+    "lighthouse": {
+      "dependsOn": ["build"],
+      "env": [
+        "NEXT_PUBLIC_SITE_URL",
+        "DEFAULT_TENANT",
+        "VERCEL_ENV",
+        "VERCEL_PROJECT_PRODUCTION_URL",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_URL"
+      ],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"]
+    },
     "//#typecheck": {},
     "//#lint": {},
     "//#lint:fixtures": {},

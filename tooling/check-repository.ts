@@ -1,17 +1,20 @@
 /**
  * Checks of the repository as a whole that no linter makes: exact versions everywhere (rule G6), one
  * stylesheet with a fixed content (rule U5), one configuration each of Biome and Turborepo, with the
- * agreed settings, the agreed gates in `pnpm check` and settings of knip, no test file that every runner
- * passes over, and the agreed settings and complete pictures of the picture comparison.
+ * agreed settings, the agreed gates in `pnpm check`, settings of knip and limits of Lighthouse, no test
+ * file that every runner passes over, and the agreed settings and complete pictures of the picture
+ * comparison.
  */
 import { biomeConfigProblems } from './lib/biome-config.ts';
 import {
   checkScriptProblems,
   knipKeyProblems,
   knipProblems,
+  lighthouseProblems,
   nestedTurboProblems,
   turboProblems,
 } from './lib/gate-settings.ts';
+import { lighthouseSettings } from './lib/lighthouse.ts';
 import {
   pictureConfigProblems,
   pictureFileProblems,
@@ -42,6 +45,7 @@ const problems = [
   ...knipKeyProblems(manifests),
   ...turboProblems(JSON.parse(readRepositoryFile('turbo.json'))),
   ...nestedTurboProblems(files),
+  ...lighthouseProblems(lighthouseSettings),
   // A second configuration in a subfolder would replace the rules there.
   ...files
     .filter((file) => /(?:^|\/)\.?biome\.jsonc?$/.test(file) && file !== 'biome.json')

@@ -1,7 +1,49 @@
-import { expect, it } from 'vitest';
-import { localePath, routes } from './routes';
+import { globSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { addressIn, localePath, pagePathOf, routes } from './routes';
 
 it('puts the locale in front of the page, without a slash at the end', () => {
   expect(localePath('en', routes.home)).toBe('/en');
   expect(localePath('ar', routes.home)).toBe('/ar');
+  expect(localePath('ar', routes.ops)).toBe('/ar/ops');
+});
+
+it('keeps the query in the address of another language', () => {
+  expect(addressIn('ar', '/', '')).toBe('/ar');
+  expect(addressIn('ar', '/ops/x', 'a=1&b=2')).toBe('/ar/ops/x?a=1&b=2');
+});
+
+describe('pagePathOf', () => {
+  it.each([
+    // While Next.js prerenders, and then in the browser.
+    ['/sahra/en', '/'],
+    ['/en', '/'],
+    ['/sahra/en/ops', '/ops'],
+    ['/en/ops', '/ops'],
+    // A segment that looks like a locale belongs to the page.
+    ['/sahra/en/en/ops', '/en/ops'],
+    ['/en/en/ops', '/en/ops'],
+    ['/english', '/english'],
+  ])('finds the page in %s', (pathname, page) => {
+    expect(pagePathOf(pathname, 'sahra', 'en')).toBe(page);
+  });
+
+  it('takes a language that the tenant does not offer as part of an unknown page', () => {
+    expect(pagePathOf('/northlight/en/ar/orders', 'northlight', 'en')).toBe('/ar/orders');
+    expect(pagePathOf('/ar/orders', 'northlight', 'en')).toBe('/ar/orders');
+  });
+});
+
+/** The navigation can only lead to one of `routes`, so this is what stops a link to nowhere. */
+it('has a page for every route, and a route for every page', () => {
+  const app = path.join(import.meta.dirname, '../../app/[tenant]/[locale]');
+  const pages = globSync('**/page.tsx', { cwd: app })
+    .map((file) => path.dirname(file).split(path.sep))
+    // A folder in parentheses is not part of the address, and a catch-all is a 404.
+    .map((folders) => folders.filter((folder) => !/^(?:\(.*\)|\.)$/.test(folder)))
+    .filter((folders) => folders.at(-1) !== '[...path]')
+    .map((folders) => `/${folders.join('/')}`);
+  const known = Object.values(routes);
+  expect(pages.filter((page) => !page.includes('[')).toSorted()).toEqual(known.toSorted());
 });

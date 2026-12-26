@@ -52,12 +52,17 @@ const families = [
   '/_next/static/',
   '/en/',
   '/en/orders/',
+  '/en/admin/',
   '/ar/',
   '/ar/orders/',
+  '/ar/account/',
   '/',
 ] as const;
 /** Northlight, the default tenant, has no Arabic: there each path under `/ar` is an unknown page. */
-const hosts = ['localhost', 'sahra.localhost'];
+const hosts = [
+  { host: 'localhost', malformed: '/en/%zz' },
+  { host: 'sahra.localhost', malformed: '/ar/%zz' },
+] as const;
 
 async function expectUncached(
   request: APIRequestContext,
@@ -71,33 +76,10 @@ async function expectUncached(
   expect(response.headers()['cache-control'] ?? '', name).not.toMatch(/s-maxage|public|immutable/);
 }
 
-/** An old stylesheet name, which gets the current CSS. */
-const staleName = (index: number) =>
-  `/api/tenant-theme/sahra.ar-${index.toString(16).padStart(12, '0')}.css`;
-
-test('requests for unknown paths and old stylesheet names store nothing', async ({ request }) => {
-  for (const host of hosts) {
-    for (const family of families) {
-      await expectUncached(request, `${family}first`, host);
-    }
-  }
-  await expectUncached(request, staleName(requestsPerFamily), 'localhost', 200);
-  const before = files();
-  const logBefore = log;
-  // A name that is no valid file name, and one that is too long for one.
-  const names = ['x%00', 'x'.repeat(600)];
-  for (let index = 0; index < requestsPerFamily; index += 1) {
-    names.push(`junk${index}`);
-  }
-  const requests = [
-    ...hosts.flatMap((host) =>
-      families.flatMap((family) => names.map((name) => [`${family}${name}`, host, 404] as const)),
-    ),
-    ...Array.from(
-      { length: requestsPerFamily },
-      (_, index) => [staleName(index), 'localhost', 200] as const,
-    ),
-  ];
+async function expectAllUncached(
+  request: APIRequestContext,
+  requests: readonly (readonly [url: string, host: string, status: number])[],
+) {
   // In groups, because the server refuses hundreds of connections at once.
   for (let start = 0; start < requests.length; start += 50) {
     const group = requests.slice(start, start + 50);
@@ -105,10 +87,44 @@ test('requests for unknown paths and old stylesheet names store nothing', async 
       group.map(([url, host, status]) => expectUncached(request, url, host, status)),
     );
   }
-  await expectUncached(request, '/en/%zz', 'localhost', 400);
-  await expectUncached(request, '/ar/%zz', 'sahra.localhost', 400);
-  // Next.js writes files after it has sent the response.
+}
+
+/** What the server has stored and logged. Next.js writes files after it has sent the response. */
+async function traces() {
   await new Promise((resolve) => setTimeout(resolve, 1000));
-  expect(files()).toEqual(before);
-  expect(log).toBe(logBefore);
+  return { files: files(), log };
+}
+
+const junk = Array.from({ length: requestsPerFamily }, (_, index) => `junk${index}`);
+// A name that is no valid file name, and one that is too long for one.
+const names = ['x%00', 'x'.repeat(600), ...junk];
+
+// A test for each host, because all requests together take a slow computer longer than a test may.
+for (const { host, malformed } of hosts) {
+  test(`requests for unknown paths of ${host} store nothing`, async ({ request }) => {
+    for (const family of families) {
+      await expectUncached(request, `${family}first`, host);
+    }
+    const before = await traces();
+    await expectAllUncached(
+      request,
+      families.flatMap((family) => names.map((name) => [`${family}${name}`, host, 404] as const)),
+    );
+    await expectUncached(request, malformed, host, 400);
+    expect(await traces()).toEqual(before);
+  });
+}
+
+/** An old stylesheet name, which gets the current CSS. */
+const staleName = (index: number) =>
+  `/api/tenant-theme/sahra.ar-${index.toString(16).padStart(12, '0')}.css`;
+
+test('requests for old stylesheet names store nothing', async ({ request }) => {
+  await expectUncached(request, staleName(requestsPerFamily), 'localhost', 200);
+  const before = await traces();
+  await expectAllUncached(
+    request,
+    junk.map((_, index) => [staleName(index), 'localhost', 200] as const),
+  );
+  expect(await traces()).toEqual(before);
 });

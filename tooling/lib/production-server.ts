@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 
 export interface ProductionServer {
+  readonly origin: string;
   /** The body of a successful response. A redirect or an error status throws. */
   readonly read: (url: string) => Promise<Uint8Array>;
   readonly stop: () => void;
@@ -10,15 +11,17 @@ const millisecondsToStart = 30_000;
 const millisecondsToAnswer = 10_000;
 
 /**
- * Runs `next start` for the build in the current folder. It is for files such as stylesheets: the pages
- * do not work on this host name (DEC-34).
+ * Runs `next start` for the build in the current folder. The default host name is for files such as
+ * stylesheets: the pages do not work on it (DEC-34). They need `localhost`.
  */
-export async function startProductionServer(): Promise<ProductionServer> {
+export async function startProductionServer(
+  hostname: '127.0.0.1' | 'localhost' = '127.0.0.1',
+): Promise<ProductionServer> {
   // With port 0 the system picks a free one. The address in the output is that of this server, so no
   // other one on the machine can answer in its place.
   const server = spawn(
     process.execPath,
-    ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', '0'],
+    ['node_modules/next/dist/bin/next', 'start', '--hostname', hostname, '--port', '0'],
     { stdio: ['ignore', 'pipe', 'inherit'] },
   );
   const { promise, resolve, reject } = Promise.withResolvers<string>();
@@ -29,7 +32,7 @@ export async function startProductionServer(): Promise<ProductionServer> {
   let output = '';
   server.stdout.on('data', (text) => {
     output += text;
-    const address = /http:\/\/127\.0\.0\.1:\d+(?=\s)/.exec(output)?.[0];
+    const address = /http:\/\/(?:127\.0\.0\.1|localhost):\d+(?=\s)/.exec(output)?.[0];
     if (address) {
       resolve(address);
     }
@@ -38,7 +41,7 @@ export async function startProductionServer(): Promise<ProductionServer> {
   server.on('exit', (code) => reject(new Error(`next start ended with exit code ${code}`)));
   try {
     const origin = await promise;
-    return { read: (url) => read(new URL(url, origin)), stop: () => server.kill() };
+    return { origin, read: (url) => read(new URL(url, origin)), stop: () => server.kill() };
   } catch (error) {
     server.kill();
     throw error;

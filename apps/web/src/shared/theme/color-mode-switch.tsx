@@ -8,15 +8,17 @@ import { useColorMode } from './color-mode-provider';
 interface ColorModeSwitchProps {
   readonly label: string;
   readonly options: Readonly<Record<ColorMode, string>>;
+  /** Vertical where there is little width, such as in a side bar. */
+  readonly orientation: 'horizontal' | 'vertical';
 }
 
 /** Gets its few texts as props, because the message runtime would cost every page more (DEC-39). */
-export function ColorModeSwitch({ label, options }: ColorModeSwitchProps) {
+export function ColorModeSwitch({ label, options, orientation }: ColorModeSwitchProps) {
   const { mode, setMode } = useColorMode();
   return (
     <RadioList
       label={label}
-      orientation="horizontal"
+      orientation={orientation}
       value={mode}
       onChange={(value) => setMode(toColorMode(value) ?? mode)}
     >

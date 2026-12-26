@@ -4,7 +4,7 @@ const fixtures = /^tooling\/(?:lint|boundary)-fixtures\//;
 /** What the Vitest projects and Playwright collect. A test anywhere else would never run. */
 const collected: readonly RegExp[] = [
   /^apps\/web\/e2e\/.*\.spec\.ts$/,
-  /^apps\/web\/src\/.*\.test\.ts$/,
+  /^apps\/web\/src\/.*\.test\.tsx?$/,
   /^packages\/(?:contracts|domain|mock-api)\/src\/.*\.test\.ts$/,
   /^packages\/ui\/(?:src|test)\/.*\.test\.tsx$/,
   /^tooling\/(?:lib\/)?[^/]+\.test\.ts$/,

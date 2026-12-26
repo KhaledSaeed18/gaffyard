@@ -24,20 +24,38 @@ import {
 import { type ProductionServer, startProductionServer } from './lib/production-server.ts';
 import { report } from './lib/repository-files.ts';
 
-// About 5% above the measured size (DEC-37, DEC-42): 256.8 kB JavaScript for the English home page, of
-// which the limit has not changed, 269.1 for the Arabic one, 230.9 for the 404 page and 137.4 for the
-// page of Next.js. For the CSS of the home page that is the size with the heaviest theme preset; the
-// demo tenants are lighter. The manifests do not have the stylesheet of the tenant (about 10 kB), so
-// the CSS of the 404 page is without it, nor the catalogue of Astryx for Arabic (12 kB).
-const budgets: Readonly<Record<string, Budget>> = {
-  '/[tenant]/[locale]': {
-    byLanguage: {
-      en: { js: 264_000, css: 70_000, font: 127_000 },
-      ar: { js: 282_000, css: 70_000, font: 194_000 },
-    },
+// About 2.5% above the measured size, so that the command palette on the first load is too much
+// (DEC-52). The storefront has the shell of `shell-top-nav`, the other
+// areas share one with a side bar, so they share one budget. The manifests have neither the stylesheet
+// of the tenant (about 10 kB) nor the catalogue of Astryx for Arabic (12 kB), so the budgets of the
+// pages for unknown paths are without them.
+const css = 70_000;
+const font = { en: 127_000, ar: 194_000 };
+const storefront: Budget = {
+  byLanguage: {
+    en: { js: 378_000, css, font: font.en },
+    ar: { js: 391_000, css, font: font.ar },
   },
-  '/[tenant]/[locale]/[...path]': { js: 242_000, css: 58_500, from: 'manifests' },
-  '/_not-found': { js: 145_000, css: 0, font: 0 },
+};
+const workspace: Budget = {
+  byLanguage: {
+    en: { js: 405_000, css, font: font.en },
+    ar: { js: 418_000, css, font: font.ar },
+  },
+};
+const unknownInStorefront: Budget = { js: 377_000, css: 58_500, from: 'manifests' };
+const unknownInWorkspace: Budget = { js: 405_000, css: 58_500, from: 'manifests' };
+const budgets: Readonly<Record<string, Budget>> = {
+  '/[tenant]/[locale]': storefront,
+  '/[tenant]/[locale]/[...path]': unknownInStorefront,
+  '/[tenant]/[locale]/account': workspace,
+  '/[tenant]/[locale]/account/[...path]': unknownInWorkspace,
+  '/[tenant]/[locale]/ops': workspace,
+  '/[tenant]/[locale]/ops/[...path]': unknownInWorkspace,
+  '/[tenant]/[locale]/admin': workspace,
+  '/[tenant]/[locale]/admin/[...path]': unknownInWorkspace,
+  // The page of Next.js, with the scripts of `global-error.tsx`. The proxy lets nobody get to it.
+  '/_not-found': { js: 209_000, css: 0, font: 0 },
   '/_global-error': 'error shell',
 };
 

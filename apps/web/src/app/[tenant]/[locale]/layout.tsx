@@ -2,7 +2,7 @@
 import '../../globals.css';
 import { colorVars } from '@astryxdesign/core/theme/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { preinit } from 'react-dom';
 import { env } from '@/env';
@@ -24,12 +24,15 @@ const styles = stylex.create({
   arabic: { fontVariantLigatures: 'no-common-ligatures' },
 });
 
+/** The shells keep clear of the notch and the home indicator themselves. */
+export const viewport: Viewport = { viewportFit: 'cover' };
+
 export async function generateMetadata(): Promise<Metadata> {
   const { tenant } = await currentSite();
   const t = await getTranslations('site');
   return {
     metadataBase: tenantSiteUrl(tenant, env.NEXT_PUBLIC_SITE_URL),
-    title: tenant.name,
+    title: { default: tenant.name, template: `%s · ${tenant.name}` },
     description: t('description', { tenant: tenant.name }),
   };
 }

@@ -98,7 +98,7 @@ const agreedText: Readonly<Record<string, readonly string[]>> = {
   'package.json': ['"test": "vitest run --coverage",'],
   'vitest.config.ts': [
     '...vitestPictures,',
-    "projects: ['{apps,packages}/*/vitest.config.ts', 'tooling/vitest.config.ts'],",
+    "projects: ['{apps,packages}/*/vitest{,.browser}.config.ts', 'tooling/vitest.config.ts'],",
   ],
   'apps/web/package.json': ['"test:e2e": "playwright test",'],
   'apps/web/playwright.config.ts': [

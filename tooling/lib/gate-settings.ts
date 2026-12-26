@@ -24,6 +24,7 @@ const agreedTasks: readonly string[] = [
   'budgets',
   'doctor',
   'test:e2e',
+  'lighthouse',
 ];
 
 const agreedKnipSettings: readonly string[] = [
@@ -70,6 +71,53 @@ const agreedTurboSettings: readonly string[] = [
   'tasks.test:e2e.inputs: $TURBO_DEFAULT$, .env*',
   'tasks.pictures:update.dependsOn: build',
   `tasks.pictures:update.env: ${deploymentVariables}`,
+  'tasks.lighthouse.dependsOn: build',
+  `tasks.lighthouse.env: ${deploymentVariables}`,
+  'tasks.lighthouse.inputs: $TURBO_DEFAULT$, .env*',
+];
+
+/** The limits of `lighthouse.ts` (DEC-56). A looser number needs a decision, as in the budgets. */
+const agreedLighthouseSettings: readonly string[] = [
+  'runs: 3',
+  'throttling: devtools',
+  'limits.public.atLeast.performance: 0.9',
+  'limits.public.atLeast.accessibility: 1',
+  'limits.public.atLeast.best-practices: 1',
+  'limits.public.atLeast.seo: 1',
+  'limits.public.atMost.largest-contentful-paint: 2500',
+  'limits.public.atMost.total-blocking-time: 300',
+  'limits.public.atMost.cumulative-layout-shift: 0.1',
+  'limits.private.atLeast.performance: 0.85',
+  'limits.private.atLeast.accessibility: 1',
+  'limits.private.atLeast.best-practices: 1',
+  'limits.private.atMost.largest-contentful-paint: 2500',
+  'limits.private.atMost.total-blocking-time: 300',
+  'limits.private.atMost.cumulative-layout-shift: 0.1',
+  'limits.publicInArabic.atLeast.performance: 0.8',
+  'limits.publicInArabic.atLeast.accessibility: 1',
+  'limits.publicInArabic.atLeast.best-practices: 1',
+  'limits.publicInArabic.atLeast.seo: 1',
+  'limits.publicInArabic.atMost.largest-contentful-paint: 2500',
+  'limits.publicInArabic.atMost.total-blocking-time: 500',
+  'limits.publicInArabic.atMost.cumulative-layout-shift: 0.1',
+  'limits.publicInOtherMode.atLeast.performance: 0.6',
+  'limits.publicInOtherMode.atLeast.accessibility: 1',
+  'limits.publicInOtherMode.atLeast.best-practices: 1',
+  'limits.publicInOtherMode.atLeast.seo: 1',
+  'limits.publicInOtherMode.atMost.largest-contentful-paint: 8000',
+  'limits.publicInOtherMode.atMost.total-blocking-time: 500',
+  'limits.publicInOtherMode.atMost.cumulative-layout-shift: 0.1',
+  'limits.privateInOtherMode.atLeast.performance: 0.6',
+  'limits.privateInOtherMode.atLeast.accessibility: 1',
+  'limits.privateInOtherMode.atLeast.best-practices: 1',
+  'limits.privateInOtherMode.atMost.largest-contentful-paint: 8000',
+  'limits.privateInOtherMode.atMost.total-blocking-time: 500',
+  'limits.privateInOtherMode.atMost.cumulative-layout-shift: 0.1',
+  'pages.northlight/en: public',
+  'pages.sahra/en: publicInOtherMode',
+  'pages.sahra/ar: publicInArabic',
+  'pages.northlight/en/ops: private',
+  'pages.sahra/ar/account: privateInOtherMode',
 ];
 
 /** `pnpm check` runs every task, and only through `turbo run`, where one failure fails the command. */
@@ -104,6 +152,11 @@ export function turboProblems(config: unknown): string[] {
     /^(?:global\w+|tasks\..+\.(?:inputs|dependsOn|env|passThroughEnv|outputs)): /.test(line),
   );
   return agreedListProblems('turbo.json', found, agreedTurboSettings, listedIn);
+}
+
+export function lighthouseProblems(config: unknown): string[] {
+  const file = 'tooling/lib/lighthouse.ts';
+  return agreedListProblems(file, settingLines(config), agreedLighthouseSettings, listedIn);
 }
 
 /** A second configuration in a package would change the settings of its tasks. */

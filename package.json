@@ -9,6 +9,7 @@
   },
   "scripts": {
     "check": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight turbo run typecheck lint lint:fixtures suppressions repository depcruise depcruise:fixtures knip plain-node themes test test:tooling integration build budgets doctor test:e2e",
+    "lighthouse": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight turbo run lighthouse",
     "dev": "pnpm --filter @gaffyard/web dev",
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit",
@@ -33,6 +34,8 @@
     "@vitest/coverage-v8": "catalog:",
     "dependency-cruiser": "catalog:",
     "knip": "catalog:",
+    "lighthouse": "catalog:",
+    "playwright": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

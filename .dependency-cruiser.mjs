@@ -163,13 +163,17 @@ export default {
     },
     {
       name: 'message-catalogues-only-on-server',
-      comment: 'Client code gets its texts as props. A catalogue would send all of them (DEC-39).',
+      comment:
+        'Client code gets its texts as props. A catalogue would send all of them (DEC-39). The few texts of global-error.tsx are the exception, because no server can hand them over (DEC-55).',
       severity: 'error',
       from: {
         path: `${web}/`,
         pathNot: [`${web}/shared/i18n/(?:intl-config\\.ts$|messages/)`, '\\.test\\.ts$'],
       },
-      to: { path: `${web}/shared/i18n/messages/` },
+      to: {
+        path: `${web}/shared/i18n/messages/`,
+        pathNot: `${web}/shared/i18n/messages/global-error\\.ts$`,
+      },
     },
     {
       name: 'no-dev-dependencies-in-source',

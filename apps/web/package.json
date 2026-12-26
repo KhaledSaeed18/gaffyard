@@ -11,8 +11,9 @@
     "test:e2e": "playwright test",
     "pictures:update": "UPDATE_PICTURES=1 playwright test --project=visual --no-deps --update-snapshots=all",
     "budgets": "node ../../tooling/check-budgets.ts",
+    "lighthouse": "node ../../tooling/check-lighthouse.ts",
     "doctor": "node ../../tooling/doctor-gate.ts",
-    "test": "vitest run",
+    "test": "vitest run && vitest run --config vitest.browser.config.ts",
     "doctor:report": "astryx doctor --built . --json",
     "themes:build": "astryx theme build src/themes/gaffyard/gaffyardTheme.ts"
   },
@@ -46,9 +47,13 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
     "axe-core": "catalog:",
     "babel-plugin-react-compiler": "catalog:",
+    "playwright": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "vitest-browser-react": "catalog:"
   }
 }

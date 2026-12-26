@@ -6,9 +6,11 @@ import {
   checkScriptProblems,
   knipKeyProblems,
   knipProblems,
+  lighthouseProblems,
   nestedTurboProblems,
   turboProblems,
 } from './gate-settings.ts';
+import { lighthouseSettings } from './lighthouse.ts';
 
 const { check } = manifest.scripts;
 const problemsOf = (command: string) => checkScriptProblems({ scripts: { check: command } });
@@ -109,5 +111,24 @@ describe('turboProblems', () => {
     ],
   ])('notices %s', (_name, config) => {
     expect(turboProblems(config)).not.toEqual([]);
+  });
+});
+
+describe('lighthouseProblems', () => {
+  const changed = (from: string, to: string) =>
+    lighthouseProblems(JSON.parse(JSON.stringify(lighthouseSettings).replace(from, to)));
+
+  it('accepts the settings of the project', () => {
+    expect(lighthouseProblems(lighthouseSettings)).toEqual([]);
+  });
+
+  it.each([
+    ['a lower score', '"accessibility":1', '"accessibility":0.9'],
+    ['a longer time', '"largest-contentful-paint":2500', '"largest-contentful-paint":4000'],
+    ['fewer runs', '"runs":3', '"runs":1'],
+    ['another way to measure', '"devtools"', '"provided"'],
+    ['a page that is gone', '"sahra/ar":"publicInArabic",', ''],
+  ])('notices %s', (_name, from, to) => {
+    expect(changed(from, to)).not.toEqual([]);
   });
 });
