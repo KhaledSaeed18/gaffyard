@@ -201,7 +201,7 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 
 ## 10. Quality pipeline
 
-Two commands run every gate, locally and in CI: `pnpm check`, and `pnpm lighthouse` for the loading times, which needs the processor to itself (DEC-56). In CI they are two jobs that run at the same time, and the required check `Check` needs both. There is no pre-commit hook: `pnpm check` takes seconds when cached (a run in CI, where nothing is cached, takes @@CI@@), and a hook that covers less would suggest more than it proves.
+Two commands run every gate, locally and in CI: `pnpm check`, and `pnpm lighthouse` for the loading times, which needs the processor to itself (DEC-56). In CI they are two jobs that run at the same time, and the required check `Check` needs both. There is no pre-commit hook: `pnpm check` takes seconds when cached (a run in CI, where nothing is cached, takes about four minutes, and Lighthouse five), and a hook that covers less would suggest more than it proves.
 
 CI on every PR. Step 6 and the locale parts of step 10 arrive with the code they check (doc 06):
 

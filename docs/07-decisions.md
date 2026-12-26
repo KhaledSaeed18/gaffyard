@@ -1072,15 +1072,21 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
 - Interaction to next paint, the third number of P1, cannot be measured without a visitor. The blocking time stands in for it. Nothing is measured on a real phone.
 - The blocking time follows the load of the machine, so CI is the reference. A run on a busy computer can fail there and nowhere else.
-- The side bar becomes a drawer on a phone when React starts, which shifts the layout by @@CLS@@.
+- The side bar becomes a drawer on a phone when React starts, which shifts the layout by 0.058.
 
 **Evidence.**
 
 - `tooling/lib/lighthouse.test.ts`, `tooling/lib/gate-settings.test.ts`, `tooling/scripts.test.ts`.
-- That a red `Lighthouse` and a red `Gates` each make `Check` red was tried in PR #8, in the runs @@RED@@.
-- Measured in CI on 2026-12-26, run @@RUN@@, medians of three:
+- That a red `Lighthouse` and a red `Gates` each make `Check` red was tried in PR #8, in the runs 51874320820 and 51873629805.
+- Measured in CI on 2026-12-26, run 51873629805, medians of three:
 
-@@TABLE@@
+  | Page | Performance | LCP | Blocking time | Layout shift |
+  |---|---|---|---|---|
+  | `northlight/en` | 0.99 | 1.79 s | 46 ms | 0.002 |
+  | `sahra/en` | 0.99 | 1.78 s | 51 ms | 0.002 |
+  | `sahra/ar` | 0.99 | 1.80 s | 42 ms | 0.027 |
+  | `northlight/en/ops` | 0.94 | 1.77 s | 85 ms | 0.058 |
+  | `sahra/ar/account` | 0.98 | 1.81 s | 72 ms | 0.005 |
 
   Accessibility, best practices and, for the public pages, SEO are 1 everywhere.
 
@@ -1146,6 +1152,8 @@ It found these gaps:
 - How long Safari keeps the cookie of the colour mode. It may limit cookies that a script writes to about seven days.
 - A Content-Security-Policy that blocks (DEC-30), and any policy together with MSW. The Report-Only policy is tested on the home page of every area and its 404 page.
 - Interaction to next paint, and the loading times of a real phone. Lighthouse slows down a fast computer (DEC-56).
+- One page load in a review whose network never became quiet. It was seen once, not again, and has no explanation.
+- What Next.js shows in a browser after an error in a server component. The end-to-end tests cover errors in the browser (DEC-55).
 - next-intl translations inside `'use cache'`.
 - Playwright 1.66 with Browser Mode; the project pins 1.65.2.
 - Service workers in private windows, or over plain HTTP on a LAN address.
