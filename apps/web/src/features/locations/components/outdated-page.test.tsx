@@ -8,7 +8,7 @@ import { LocationsScreen } from './locations-screen';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 
 /** In a file of its own, because no request of this page works after it. */
-it('asks for a reload when another tab has a newer version of the app', async () => {
+it('asks for a reload when another tab has another version of the app', async () => {
   const client = createQueryClient();
   const screen = await render(
     <TestApp client={client}>
@@ -25,7 +25,7 @@ it('asks for a reload when another tab has a newer version of the app', async ()
   await client.invalidateQueries();
   await expect.element(screen.getByText('The list may be out of date')).toBeVisible();
   await expect
-    .element(screen.getByText(/^A newer version of this app is open in another tab\./).first())
+    .element(screen.getByText(/^Another tab uses a different version of this app\./).first())
     .toBeVisible();
   await expect.element(screen.getByRole('button', { name: 'Reload the page' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Try again' }).elements()).toEqual([]);

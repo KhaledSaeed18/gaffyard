@@ -220,6 +220,36 @@ describe('the view of the list', () => {
     ]);
   });
 
+  it('asks once for what is typed in one go, and only after a pause', async () => {
+    const { screen, count } = await renderList();
+    await expect.element(count(27)).toBeVisible();
+    const send = vi.spyOn(window, 'fetch');
+    onTestFinished(() => send.mockRestore());
+    const searches = () =>
+      send.mock.calls.map(([url]) =>
+        new URL(String(url), location.origin).searchParams.get('filter[search]'),
+      );
+    const search = screen.getByRole('searchbox', { name: 'Search by name or city' });
+    // The clock stands still, so a slow computer makes no pause between two letters.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const timers = vi.spyOn(window, 'setTimeout');
+    onTestFinished(() => timers.mockRestore());
+    const waits = () => timers.mock.calls.filter(([, delay]) => delay === 300).length;
+    for (const text of ['b', 'bu', 'bur']) {
+      const before = waits();
+      await search.fill(text);
+      // React has seen the letter and has started to wait again.
+      await expect.poll(waits).toBeGreaterThan(before);
+      await vi.advanceTimersByTimeAsync(299);
+      expect(searches()).toEqual([]);
+    }
+    await vi.advanceTimersByTimeAsync(300);
+    await expect.poll(searches).toEqual(['bur']);
+  });
+
   it('keeps the place in the search field while somebody types in the middle', async () => {
     const { screen } = await renderList({ search: '?search=buank' });
     const search = screen.getByRole('searchbox', { name: 'Search by name or city' });

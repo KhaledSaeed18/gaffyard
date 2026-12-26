@@ -99,7 +99,7 @@ export const en = {
     internalErrorWithReference:
       'Something went wrong on our side. Try again in a moment. Reference: {id}',
     network_error: 'We could not reach the server. Check your connection and try again.',
-    page_outdated: 'A newer version of this app is open in another tab. Reload this page to go on.',
+    page_outdated: 'Another tab uses a different version of this app. Reload this page to go on.',
     reload: 'Reload the page',
     unexpected_answer: 'We received an answer that we could not read.',
   },
