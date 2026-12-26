@@ -1446,8 +1446,8 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
   - Run 51968183321 failed in `Gates` too, for another reason: a page of the Locations reloaded itself in the middle of a test, because the worker did not control it yet. That was a defect of the app and is mended (DEC-43).
   - In the second, the home page had 140 ms, the list 521 ms in English and 541 in Arabic, with a performance of 0.78 and 0.80, and the form 419 ms with 0.83.
-  - In 13 runs of this gate, the home page had 32 to 57 ms in nine, 84 ms in one and 108 to 140 ms in three. So about one run in four gets such a computer, and then `Check` is red whatever the change was. Running it again until it is green would hide that.
-  - A Mac slowed down 11 times has about the times of the first of the two. The shell alone takes 173 to 205 ms there, the list 379 to 396 and the form 368 to 381.
+  - How often CI gives such a computer: 14 of 32 jobs in a sample of its own. The three pages were over a limit in 15 of the 32, and the five pages of `main` in none. `Check` is then red whatever the change was. Running it again until it is green would hide that.
+  - A Mac slowed down 11 times stands for the slowest of them, the AMD EPYC 7763. Work of the main thread, Mac and median in CI: 3.27 and 3.47 s for the English list, 3.51 and 3.65 for the Arabic one, 2.67 and 2.59 for the form. Blocking time: 433 and 434 ms, 448 and 468, 423 and 411.
   - Tried there and not kept: starting the mock API in two pieces took the list to 327 ms and the form nowhere, and the rows came half a second later, because it is one more request after the other. Loading the dialog for deleting after the rows made no difference that could be measured.
   - The largest piece that is left is the code of the page that runs at the start, about 115 ms in one task, much of it Zod and the contracts.
   - **Built, measured and not kept: a page that starts without Zod.** What the page needs at its start came from modules of constants, from which the schemas were built. The schemas were loaded for the first request, and every answer was still checked. On the Mac, slowed down 11 times, 8 to 16 runs for each value, in turns, medians:
@@ -1459,7 +1459,22 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
     | New location | 368 → 356 ms | 135 → 136 ms | 2.40 → 2.49 s | 11.01 → 10.86 s |
 
     The first load was 34 kB smaller. But the rows in Arabic came 0.3 seconds later, the form gained almost nothing, and there is no less work, only shorter tasks. On the slow computers of CI the three pages would still be over the limit. The delay has a plain cause: a page loads about 70 small files, six at a time, and mostly waits for the network. Among them Zod costs no time. Loaded with the first request, it shares the line with the mock API (96 kB), which then arrives 0.2 seconds later. Asking for it as soon as the code of the page runs changed nothing, because that is the same moment. It would need a link in the HTML to a file that only the bundler knows.
-  - The limits stay, and the three pages stay in the gate.
+  - **A quarter less work, which would be enough on every computer seen, cannot be had from the page itself.** One part at a time was taken out of the build. Mac, slowed down 11 times, in turns, medians of 6 runs, scaled by the time of a script that no version changes. Versions that do not differ on a page are up to 2.5% apart there.
+
+    | Taken out | Work, English list | Work, new location |
+    |---|---|---|
+    | The mock API in the browser (the build with the Route Handler) | −7% | −7% |
+    | The mock API, and the list never asks for its rows | −24% | – |
+    | The mock API and the filters | −11% | – |
+    | The menu in each row | −4% | – |
+    | The opening hours | – | −5% |
+    | The mock API, and the whole table or all fields of the form | −41% | −20% |
+    | The first drawing of the wide shell (`defaultIsMobile`) | 0 to −2% | −5% |
+    | The mock API, the wide shell, and Zod at the start | −11% | −8% |
+
+    So a form without a single field would not reach it, and neither would a list that never gets its rows. The bare shell has about 1.5 of the 2.7 seconds. The rest has no large piece: starting the modules costs 0.25 seconds more than in the shell, and React draws, inserts and connects more. The table, the selector, the times, the forms library, TanStack Query and the texts have 5 to 40 ms each. The last row also has the largest gain in blocking time, not scaled: 433 → 295 ms for the English list, 448 → 294 for the Arabic one and 423 → 302 for the form. That is the limit of 300 and no margin, and the change that brings it is not one that can be kept.
+  - `defaultIsMobile` is no way out. It takes the shift of 0.065 away on a phone, and brings one of 0.20 to 0.22 to a tablet and a desktop, where there is 0 to 0.006 today. The limit is 0.1.
+  - The limits stay, and the three pages stay in the gate. What to do about them is open.
 
 - **The blocking time depends more on the computer that CI gets than on this change.** The same shell without the slice had 72 to 172 ms for the portal in five runs, and 80 to 158 ms for operations. To compare the code, both versions were measured one after the other on one Mac, with the processor slowed down 14 times and not 4. Two measurements of three runs each, medians:
 

@@ -44,7 +44,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 | U7 | Import from per-component entries (`@astryxdesign/core/Button`). NEVER from the package root. | lint restricted import |
 | U8 | Product components live in `packages/ui`, each with a `.doc.mjs` so the CLI documents it. A component used in two features moves there. | integration check |
 | U9 | Swizzling (ejecting) an Astryx component requires a decision record: why the theme and composition were not enough, and who owns the upgrade cost. | doc 07 |
-| U10 | A missing Astryx capability is reported with `astryx gap-report` before any workaround is built. | PR checklist |
+| U10 | A missing or faulty capability of Astryx, or of any other library, is written down as a finding before any workaround is built, and the workaround names it in a comment or a decision. A report to the library's maintainers is sent only after the finding has been validated and the owner has agreed. | PR checklist |
 | U11 | Every screen implements all five states: loading (`Skeleton`), empty (`EmptyState`), error (`Banner` or error boundary with retry), partial / stale, and success. | PR checklist, tests |
 | U12 | Every screen works at 360 px, 768 px and 1280 px wide, in light and dark mode, and in left-to-right and right-to-left. The responsive behaviour of each region is written as a comment contract next to the layout (Astryx's responsive guidance). | visual tests |
 | U13 | Icons come only from the theme's icon set through `Icon`. No inline SVG in feature code. | doctor gate |

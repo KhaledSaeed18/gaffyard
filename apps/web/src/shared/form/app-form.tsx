@@ -96,7 +96,6 @@ function TimeField(props: Omit<TimeInputProps, BoundProps | 'hasClear' | 'hasSec
   );
 }
 
-/** Shows that the form is being sent, and cannot be pressed again until that is over (rule F3). */
 interface SubmitButtonProps {
   readonly label: string;
   /** It was sent, and the next page is on its way. */
@@ -104,6 +103,7 @@ interface SubmitButtonProps {
   readonly isDisabled: boolean;
 }
 
+/** Shows that the form is being sent, and cannot be pressed again until its page is left (rule F3). */
 export function SubmitButton({ label, isDone, isDisabled }: SubmitButtonProps) {
   const form = useFormContext();
   return (

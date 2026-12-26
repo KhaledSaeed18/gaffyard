@@ -177,7 +177,7 @@ That maps 55 of 58 templates to a real screen: 54 in the client-first phase, and
 | Barcode / QR scanning | Browser camera APIs behind a project hook; UI in `BottomSheet` / `Dialog`. |
 | Signature capture | Small custom canvas component. |
 
-Each gap is also filed with `astryx gap-report` so it is on record upstream.
+Each gap is written down as a finding and reported to Astryx once it has been validated (rule U10).
 
 ## 7. The project's UI package as an Astryx integration
 
