@@ -1065,18 +1065,19 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | Public pages | performance 0.9, others 1 | 2.5 s | 300 ms | 0.1 |
   | Other pages | performance 0.85, others 1, no search score | 2.5 s | 300 ms | 0.1 |
 
+- **The gate reports how fast the machine was, and does not judge it.** For each page and run it prints the model and the number of cores of the processor, Lighthouse's own benchmark (`benchmarkIndex`), the slowdown, the work of the main thread and the longest task: for a person in the summary, and as one line of JSON for each run, which starts with `lighthouse-run`. The slowdown of 4 is relative to the machine, and those of GitHub are not equally fast, so the same page gets another blocking time on another machine. Without these numbers a log does not show whether the page or the machine was slow.
 - **No page has limits of its own.** The first runs in CI failed for Sahra, with an LCP of 6.7 to 7.7 s. That was a defect of this project and not of the limits, with two causes. The provider of the colour mode made React render the page again (DEC-20), and the default variant of `AppShell` did so in the portal on phones (DEC-52). If a page cannot meet a limit one day, the only way is an exception with a name: the page, the value, the reason and a date after which it fails. It must also fail when it is no longer needed, and a person decides on it.
 - **The fonts are not preloaded.** Their late arrival does not move the LCP, and shifts the layout by about 0.01. A preload of three to seven files would compete with the stylesheets, which do hold back the first paint.
 
 **Consequences.**
 
 - Interaction to next paint, the third number of P1, cannot be measured without a visitor. The blocking time stands in for it. Nothing is measured on a real phone.
-- The blocking time follows the load of the machine, so CI is the reference. A run on a busy computer can fail there and nowhere else.
+- The blocking time follows the load and the speed of the machine. CI is the reference, but its machines differ too: in PR #7 the home page of Northlight had 48 ms in one run (51962628828) and 140 ms in another (51968183321).
 - The side bar becomes a drawer on a phone when React starts, which shifts the layout by 0.058.
 
 **Evidence.**
 
-- `tooling/lib/lighthouse.test.ts`, `tooling/lib/gate-settings.test.ts`, `tooling/scripts.test.ts`.
+- `tooling/lib/lighthouse.test.ts`, `tooling/lib/host-speed.test.ts`, `tooling/lib/gate-settings.test.ts`, `tooling/scripts.test.ts`.
 - That a red `Lighthouse` and a red `Gates` each make `Check` red was tried in PR #8, in the runs 51874320820 and 51873629805.
 - Measured in CI on 2026-12-26, run 51873629805, medians of three:
 

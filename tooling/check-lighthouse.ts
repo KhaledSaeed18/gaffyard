@@ -4,10 +4,11 @@
  * `lib/lighthouse.ts`.
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir } from 'node:os';
 import path from 'node:path';
 import lighthouse from 'lighthouse';
 import { chromium } from 'playwright';
+import { describeMachine, type HostSpeed, hostSpeedSummary, runLines } from './lib/host-speed.ts';
 import {
   type Category,
   judge,
@@ -46,7 +47,13 @@ async function startBrowser() {
   };
 }
 
-async function measure(url: string, port: number): Promise<{ run: Run; weak: string[] }> {
+interface Measured {
+  readonly run: Run;
+  readonly speed: HostSpeed;
+  readonly weak: string[];
+}
+
+async function measure(url: string, port: number): Promise<Measured> {
   const result = await lighthouse(url, { ...phone, port, onlyCategories, logLevel: 'error' });
   const lhr = result?.lhr;
   if (!lhr || lhr.runtimeError) {
@@ -57,6 +64,12 @@ async function measure(url: string, port: number): Promise<{ run: Run; weak: str
       ...onlyCategories.map((name) => [name, lhr.categories[name]?.score ?? null]),
       ...metrics.map((name) => [name, lhr.audits[name]?.numericValue ?? null]),
     ]),
+    speed: {
+      benchmarkIndex: lhr.environment.benchmarkIndex,
+      cpuSlowdown: lhr.configSettings.throttling.cpuSlowdownMultiplier ?? null,
+      mainThreadWork: lhr.audits['mainthread-work-breakdown']?.numericValue ?? null,
+      longestTask: lhr.audits['max-potential-fid']?.numericValue ?? null,
+    },
     weak: Object.values(lhr.audits)
       .filter(({ score }) => score !== null && score < 0.9)
       .map(({ id, displayValue }) => (displayValue ? `${id} (${displayValue})` : id)),
@@ -65,7 +78,8 @@ async function measure(url: string, port: number): Promise<{ run: Run; weak: str
 
 async function checkPages(): Promise<{ problems: string[]; log: string[] }> {
   const problems: string[] = [];
-  const log: string[] = [];
+  const machine = describeMachine(cpus());
+  const log: string[] = [`host: ${machine.cpu}, ${machine.cores} cores`];
   const server = await startProductionServer('localhost');
   const browser = await startBrowser();
   try {
@@ -81,7 +95,8 @@ async function checkPages(): Promise<{ problems: string[]; log: string[] }> {
       const judged = judge(page, results, limits[kind]);
       const weak = measured[typicalRun(results)]?.weak.join(', ') || 'none';
       problems.push(...judged.problems);
-      log.push(judged.summary, `  weak audits: ${weak}`);
+      log.push(judged.summary, hostSpeedSummary(measured.map(({ speed }) => speed)));
+      log.push(`  weak audits: ${weak}`, ...runLines(page, machine, measured));
     }
   } finally {
     await browser.stop();
