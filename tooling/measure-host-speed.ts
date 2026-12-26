@@ -3,7 +3,7 @@
  * measures. Judges nothing. Writes one JSON object per line to the file in MEASUREMENT_FILE.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { cpus, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -35,7 +35,7 @@ const write = (kind: string, value: object) => {
  */
 function unit(salt: number): number {
   const parts: string[] = [];
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 10; i++) {
     parts.push(
       `function f${salt}_${i}(a,b){const o={id:a,name:'n'+a,list:[a,b,a+b],s:{x:a%7,y:b%5}};` +
         `let t=0;for(const k of Object.keys(o)){t+=k.length}for(let j=0;j<6;j++){o.list.push(j*a);t+=o.list[j]|0}` +
@@ -45,14 +45,14 @@ function unit(salt: number): number {
     );
   }
   parts.push(`const all=[];for(let r=0;r<2;r++){`);
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 10; i++) {
     parts.push(`all.push(f${salt}_${i}(${i}+r,${salt % 97}));`);
   }
   parts.push('}return all;');
   const results = new Function(parts.join('\n'))() as { t: number; text: string }[];
   const host = document.createElement('section');
   host.className = `host h${salt % 5}`;
-  for (const [index, { t, text }] of results.slice(0, 40).entries()) {
+  for (const [index, { t, text }] of results.slice(0, 10).entries()) {
     const row = document.createElement('div');
     row.className = `row r${index % 4}`;
     const label = document.createElement('span');
@@ -98,10 +98,19 @@ async function startBrowser() {
   const context = await chromium.launchPersistentContext(profile, {
     args: ['--remote-debugging-port=0'],
   });
-  const [port] = readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
+  // The browser writes the file some time after it has started.
+  const portFile = path.join(profile, 'DevToolsActivePort');
+  let waited = 0;
+  while (!(existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n'))) {
+    if (waited > 30_000) throw new Error('The browser wrote no port');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    waited += 50;
+  }
+  const [port] = readFileSync(portFile, 'utf8').split('\n');
   return {
     context,
     port: Number(port),
+    waited,
     stop: async () => {
       await context.close();
       rmSync(profile, { recursive: true, force: true });
@@ -125,7 +134,7 @@ async function workload(context: BrowserContext): Promise<number> {
   try {
     await page.setContent(`<style>${style}</style><h1>Fixed work</h1>`);
     return await page.evaluate(`(()=>{const unit=${unit.toString()};
-      const start=performance.now();for(let i=1;i<=100;i++)unit(i);return performance.now()-start})()`);
+      const start=performance.now();for(let i=1;i<=400;i++)unit(i);return performance.now()-start})()`);
   } finally {
     await page.close();
   }
@@ -166,16 +175,20 @@ async function measure(url: string, port: number, rate: number) {
   };
 }
 
+write('host', {
+  ...describeMachine(cpus()),
+  lscpu: execFileSync('lscpu', { encoding: 'utf8' }),
+  setup,
+});
 const server = await startProductionServer('localhost');
 const synthetic = await startSynthetic();
-const browser = await startBrowser();
+// A server that is left over keeps the output open, and the job would not end.
+const browser = await startBrowser().catch((error: unknown) => {
+  server.stop();
+  throw error;
+});
 try {
-  write('host', {
-    ...describeMachine(cpus()),
-    lscpu: execFileSync('lscpu', { encoding: 'utf8' }),
-    setup,
-    chromium: browser.context.browser()?.version(),
-  });
+  write('browser', { version: browser.context.browser()?.version(), waited: browser.waited });
   const targets = [
     ...Object.keys(setup.synthetic).map((name) => ({
       page: `synthetic/${name}`,

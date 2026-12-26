@@ -1,8 +1,8 @@
 {
-  "jobs": 4,
+  "jobs": 8,
   "measurement": {
-    "rates": [4, 2.5, 4, 1],
-    "synthetic": { "a": [40, 40, 40], "b": [80, 80, 80], "c": [160] },
-    "pages": ["northlight/en", "northlight/en/admin/locations"]
+    "rates": [4, 4, 4],
+    "synthetic": { "40": [40, 40, 40], "50": [50, 50, 50], "60": [60, 60, 60] },
+    "pages": ["northlight/en"]
   }
 }
