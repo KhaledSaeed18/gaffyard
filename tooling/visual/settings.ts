@@ -47,8 +47,11 @@ export const pictureBrowser = {
 /**
  * For the start of the browser. Linux draws text with coloured edges, for the subpixels of a screen, and
  * they are not the same on every run. Without them it draws grey edges, as macOS does (DEC-50).
+ *
+ * When a part of the page changes, Chromium draws only that part again, over the old one. The smooth
+ * edges in it then differ a little from those of a page that is drawn at once (DEC-50).
  */
-export const pictureBrowserArguments = ['--disable-lcd-text'] as const;
+export const pictureBrowserArguments = ['--disable-lcd-text', '--disable-partial-raster'] as const;
 
 /** Systems that draw text differently, so each has pictures of its own: CI and the development machine. */
 export const picturePlatforms = ['linux', 'darwin'] as const;
@@ -59,6 +62,7 @@ export const picturePages = {
   home: '',
   ops: '/ops',
   locations: '/admin/locations',
+  'new-location': '/admin/locations/new',
   'not-found': '/not-a-page',
 } as const;
 /** Tenant and language, as in `apps/web/e2e/sites.ts`. */

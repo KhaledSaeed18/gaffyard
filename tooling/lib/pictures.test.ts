@@ -48,10 +48,10 @@ describe('pictureSettingProblems', () => {
   });
 
   it('counts the pictures that the lists make', () => {
-    expect(pictureSettingProblems({ ...settings, pagePictures: 71 })).toContainEqual(
-      expect.stringContaining('expected "pagePictures: 72"'),
+    expect(pictureSettingProblems({ ...settings, pagePictures: 89 })).toContainEqual(
+      expect.stringContaining('expected "pagePictures: 90"'),
     );
-    expect(new Set(settings.pictureFiles('linux')).size).toBe(108);
+    expect(new Set(settings.pictureFiles('linux')).size).toBe(126);
   });
 });
 
@@ -173,6 +173,6 @@ describe('pictureFileProblems', () => {
   });
 
   it('notices a large picture', () => {
-    expect(pictureFileProblems(files, () => 200_001)).toHaveLength(216);
+    expect(pictureFileProblems(files, () => 200_001)).toHaveLength(252);
   });
 });

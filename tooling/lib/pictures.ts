@@ -38,12 +38,13 @@ const agreedSettings: readonly string[] = [
   'vitestComparison.comparatorOptions.threshold: 0',
   'vitestComparison.comparatorOptions.includeAA: true',
   'vitestComparison.comparatorOptions.allowedMismatchedPixels: 0',
-  'pictureBrowserArguments: --disable-lcd-text',
+  'pictureBrowserArguments: --disable-lcd-text, --disable-partial-raster',
   'picturePlatforms: linux, darwin',
   'pictureModes: light, dark',
   'picturePages.home: ',
   'picturePages.ops: /ops',
   'picturePages.locations: /admin/locations',
+  'picturePages.new-location: /admin/locations/new',
   'picturePages.not-found: /not-a-page',
   'pictureSites: northlight-en, sahra-en, sahra-ar',
   'pictureScreens.phone.width: 360',
@@ -64,7 +65,7 @@ const agreedSettings: readonly string[] = [
   'showcaseWidths.status-badge-showcase: 800',
   'showcaseLooks: northlight, sahra',
   // How many pictures the lists above make.
-  'pagePictures: 72',
+  'pagePictures: 90',
   'showcasePictures: 36',
 ];
 
