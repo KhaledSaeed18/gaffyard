@@ -39,7 +39,7 @@ interface RecordFormProps {
  * Needs the messages `form` and `apiErrors`.
  */
 export function RecordForm({
-  saving: { isSaved, errorTitle, error, failures, submit, onTyping },
+  saving: { end, errorTitle, error, failures, submit, giveUp, onTyping },
   titleRef,
   title,
   submitLabel,
@@ -58,7 +58,7 @@ export function RecordForm({
   const [isReloading, setIsReloading] = useState(false);
   const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
   // Not `isSubmitted` of the form, which is true after a refused try as well.
-  const isDirty = useStore(form.store, (state) => !state.isDefaultValue) && !isSaved;
+  const isDirty = useStore(form.store, (state) => !state.isDefaultValue) && !end;
   useLeaveWarning(isDirty);
 
   useEffect(() => {
@@ -71,13 +71,18 @@ export function RecordForm({
     }
   }, [failures]);
 
+  const leave = () => {
+    giveUp();
+    onCancel();
+  };
+
   const cancel = () => {
     // From the form itself, which knows a text that was typed last.
-    if (form.state.isSubmitting) {
+    if (form.state.isSubmitting || end) {
       return;
     }
-    if (form.state.isDefaultValue || isSaved) {
-      onCancel();
+    if (form.state.isDefaultValue) {
+      leave();
     } else {
       setIsLeaving(true);
     }
@@ -119,11 +124,16 @@ export function RecordForm({
           )}
           {children}
           <HStack gap={3} wrap="wrap">
-            <SubmitButton label={submitLabel} />
+            <SubmitButton
+              label={submitLabel}
+              isDone={end === 'saved'}
+              isDisabled={end === 'givenUp'}
+            />
             <Button
               label={t('cancel')}
               // What is on its way cannot be taken back.
-              isDisabled={isSubmitting}
+              isDisabled={isSubmitting || end === 'saved'}
+              isLoading={end === 'givenUp'}
               onMouseDown={keepEntryFocus}
               onClick={(event) => {
                 endEntry(event);
@@ -142,7 +152,7 @@ export function RecordForm({
         cancelLabel={t('keepEditing')}
         onAction={() => {
           setIsLeaving(false);
-          onCancel();
+          leave();
         }}
       />
       <AlertDialog

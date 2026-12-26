@@ -3,7 +3,7 @@ import { revalidateLogic } from '@tanstack/react-form';
 import { useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { ApiError } from '@/shared/api/api-error';
-import { useIsShown } from '@/shared/lib/use-is-shown';
+import { useVisitorPlace } from '@/shared/lib/visitor-place';
 import { useAppForm } from './app-form';
 import { apiFieldErrors, noFieldErrors, schemaErrors } from './form-errors';
 
@@ -28,13 +28,15 @@ interface RecordFormOptions<Values, Saved> {
 
 /** What `RecordForm` shows of the attempts to save. */
 export interface Saving {
-  readonly isSaved: boolean;
+  /** The form was saved or given up. It does nothing any more until its page is left. */
+  readonly end: 'saved' | 'givenUp' | null;
   readonly errorTitle: string;
   /** Of the last attempt. */
   readonly error: ApiError | null;
   /** How often the form was not sent, or came back. */
   readonly failures: number;
   readonly submit: () => Promise<void>;
+  readonly giveUp: () => void;
   /** For each key. An input for a number or a time tells the form only when it is left. */
   readonly onTyping: () => void;
 }
@@ -43,6 +45,9 @@ export interface Saving {
  * A form for one record of the API, new or not. It checks with the schema of the contract, first when it
  * is sent and from then on with every change, and shows what the API says at the fields. Give `saving`
  * to `RecordForm`.
+ *
+ * After it was saved or given up it stays busy, because the next page can take seconds to come. A second
+ * press would save the record again. `useFormVisit` makes the form a new one.
  */
 export function useRecordForm<Values extends object, Saved>({
   defaultValues,
@@ -53,11 +58,17 @@ export function useRecordForm<Values extends object, Saved>({
   newer,
 }: RecordFormOptions<Values, Saved>) {
   const showToast = useToast();
-  const isShown = useIsShown();
-  const [isSaved, setIsSaved] = useState(false);
+  const placeOf = useVisitorPlace();
+  const [end, setEnd] = useState<Saving['end']>(null);
+  /** The same, for a press that comes before React has drawn it. */
+  const hasEnded = useRef(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [failures, setFailures] = useState(0);
   const hasTyped = useRef(false);
+  const finish = (how: 'saved' | 'givenUp') => {
+    hasEnded.current = true;
+    setEnd(how);
+  };
   const form = useAppForm({
     defaultValues,
     validationLogic: revalidateLogic(),
@@ -70,7 +81,7 @@ export function useRecordForm<Values extends object, Saved>({
     onSubmit: async ({ value, formApi }) => {
       try {
         const saved = await save(schema.parse(value));
-        setIsSaved(true);
+        finish('saved');
         onSaved(saved);
       } catch (cause) {
         if (!(cause instanceof ApiError)) {
@@ -79,7 +90,7 @@ export function useRecordForm<Values extends object, Saved>({
         formApi.setErrorMap({ onSubmit: apiFieldErrors(cause) });
         setError(cause);
         setFailures((count) => count + 1);
-        if (!isShown()) {
+        if (placeOf() !== 'here') {
           // The visitor has gone on. What was typed is still in the form.
           showToast({ type: 'error', body: errorTitle });
         }
@@ -89,7 +100,7 @@ export function useRecordForm<Values extends object, Saved>({
 
   const submit = async () => {
     // A second press can come before React has drawn the button as loading.
-    if (form.state.isSubmitting) {
+    if (form.state.isSubmitting || hasEnded.current) {
       return;
     }
     // Only the API knows whether its last answer still holds, and an error would keep the form from asking.
@@ -100,7 +111,7 @@ export function useRecordForm<Values extends object, Saved>({
 
   useEffect(() => {
     const { isDefaultValue, isSubmitting } = form.state;
-    if (newer && isDefaultValue && !hasTyped.current && !isSubmitting && !isSaved) {
+    if (newer && isDefaultValue && !hasTyped.current && !isSubmitting && !end) {
       form.reset(newer.values);
       newer.onTaken();
     }
@@ -109,6 +120,7 @@ export function useRecordForm<Values extends object, Saved>({
   const onTyping = () => {
     hasTyped.current = true;
   };
-  const saving: Saving = { isSaved, errorTitle, error, failures, submit, onTyping };
+  const giveUp = () => finish('givenUp');
+  const saving: Saving = { end, errorTitle, error, failures, submit, giveUp, onTyping };
   return { form, saving };
 }

@@ -314,7 +314,7 @@ Reuse these and do not write them again:
 | `shared/delete` | `useDeleteDialog`, `DeleteDialog` |
 | `shared/list` | `useUrlState`, `parseAsTrail`, `useCursorPages`, `useSettledView`, `tableSorting`, `useFocusAfterRemoval`, `useCountAnnouncement` |
 | `shared/i18n` | `ClientMessages`, `usePageLocale`, `useTenantTimeZone` |
-| `shared/lib` | `localePath` and `routes`, `focusTitle`, `useFocusAfterRetry`, `useFocusAfterReplacement`, `useIsShown`, `useHydrated` |
+| `shared/lib` | `localePath` and `routes`, `focusTitle`, `useFocusAfterRetry`, `useFocusAfterReplacement`, `useVisitorPlace`, `useHydrated` |
 | `shared/auth` | `can()` |
 | `@gaffyard/ui` | `DataTable`, `PageHeader`, `ErrorState`, `LoadingState` |
 | `packages/mock-api` | `pageOf`, `implement` |

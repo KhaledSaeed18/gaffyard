@@ -6,6 +6,7 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { demoPermissions } from '@/shared/api/mock/demo-permissions';
 import { createQueryClient } from '@/shared/api/query-client';
+import { navigationStarted, pageShown } from '@/shared/lib/visitor-place';
 import { setMockBehaviour } from '@/shared/testing/set-mock-behaviour';
 import { TestApp } from '@/shared/testing/test-app';
 import { toast } from '@/shared/testing/toast';
@@ -18,6 +19,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 beforeEach(() => {
   router.push.mockClear();
+  pageShown('/en/admin/locations/new');
 });
 
 async function firstLocation(): Promise<Location> {
@@ -147,6 +149,84 @@ describe('a new location', () => {
     send.mockRestore();
     expect(posts).toHaveLength(1);
     expect(router.push).toHaveBeenCalledOnce();
+  });
+
+  it('stays busy after it was saved, until the next page is there', async () => {
+    const { screen, fillIn, submit } = await renderForm();
+    await fillIn();
+    const send = vi.spyOn(window, 'fetch');
+    onTestFinished(() => send.mockRestore());
+    await submit.click();
+    await expect.element(toast('Riverside was added.')).toBeVisible();
+    await expect.element(submit).toHaveAttribute('aria-disabled', 'true');
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    await expect.element(cancel).toHaveAttribute('aria-disabled', 'true');
+    // By the keys and by an event of the form itself, which no button can stop.
+    await screen.getByRole('textbox', { name: 'Name' }).click();
+    await userEvent.keyboard('{Enter}');
+    submit.element().closest('form')?.requestSubmit();
+    cancel.element().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await expect.element(submit).toHaveAttribute('aria-disabled', 'true');
+    expect(send.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    expect(router.push).toHaveBeenCalledOnce();
+    expect(isLeaveGuarded()).toBe(false);
+  });
+
+  it('is not saved any more after it was given up', async () => {
+    const { screen, fillIn, submit } = await renderForm();
+    await fillIn();
+    const send = vi.spyOn(window, 'fetch');
+    onTestFinished(() => send.mockRestore());
+    await screen.getByRole('button', { name: 'Cancel' }).click();
+    await screen.getByRole('button', { name: 'Discard changes' }).click();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/en/admin/locations');
+    await expect.element(submit).toHaveAttribute('aria-disabled', 'true');
+    submit.element().closest('form')?.requestSubmit();
+    await screen.getByRole('button', { name: 'Cancel' }).click({ force: true });
+    expect(send).not.toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalledOnce();
+  });
+
+  it('leaves a visitor alone whose next page is still loading', async () => {
+    const { screen, leave, comeBack } = await renderAsPage(
+      <CreateLocationScreen permissions={demoPermissions} />,
+    );
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await name.fill('Riverside');
+    await screen.getByRole('textbox', { name: 'Street' }).fill('5 Market Row');
+    await screen.getByRole('textbox', { name: 'City' }).fill('Riverside');
+    setMockBehaviour({ latencyMs: 600 });
+    const submit = screen.getByRole('button', { name: 'Add location' });
+    await submit.click();
+    navigationStarted('/en/ops');
+    await expect.element(toast('Riverside was added.')).toBeVisible();
+    expect(router.push).not.toHaveBeenCalled();
+    // Until then it is the form that was saved, and nobody can send it again.
+    await expect.element(name).toHaveValue('Riverside');
+    await expect.element(submit).toHaveAttribute('aria-disabled', 'true');
+    await leave();
+    await comeBack();
+    await expect.element(name).toHaveValue('');
+  });
+
+  it('tells a visitor whose next page is still loading that it was not saved', async () => {
+    const { fillIn, submit } = await renderForm();
+    await fillIn();
+    setMockBehaviour({ latencyMs: 600, failures: { createLocation: 'forbidden' } });
+    await submit.click();
+    navigationStarted('/en/ops');
+    await expect.element(toast('The location was not saved')).toBeVisible();
+  });
+
+  it('is a new form for a visitor who asks for it again before the next page is there', async () => {
+    const { screen, fillIn, submit } = await renderForm();
+    await fillIn();
+    await submit.click();
+    await expect.element(toast('Riverside was added.')).toBeVisible();
+    navigationStarted('/en/admin/locations/loc_1');
+    navigationStarted('/en/admin/locations/new');
+    await expect.element(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('');
+    await expect.element(submit).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   it('cannot be given up while it is being saved', async () => {

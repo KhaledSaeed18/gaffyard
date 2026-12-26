@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useLayoutEffect } from 'react';
 import { focusTitle } from '@/shared/lib/title-focus';
 import { usePagePath } from '@/shared/lib/use-page-path';
+import { pageShown } from '@/shared/lib/visitor-place';
 
 /**
  * The page that was shown last. Not in the component, because a change of the area or the language
@@ -17,6 +19,8 @@ let shown: string | undefined;
  */
 export function RouteFocus({ locale }: { readonly locale: string }) {
   const address = `${locale} ${usePagePath()}`;
+  const path = usePathname();
+  useLayoutEffect(() => pageShown(path), [path]);
   useEffect(() => {
     // Next.js keeps earlier shells in the document, and they see the new address as well.
     if (shown === address) {

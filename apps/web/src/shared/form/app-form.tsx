@@ -97,7 +97,14 @@ function TimeField(props: Omit<TimeInputProps, BoundProps | 'hasClear' | 'hasSec
 }
 
 /** Shows that the form is being sent, and cannot be pressed again until that is over (rule F3). */
-export function SubmitButton({ label }: { readonly label: string }) {
+interface SubmitButtonProps {
+  readonly label: string;
+  /** It was sent, and the next page is on its way. */
+  readonly isDone: boolean;
+  readonly isDisabled: boolean;
+}
+
+export function SubmitButton({ label, isDone, isDisabled }: SubmitButtonProps) {
   const form = useFormContext();
   return (
     <form.Subscribe selector={({ isSubmitting }) => isSubmitting}>
@@ -106,7 +113,8 @@ export function SubmitButton({ label }: { readonly label: string }) {
           type="submit"
           variant="primary"
           label={label}
-          isLoading={isSubmitting}
+          isLoading={isSubmitting || isDone}
+          isDisabled={isDisabled}
           onMouseDown={keepEntryFocus}
           onClick={endEntry}
         />

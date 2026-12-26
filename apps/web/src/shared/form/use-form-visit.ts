@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { useIsShown } from '@/shared/lib/use-is-shown';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { onSamePageAgain, useVisitorPlace } from '@/shared/lib/visitor-place';
 
 interface FormVisit {
   readonly key: number;
-  /** `goOn` opens the next page. It runs only when the visitor is still at the form. */
+  /** `goOn` opens the next page. It runs only when the visitor has not asked for another one. */
   readonly finish: (goOn: () => void) => void;
 }
 
@@ -13,30 +13,30 @@ interface FormVisit {
  * with the old version of the record.
  *
  * Give the form this `key`, and call `finish` when it is done. The form is then a new one as soon as
- * the page is left, or at once when the visitor has left before the answer came. For the component above
- * the form.
+ * the page is left, or at once when the visitor has left before the answer came, or asks for the same
+ * page again. For the component above the form.
  */
 export function useFormVisit(): FormVisit {
   const [key, setKey] = useState(0);
   const isFinished = useRef(false);
-  const isShown = useIsShown();
-  useLayoutEffect(
-    () => () => {
-      if (isFinished.current) {
-        isFinished.current = false;
-        setKey((visit) => visit + 1);
-      }
-    },
-    [],
-  );
+  const placeOf = useVisitorPlace();
+  const renewFinished = useCallback(() => {
+    if (isFinished.current) {
+      isFinished.current = false;
+      setKey((visit) => visit + 1);
+    }
+  }, []);
+  useLayoutEffect(() => renewFinished, [renewFinished]);
+  useEffect(() => onSamePageAgain(renewFinished), [renewFinished]);
   return {
     key,
     finish: (goOn) => {
-      if (isShown()) {
-        isFinished.current = true;
+      const place = placeOf();
+      isFinished.current = true;
+      if (place === 'here') {
         goOn();
-      } else {
-        setKey((visit) => visit + 1);
+      } else if (place === 'gone') {
+        renewFinished();
       }
     },
   };

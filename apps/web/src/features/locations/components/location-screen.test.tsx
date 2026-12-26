@@ -5,6 +5,7 @@ import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { demoPermissions } from '@/shared/api/mock/demo-permissions';
 import { createQueryClient } from '@/shared/api/query-client';
+import { navigationStarted, pageShown } from '@/shared/lib/visitor-place';
 import { setMockBehaviour } from '@/shared/testing/set-mock-behaviour';
 import { TestApp } from '@/shared/testing/test-app';
 import { toast } from '@/shared/testing/toast';
@@ -16,6 +17,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 beforeEach(() => {
   router.push.mockClear();
+  pageShown('/en/admin/locations/loc_1');
 });
 
 async function burbank() {
@@ -86,14 +88,34 @@ async function deleteSlowly() {
   };
 }
 
-it('keeps the question open while it deletes', async () => {
-  const { dialog } = await deleteSlowly();
+it('keeps the question open and busy until the next page is there', async () => {
+  const send = vi.spyOn(window, 'fetch');
+  onTestFinished(() => send.mockRestore());
+  const { dialog, leave } = await deleteSlowly();
   await userEvent.keyboard('{Escape}');
   await dialog.getByRole('button', { name: 'Keep location' }).click();
   await expect.element(dialog).toBeVisible();
   await expect.element(toast('Burbank Main was deleted.')).toBeVisible();
-  await expect.element(dialog).not.toBeInTheDocument();
   expect(router.push).toHaveBeenCalledOnce();
+  // The list is still loading.
+  const confirm = dialog.getByRole('button', { name: 'Delete location' });
+  await expect.element(confirm).toHaveAttribute('aria-disabled', 'true');
+  confirm.element().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  await userEvent.keyboard('{Escape}');
+  await expect.element(dialog).toBeVisible();
+  await leave();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(send.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1);
+});
+
+it('leaves a visitor alone whose next page is still loading', async () => {
+  const { dialog, leave } = await deleteSlowly();
+  navigationStarted('/en/admin');
+  await expect.element(toast('Burbank Main was deleted.')).toBeVisible();
+  await expect.element(dialog).toBeVisible();
+  expect(router.push).not.toHaveBeenCalled();
+  await leave();
+  await expect.element(dialog).not.toBeInTheDocument();
 });
 
 it('leaves a visitor alone who has gone on before the answer came', async () => {

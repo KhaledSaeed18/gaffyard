@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Page, type Route, test } from '@playwright/test';
 import {
   choose,
   collectProblems,
@@ -16,6 +16,8 @@ declare global {
   interface Window {
     /** Set by `blockWorker`. */
     isWorkerBlocked: () => Promise<boolean>;
+    /** Set by `openWithWorker`: how often the app has asked for its worker. */
+    looks: number;
   }
 }
 
@@ -437,6 +439,122 @@ test('a page of the shell without data starts no mock API', async ({ page }) => 
   await expect.poll(() => requests).toContain('/en/admin/locations');
 });
 
+test.describe('a page that no worker controls does not reload itself', () => {
+  const takeover = 'event.waitUntil(self.clients.claim())';
+  const script = readFileSync(
+    path.join(import.meta.dirname, '../public/mockServiceWorker.js'),
+    'utf8',
+  );
+  const release = (page: Page) =>
+    page.evaluate(() => new BroadcastChannel('gy-test').postMessage('go'));
+
+  /**
+   * A page of the shell that starts no mock API. The worker that the test registers there stays in one
+   * state until the test changes it, so the Locations always meet that state.
+   */
+  async function openWithWorker(page: Page, answer: (route: Route) => Promise<void>) {
+    expect(script).toContain(takeover);
+    await page.context().route('**/mockServiceWorker.js', answer, { times: 1 });
+    await page.goto(`${local.northlight.origin}/en/admin`);
+    await expectHydrated(page);
+    await page.evaluate(() => {
+      const workers = navigator.serviceWorker;
+      workers.register('/mockServiceWorker.js');
+      window.looks = 0;
+      const count =
+        <Args extends unknown[], Result>(look: (...args: Args) => Result) =>
+        (...args: Args) => {
+          window.looks += 1;
+          return look.apply(workers, args);
+        };
+      workers.register = count(workers.register);
+      workers.getRegistration = count(workers.getRegistration);
+    });
+    let documents = 0;
+    page.on('request', (request) => {
+      documents += request.isNavigationRequest() ? 1 : 0;
+    });
+    return {
+      openList: () => page.getByRole('navigation').getByRole('link', { name: 'Locations' }).click(),
+      /** The mock API has started and looks for its worker. */
+      looked: () => expect.poll(() => page.evaluate(() => window.looks)).toBeGreaterThan(0),
+      async expectSamePage() {
+        await expect(rows(page)).toHaveCount(10);
+        expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+        expect(documents).toBe(0);
+      },
+    };
+  }
+
+  const stateOfWorker = (page: Page) =>
+    page.evaluate(async () => {
+      const [registration] = await navigator.serviceWorker.getRegistrations();
+      return registration && (registration.active?.state ?? 'no worker');
+    });
+
+  /** The worker is ready and takes over the pages only after `release`. */
+  const waiting = script.replace(
+    takeover,
+    `event.waitUntil(new Promise((go) => {
+      new BroadcastChannel('gy-test').onmessage = go
+    }).then(() => self.clients.claim()))`,
+  );
+
+  test('while the script of the worker is on its way', async ({ page }) => {
+    const arrived = Promise.withResolvers<void>();
+    const { openList, looked, expectSamePage } = await openWithWorker(page, async (route) => {
+      await arrived.promise;
+      await route.fulfill({ contentType: 'text/javascript', body: waiting });
+    });
+    await expect.poll(() => stateOfWorker(page)).toBe('no worker');
+    // The harm is done when the script arrives after the app has looked, and before MSW looks.
+    await page.evaluate(() => {
+      const workers = navigator.serviceWorker;
+      const all = workers.getRegistrations.bind(workers);
+      workers.getRegistrations = async () => {
+        let found = await all();
+        while (!found[0]?.active) {
+          await new Promise((next) => setTimeout(next, 10));
+          found = await all();
+        }
+        return found;
+      };
+    });
+    await openList();
+    await looked();
+    arrived.resolve();
+    await expect.poll(() => stateOfWorker(page)).toBe('activating');
+    // Time for MSW to look, if nothing keeps it from that.
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+    await release(page);
+    await expectSamePage();
+  });
+
+  test('while the worker is about to take over', async ({ page }) => {
+    const { openList, looked, expectSamePage } = await openWithWorker(page, (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: waiting }),
+    );
+    await expect.poll(() => stateOfWorker(page)).toBe('activating');
+    await openList();
+    await looked();
+    await release(page);
+    await expectSamePage();
+  });
+
+  test('when the worker has taken over before the page was there', async ({ page }) => {
+    // One that does not take over leaves the page as one that came too late.
+    const { openList, expectSamePage } = await openWithWorker(page, (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: script.replace(takeover, '') }),
+    );
+    await expect.poll(() => stateOfWorker(page)).toBe('activated');
+    expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
+    await openList();
+    await expectSamePage();
+  });
+});
+
+// The next two do the same as a visitor. They do not meet the bad state every time, so the tests above
+// are the ones that prove it.
 test('a page opened while the worker is being installed does not reload itself', async ({
   page,
   context,
@@ -843,6 +961,138 @@ test.describe('leaving before the answer', () => {
       await expect(title(page)).toHaveText('Locations');
       await add.click();
       await expect(name).toHaveValue('Draft');
+    });
+  }
+
+  /** The next page as on a slow network: asked for, and not there until `release`. */
+  async function holdBack(page: Page, path: RegExp) {
+    const asked = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    await page.context().route(
+      (url) => path.test(url.pathname),
+      async (route) => {
+        asked.resolve();
+        await released.promise;
+        await route.continue();
+      },
+    );
+    return { asked: asked.promise, release: released.resolve };
+  }
+
+  /** The list and the page of a location. */
+  const beforeTheForm = /^\/en\/admin\/locations(\/loc_\w+)?$/;
+
+  /** Counts what changes data. */
+  function countChanges(page: Page): { readonly sent: string[] } {
+    const sent: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/api/v1/') && request.method() !== 'GET') {
+        sent.push(request.method());
+      }
+    });
+    return { sent };
+  }
+
+  const changes = {
+    'a new location': {
+      saved: 'Aardvark Yard was added.',
+      submit: 'Add location',
+      open: async (page: Page) => {
+        await page.goto(list);
+        await page.getByRole('main').getByRole('link', { name: 'Add location' }).click();
+        await expect(title(page)).toHaveText('Add location');
+      },
+      fillIn: async (page: Page) => {
+        await page.getByRole('textbox', { name: 'Name' }).fill('Aardvark Yard');
+        await page.getByRole('textbox', { name: 'Street' }).fill('5 Market Row');
+        await page.getByRole('textbox', { name: 'City' }).fill('Riverside');
+      },
+    },
+    'a change': {
+      saved: 'Aardvark Yard was saved.',
+      submit: 'Save changes',
+      open: async (page: Page) => {
+        await page.goto(list);
+        await page.getByRole('button', { name: 'Actions for Anaheim' }).click();
+        await page.getByRole('menuitem', { name: 'Edit' }).click();
+        await expect(title(page)).toHaveText('Edit Anaheim');
+      },
+      fillIn: (page: Page) => page.getByRole('textbox', { name: 'Name' }).fill('Aardvark Yard'),
+    },
+  } as const;
+
+  for (const [what, { open, fillIn, submit: label, saved }] of Object.entries(changes)) {
+    for (const [way, leave] of [
+      ['a link', (page: Page) => sideBar(page).getByRole('link', { name: 'Operations' }).click()],
+      [
+        'the command palette',
+        async (page: Page) => {
+          await page.getByRole('button', { name: 'Search' }).click();
+          await page.getByRole('combobox').fill('Operations');
+          await page.getByRole('option', { name: 'Operations' }).click();
+        },
+      ],
+    ] as const) {
+      test(`${what}: ${way} to a page that is still loading counts as leaving`, async ({
+        page,
+      }) => {
+        await open(page);
+        await fillIn(page);
+        const submit = page.getByRole('button', { name: label });
+        const form = page.url();
+        const next = await holdBack(page, /^\/en\/ops$/);
+        await slowDown(page, 1500);
+        await submit.click();
+        await leave(page);
+        await next.asked;
+        // The answer comes first.
+        await expect(toast(page)).toContainText(saved);
+        await expect(page).toHaveURL(form);
+        await expect(submit).toBeDisabled();
+        next.release();
+        await expect(title(page)).toHaveText('Operations');
+        await expect(page).toHaveURL(`${local.northlight.origin}/en/ops`);
+      });
+    }
+
+    test(`${what}: Back to a page that is still loading counts as leaving`, async ({ page }) => {
+      await open(page);
+      const next = await holdBack(page, beforeTheForm);
+      // Next.js has kept the page before, and has a copy of it. After this it has neither.
+      await page.reload();
+      await fillIn(page);
+      await slowDown(page, 1500);
+      const form = page.locator('form:visible');
+      await page.getByRole('button', { name: label }).click();
+      await page.evaluate(() => history.back());
+      await next.asked;
+      await expect(toast(page)).toContainText(saved);
+      await expect(form).toBeVisible();
+      next.release();
+      await expect(form).toBeHidden();
+      await expect(title(page)).toHaveText('Locations');
+      await expect(page).toHaveURL(list);
+    });
+
+    test(`${what}: saves once, however long the next page takes`, async ({ page }) => {
+      await open(page);
+      const next = await holdBack(page, beforeTheForm);
+      await page.reload();
+      await fillIn(page);
+      const submit = page.getByRole('button', { name: label });
+      const form = page.url();
+      const { sent } = countChanges(page);
+      await submit.click();
+      await expect(toast(page)).toContainText(saved);
+      await expect(submit).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+      await submit.click({ force: true });
+      await page.getByRole('textbox', { name: 'Name' }).press('Enter');
+      await expect(page).toHaveURL(form);
+      next.release();
+      await expect(title(page)).toHaveText('Aardvark Yard');
+      expect(sent).toHaveLength(1);
+      await expect(page.getByRole('alert').filter({ hasText: 'was not saved' })).toHaveCount(0);
     });
   }
 
