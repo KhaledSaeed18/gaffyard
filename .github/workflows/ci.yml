@@ -1,111 +1,63 @@
-name: CI
-
+# SCRATCH BRANCH ONLY, never merged: collects data on the speed of the runners. Always ends green.
+name: Host speed measurement
 on:
-  pull_request:
   push:
-    branches: [main]
-
+    branches: [scratch/lighthouse-calibration]
 permissions:
   contents: read
-
-concurrency:
-  # A pull request drops its outdated runs. On main each commit has a group of its own: in a shared
-  # group GitHub keeps only the newest waiting run, so a commit in between would get no result.
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  gates:
-    name: Gates
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # Takes the pnpm version from "packageManager" in package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - run: pnpm --filter @gaffyard/ui exec playwright install --with-deps chromium
-
-      - id: check
-        run: pnpm check
-
-      # What a person needs to look into a difference that only this system has: the pictures as they
-      # were taken. Uploaded first, because the next step empties these folders.
-      - name: Offer the differences for download
-        if: failure() && steps.check.outcome == 'failure'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: picture-differences
-          path: |
-            apps/web/test-results
-            packages/ui/.vitest
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 7
-
-      # The check never writes a picture. After a failure this takes all of them again, so that a person
-      # can look at them and commit them (doc 05, section 8).
-      - name: Take the pictures again
-        id: pictures
-        if: failure() && steps.check.outcome == 'failure'
-        run: pnpm pictures:update
-
-      # Half a set would look like a whole one.
-      - name: Offer them for download
-        if: failure() && steps.pictures.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pictures-linux
-          path: |
-            apps/web/e2e/pictures/linux
-            packages/ui/test/pictures/linux
-          retention-days: 7
-
-  # Apart from the other gates, so that they do not wait for each other, and nothing else takes the
-  # processor away while the browser is measured (DEC-56).
-  lighthouse:
-    name: Lighthouse
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # Takes the pnpm version from "packageManager" in package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - run: pnpm --filter @gaffyard/ui exec playwright install --with-deps chromium
-
-      - run: pnpm lighthouse
-
-  # The one status that `main` requires. It is red unless both jobs are green, also when one of them was
-  # skipped or cancelled.
-  check:
-    name: Check
-    if: always()
-    needs: [gates, lighthouse]
+  plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+      measurement: ${{ steps.plan.outputs.measurement }}
     steps:
-      - env:
-          GATES: ${{ needs.gates.result }}
-          LIGHTHOUSE: ${{ needs.lighthouse.result }}
-        run: test "$GATES" = success && test "$LIGHTHOUSE" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: |
+          echo "jobs=$(jq -c '[range(1; .jobs + 1)]' tooling/measurement.json)" >> "$GITHUB_OUTPUT"
+          echo "measurement=$(jq -c .measurement tooling/measurement.json)" >> "$GITHUB_OUTPUT"
+  measure:
+    name: Measure ${{ matrix.job }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    env:
+      NEXT_PUBLIC_SITE_URL: http://localhost:3300
+      DEFAULT_TENANT: northlight
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gaffyard/ui exec playwright install --with-deps chromium
+      - name: Build and measure
+        env:
+          MEASUREMENT: ${{ needs.plan.outputs.measurement }}
+          MEASUREMENT_FILE: ${{ github.workspace }}/out/measurement.jsonl
+        run: |
+          mkdir -p out
+          pnpm exec turbo run build 2>&1 | tee out/build.log || true
+          cd apps/web
+          timeout 65m node ../../tooling/measure-host-speed.ts 2>&1 | tee ../../out/measure.log || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: measurement-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.job }}
+          path: out
+          if-no-files-found: warn
+          retention-days: 14
