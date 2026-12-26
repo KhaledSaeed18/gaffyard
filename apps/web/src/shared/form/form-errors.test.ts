@@ -24,5 +24,5 @@ it('takes the errors of the fields from the API, also with a code that is newer 
     },
   });
   expect(apiFieldErrors(error)).toEqual({ fields: { name: 'taken', city: 'invalid' } });
-  expect(apiFieldErrors(new ApiError('internal_error'))).toBeNull();
+  expect(apiFieldErrors(new ApiError('internal_error'))).toEqual({ fields: {} });
 });

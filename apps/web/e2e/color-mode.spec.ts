@@ -3,6 +3,7 @@ import {
   choose,
   collectProblems,
   expectHydrated,
+  holdBackScripts,
   northlight,
   refuseStorage,
   sahra,
@@ -52,22 +53,6 @@ async function recordFrames(page: Page) {
     requestAnimationFrame(record);
     // A `template` is never painted. React leaves one where the browser has to add the query.
   }, `${modeSwitch}, ${announcer}, script, template`);
-}
-/**
- * Holds back every script, so the page is what the static HTML and its inline script make of it. Then
- * they arrive one after another, as on a slow network: React starts while some are still missing.
- */
-async function holdBackScripts(page: Page) {
-  const { promise: scriptsAllowed, resolve: allowScripts } = Promise.withResolvers<void>();
-  let count = 0;
-  await page.route('**/*.js*', async (route) => {
-    count += 1;
-    const position = count;
-    await scriptsAllowed;
-    await new Promise((resolve) => setTimeout(resolve, position * 60));
-    await route.continue();
-  });
-  return allowScripts;
 }
 
 const recordedFrames = (page: Page) =>

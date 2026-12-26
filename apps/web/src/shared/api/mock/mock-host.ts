@@ -1,3 +1,4 @@
+import { ApiError } from '../api-error';
 import type { MockTenant } from './mock-tenant';
 
 interface MockWorker {
@@ -10,6 +11,8 @@ export const isMockApiInBrowser = process.env.NEXT_PUBLIC_MOCK_API_HOST !== 'rou
 
 const running = Promise.withResolvers<MockWorker>();
 let start: Promise<void> | undefined;
+/** Another tab has replaced the database, because it has another version of the app. */
+let isOutdated = false;
 
 /**
  * Starts the mock API in this page once, however often it is called: React Strict Mode does it twice.
@@ -28,18 +31,28 @@ async function launch(tenant: MockTenant): Promise<void> {
   // code for the server, so its build would fail (DEC-23).
   if (process.env.NEXT_PUBLIC_MOCK_API_HOST !== 'route-handler' && typeof window !== 'undefined') {
     const { startMockWorker } = await import('./mock-worker');
-    running.resolve(await startMockWorker(tenant));
+    const onReplaced = () => {
+      isOutdated = true;
+    };
+    running.resolve(await startMockWorker(tenant, onReplaced));
   }
 }
 
-/** Requests wait for this, so none gets past the worker to the server. The UI does not wait. */
+/**
+ * Requests wait for this, so none gets past the worker to the server. The UI does not wait. Fails when
+ * nothing but a reload helps.
+ */
 export async function mockApiReady(): Promise<void> {
   if (isMockApiInBrowser) {
     await running.promise;
+    if (isOutdated) {
+      throw new ApiError('page_outdated');
+    }
   }
 }
 
 export async function resetMockApi(): Promise<void> {
+  await mockApiReady();
   const { reset } = await running.promise;
   await reset();
 }

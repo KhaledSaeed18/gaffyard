@@ -7,10 +7,13 @@ import type { Problem } from '@gaffyard/contracts/problem';
  */
 export function problemResponse(
   code: ApiProblemCode,
-  fieldErrors?: Problem['fieldErrors'],
+  {
+    fieldErrors,
+    correlationId = crypto.randomUUID(),
+  }: Pick<Partial<Problem>, 'fieldErrors' | 'correlationId'> = {},
 ): Response {
   const problem = apiProblem(code, {
-    correlationId: crypto.randomUUID(),
+    correlationId,
     ...(fieldErrors && { fieldErrors }),
   });
   return Response.json(problem, {

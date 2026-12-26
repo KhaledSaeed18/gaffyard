@@ -27,7 +27,10 @@ export function isOpenOn(openingHours: OpeningHours, day: Weekday): boolean {
   return openingHours[day] !== null;
 }
 
-/** Two names with the same key are the same name. A database needs it for a unique index. */
+/**
+ * Two names with the same key are the same name. A database needs it for a unique index, and a search
+ * looks for the key of what was typed in the keys of the names.
+ */
 export function nameKey(name: string): string {
   return name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 }

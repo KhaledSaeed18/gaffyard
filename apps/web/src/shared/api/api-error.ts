@@ -2,10 +2,10 @@ import type { ApiProblemCode } from '@gaffyard/contracts/error-code';
 import type { Problem } from '@gaffyard/contracts/problem';
 
 /**
- * A code of the contract, or what the client finds out by itself: that no answer of the API came, or one
- * that is not in the contract.
+ * A code of the contract, or what the client finds out by itself: that no answer of the API came, that
+ * it is not in the contract, or that this page is older than the data and has to be loaded again.
  */
-export type ApiErrorCode = ApiProblemCode | 'network_error' | 'unexpected_answer';
+export type ApiErrorCode = ApiProblemCode | 'network_error' | 'unexpected_answer' | 'page_outdated';
 
 interface ApiErrorDetails {
   readonly fieldErrors?: Problem['fieldErrors'];

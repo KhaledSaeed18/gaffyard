@@ -12,8 +12,14 @@ const tolerance = 2000;
  * shown at once is not among them, although every visitor downloads it. So this counts what a browser
  * really gets, on the pages that Lighthouse measures, while nobody touches the page. And on the overview
  * of the back office, whose side bar links to pages with data: their code must not come ahead (DEC-45).
+ *
+ * Not on the pages of the Locations. They load their dialogs and the mock API on purpose after the page,
+ * and no budget has those (doc 05, section 11).
  */
-for (const name of [...Object.keys(lighthouseSettings.pages), 'northlight/en/admin']) {
+const pages = Object.keys(lighthouseSettings.pages).filter(
+  (name) => !name.includes('/admin/locations'),
+);
+for (const name of [...pages, 'northlight/en/admin']) {
   test(`${name} loads no more scripts than its budget`, async ({ page }) => {
     const [slug, locale, ...area] = name.split('/');
     const site = sites.find((known) => known.tenant.slug === slug && known.locale === locale);

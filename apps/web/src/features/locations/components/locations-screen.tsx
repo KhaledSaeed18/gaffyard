@@ -2,29 +2,28 @@
 
 import { Button } from '@astryxdesign/core/Button';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
-import { useAnnounce } from '@astryxdesign/core/hooks';
-import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { VStack } from '@astryxdesign/core/Stack';
-import type { Location, LocationId } from '@gaffyard/contracts/location';
+import type { Location } from '@gaffyard/contracts/location';
 import type { Permission } from '@gaffyard/contracts/permission';
 import { DataTable } from '@gaffyard/ui/DataTable';
-import { LoadingState } from '@gaffyard/ui/LoadingState';
 import { PageHeader } from '@gaffyard/ui/PageHeader';
 import { useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { debounce, useQueryStates } from 'nuqs';
-import { type RefObject, useEffect, useRef } from 'react';
-import { useErrorText } from '@/shared/api/use-error-text';
+import { type RefObject, Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { useErrorRetry, useErrorText } from '@/shared/api/use-error-text';
 import { can } from '@/shared/auth/can';
+import { useDeleteDialog } from '@/shared/delete/use-delete-dialog';
 import { usePageLocale } from '@/shared/i18n/use-page-locale';
 import { localePath, routes } from '@/shared/lib/routes';
-import { useDebouncedValue } from '@/shared/lib/use-debounced-value';
+import { useCountAnnouncement } from '@/shared/list/use-count-announcement';
+import { useCursorPages } from '@/shared/list/use-cursor-pages';
+import { useFocusAfterRemoval } from '@/shared/list/use-focus-after-removal';
+import { useSettledView } from '@/shared/list/use-settled-view';
 import { locationQueries, pageSize } from '../api/location-queries';
-import { isPageKnown, locationListParams, trailTo } from '../model/location-list-params';
-import { fromTableSort, toTableSort } from '../model/table-sort';
-import { LocationFilters } from './location-filters';
-import { useDeleteDialog } from './use-delete-dialog';
+import { locationListParams, locationTableSort } from '../model/location-list-params';
+import { LocationFilters, type LocationFiltersValue } from './location-filters';
 import { useLocationColumns } from './use-location-columns';
 
 /** Loaded after the page, but not with the first press: a dialog that is there knows where to return the focus. */
@@ -39,196 +38,175 @@ interface LocationsScreenProps {
 }
 
 /**
- * The list of locations. Everything the visitor chose is in the URL. Changing the order or a filter
- * goes to the first page, because a cursor belongs to one list.
+ * The list of locations. The server renders the title and the filters. Only the table waits for the
+ * address, which the browser alone knows, and it is the only part inside `Suspense`: React replaces what
+ * is in there when it starts, and a title that is painted again counts as painted late (DEC-56).
  */
 export function LocationsScreen({ permissions }: LocationsScreenProps) {
-  const t = useTranslations('locations');
-  const errorText = useErrorText();
+  const t = useTranslations('locations.list');
   const locale = usePageLocale();
-  const [view, setView] = useQueryStates(locationListParams, { history: 'push' });
-  const search = useDebouncedValue(view.search);
-  const { openOn, sort, trail } = view;
-  // The list on show is still the one of the search before.
-  const isSettling = search !== view.search;
-  const query = useQuery({
-    ...locationQueries.list({ search, openOn, sort, cursor: trail.at(-1) ?? null }),
-    // After Back, the cursor is that of the new search already.
-    enabled: !(isSettling && trail.length > 0),
-  });
-  const { data, error, isPlaceholderData } = query;
-  const isRefreshing = isPlaceholderData || isSettling;
-  const deletion = useDeleteDialog();
-  const columns = useLocationColumns({ permissions, onDelete: deletion.open });
   const title = useRef<HTMLHeadingElement>(null);
-  const onRemoval = useFocusAfterRemoval(data?.items, title);
-  useCountAnnouncement(isPlaceholderData ? undefined : data?.total);
-
-  const page = trail.length + 1;
-  const nextCursor = data?.nextCursor ?? null;
-  const goToFirstPage = () => {
-    setView({ trail: null });
-    title.current?.focus();
-  };
-  const goToPage = (next: number) => {
-    if (next < page) {
-      setView({ trail: trail.slice(0, -1) });
-    } else if (nextCursor !== null) {
-      setView({ trail: trailTo(nextCursor, trail) });
-    }
-  };
-
-  const retry =
-    error?.code === 'invalid_cursor'
-      ? { label: t('list.firstPage'), onRetry: goToFirstPage }
-      : { label: t('retry'), onRetry: () => query.refetch(), isPending: query.isFetching };
-  const failure = error
-    ? {
-        title: t(data ? 'list.refreshError' : 'list.loadError'),
-        description: errorText(error),
-        retry,
-      }
-    : undefined;
-
+  const [filters, setFilters] = useState<LocationFiltersValue | null>(null);
   return (
     <VStack gap={4}>
       <PageHeader
         ref={title}
-        title={t('list.title')}
+        title={t('title')}
         actions={
           can(permissions, 'location.create') && (
             <Button
-              label={t('list.add')}
+              label={t('add')}
               variant="primary"
               href={localePath(locale, routes.newLocation)}
             />
           )
         }
       />
-      <LocationFilters
-        search={view.search}
-        openOn={openOn}
-        onSearchChange={(value) =>
-          // One step back leaves the search, and not one letter of it.
-          setView(
-            { search: value, trail: null },
-            { history: 'replace', limitUrlUpdates: debounce(300) },
-          )
+      <LocationFilters filters={filters} />
+      <Suspense fallback={<LoadingTable permissions={permissions} />}>
+        <LocationsTable permissions={permissions} title={title} onFiltersChange={setFilters} />
+      </Suspense>
+    </VStack>
+  );
+}
+
+/** What the server sends. As high as the first page, so that nothing moves when the rows come. */
+function LoadingTable({ permissions }: LocationsScreenProps) {
+  const t = useTranslations('locations.list');
+  const columns = useLocationColumns({ permissions, onDelete: () => undefined });
+  return (
+    <DataTable
+      label={t('title')}
+      columns={columns}
+      rows={undefined}
+      getRowId={({ id }) => id}
+      loadingLabel={t('loading')}
+      emptyState={<EmptyState title={t('empty')} headingLevel={2} />}
+      sorting={{
+        sort: locationTableSort.toTable(locationListParams.sort.defaultValue),
+        onChange: () => undefined,
+      }}
+      pagination={{ page: 1, pageSize, hasMore: false, onPageChange: () => undefined }}
+    />
+  );
+}
+
+interface LocationsTableProps extends LocationsScreenProps {
+  readonly title: RefObject<HTMLHeadingElement | null>;
+  /** The filters are above `Suspense`, and what is in the address is known only here. */
+  readonly onFiltersChange: (filters: LocationFiltersValue) => void;
+}
+
+/**
+ * Everything the visitor chose is in the URL. Changing the order or a filter goes to the first page,
+ * because a cursor belongs to one list.
+ */
+function LocationsTable({ permissions, title, onFiltersChange }: LocationsTableProps) {
+  const t = useTranslations('locations');
+  const errorText = useErrorText();
+  const errorRetry = useErrorRetry();
+  const [chosen, setChosen] = useQueryStates(locationListParams, { history: 'push' });
+  // Before the browser paints, so that a letter is in the field as soon as it is typed.
+  useLayoutEffect(() => {
+    onFiltersChange({
+      search: chosen.search,
+      openOn: chosen.openOn,
+      onSearchChange: (search) =>
+        // One step back leaves the search, and not one letter of it.
+        setChosen({ search, trail: null }, { history: 'replace', limitUrlUpdates: debounce(300) }),
+      onOpenOnChange: (openOn) => setChosen({ openOn, trail: null }),
+    });
+  }, [chosen.search, chosen.openOn, onFiltersChange, setChosen]);
+
+  const { view, isSettling } = useSettledView(chosen);
+  const { search, openOn, sort, trail } = view;
+  const query = useQuery(
+    locationQueries.list({ search, openOn, sort, cursor: trail.at(-1) ?? null }),
+  );
+  const { data, error, isPlaceholderData } = query;
+  // The list on show is still the one before the last change.
+  const isRefreshing = isPlaceholderData || isSettling;
+  const deletion = useDeleteDialog<Location>();
+  const columns = useLocationColumns({ permissions, onDelete: deletion.open });
+  const onRemoval = useFocusAfterRemoval(data?.items, title);
+  const total = isPlaceholderData ? undefined : data?.total;
+  useCountAnnouncement(total === undefined ? '' : t('list.count', { count: total }));
+  const { isBeyondEnd, pagination } = useCursorPages({
+    pageSize,
+    trail,
+    setTrail: (next, options) => setChosen({ trail: next }, options),
+    answer: data,
+    isCurrent: !isRefreshing && !error,
+  });
+
+  const retry =
+    error?.code === 'invalid_cursor'
+      ? {
+          label: t('list.firstPage'),
+          onRetry: () => {
+            setChosen({ trail: null });
+            title.current?.focus();
+          },
         }
-        onOpenOnChange={(day) => setView({ openOn: day, trail: null })}
-      />
+      : { label: t('retry'), onRetry: () => query.refetch(), isPending: query.isFetching };
+  const failure = error
+    ? {
+        title: t(data ? 'list.refreshError' : 'list.loadError'),
+        description: errorText(error),
+        retry: errorRetry(error, retry),
+      }
+    : undefined;
+  // An empty list says why it is empty, which the list before the new filters cannot know.
+  const isUnexplained = data?.items.length === 0 && (isRefreshing || isBeyondEnd);
+
+  return (
+    <>
       <DataTable
         label={t('list.title')}
         columns={columns}
-        // An empty list says why it is empty, which the list before the new filters cannot know.
-        rows={isRefreshing && data?.items.length === 0 ? undefined : data?.items}
+        rows={isUnexplained ? undefined : data?.items}
         getRowId={({ id }) => id}
         loadingLabel={t('list.loading')}
         isRefreshing={isRefreshing && data !== undefined}
         emptyState={
           <NoLocations
-            isFiltered={view.search.trim() !== '' || openOn !== null}
-            isLaterPage={page > 1}
+            isFiltered={search.trim() !== '' || openOn !== null}
             onClear={() => {
-              setView(null);
+              // The order stays: it hides nothing.
+              setChosen({ search: null, openOn: null, trail: null });
               title.current?.focus();
             }}
-            onFirstPage={goToFirstPage}
           />
         }
         error={failure}
         sorting={{
-          sort: toTableSort(sort),
+          sort: locationTableSort.toTable(sort),
           // Without an order in the URL, the list is in the order of the API.
-          onChange: (next) => setView({ sort: next ? fromTableSort(next) : null, trail: null }),
+          onChange: (next) => setChosen({ sort: locationTableSort.fromTable(next), trail: null }),
         }}
-        pagination={{
-          page,
-          pageSize,
-          hasMore: nextCursor !== null,
-          totalItems: isPageKnown(trail) ? data?.total : undefined,
-          onPageChange: goToPage,
-        }}
+        pagination={pagination}
       />
       <DeleteLocationDialog {...deletion.dialog} isOptimistic onOptimisticRemoval={onRemoval} />
-    </VStack>
+    </>
   );
-}
-
-/**
- * The menu that opened the dialog goes with its row, and the browser would start at the top again. So the
- * title gets the focus as soon as the row is gone, and keeps it when the row comes back (rule I5).
- */
-function useFocusAfterRemoval(
-  items: readonly Pick<Location, 'id'>[] | undefined,
-  title: RefObject<HTMLHeadingElement | null>,
-) {
-  const removed = useRef<LocationId>(null);
-  useEffect(() => {
-    if (removed.current && !items?.some(({ id }) => id === removed.current)) {
-      removed.current = null;
-      title.current?.focus();
-    }
-  }, [items, title]);
-  return (id: LocationId) => {
-    removed.current = id;
-  };
-}
-
-/** Tells a screen reader what a filter found. The first count is on the page it has just opened. */
-function useCountAnnouncement(total: number | undefined) {
-  const t = useTranslations('locations');
-  const announce = useAnnounce({ hasReplace: true });
-  const message = total === undefined ? '' : t('list.count', { count: total });
-  useEffect(() => {
-    if (message !== '') {
-      announce(message);
-    }
-  }, [announce, message]);
 }
 
 function NoLocations({
   isFiltered,
-  isLaterPage,
   onClear,
-  onFirstPage,
 }: {
   readonly isFiltered: boolean;
-  readonly isLaterPage: boolean;
   readonly onClear: () => void;
-  readonly onFirstPage: () => void;
 }) {
-  const t = useTranslations('locations');
-  const tError = useTranslations('apiErrors');
-  if (isLaterPage) {
-    // Its last row was deleted.
-    return (
-      <EmptyState
-        title={tError('invalid_cursor')}
-        headingLevel={2}
-        actions={<Button label={t('list.firstPage')} onClick={onFirstPage} />}
-      />
-    );
-  }
+  const t = useTranslations('locations.list');
   return isFiltered ? (
     <EmptyState
-      title={t('list.noMatch')}
-      description={t('list.noMatchDescription')}
+      title={t('noMatch')}
+      description={t('noMatchDescription')}
       headingLevel={2}
-      actions={<Button label={t('list.clearFilters')} onClick={onClear} />}
+      actions={<Button label={t('clearFilters')} onClick={onClear} />}
     />
   ) : (
-    <EmptyState title={t('list.empty')} description={t('list.emptyDescription')} headingLevel={2} />
-  );
-}
-
-/** Shown by the server too, until the browser has the address and the data. */
-export function LocationsSkeleton() {
-  const t = useTranslations('locations.list');
-  return (
-    <LoadingState label={t('loading')}>
-      <Skeleton width="40%" height={32} />
-      <Skeleton height={400} index={1} />
-    </LoadingState>
+    <EmptyState title={t('empty')} description={t('emptyDescription')} headingLevel={2} />
   );
 }

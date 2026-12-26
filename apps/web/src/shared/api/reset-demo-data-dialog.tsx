@@ -44,7 +44,12 @@ export function ResetDemoDataDialog(props: ResetDemoDataDialogProps) {
   return (
     <AlertDialog
       isOpen={isOpen}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        // What is on its way cannot be taken back, so the dialog stays until it is over.
+        if (!isPending) {
+          onOpenChange(next);
+        }
+      }}
       title={texts.title}
       description={texts.description}
       actionLabel={texts.action}

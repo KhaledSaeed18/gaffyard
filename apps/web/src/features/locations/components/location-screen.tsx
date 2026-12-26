@@ -16,11 +16,11 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
 import { can } from '@/shared/auth/can';
+import { useDeleteDialog } from '@/shared/delete/use-delete-dialog';
 import { usePageLocale } from '@/shared/i18n/use-page-locale';
 import { useTenantTimeZone } from '@/shared/i18n/use-tenant-time-zone';
 import { localePath, routes } from '@/shared/lib/routes';
 import { LocationLoader } from './location-loader';
-import { useDeleteDialog } from './use-delete-dialog';
 
 /** Loaded after the page, but not with the first press: a dialog that is there knows where to return the focus. */
 const DeleteLocationDialog = dynamic(
@@ -55,7 +55,7 @@ function LocationDetails({
   const timeZone = useTenantTimeZone();
   const locale = usePageLocale();
   const router = useRouter();
-  const deletion = useDeleteDialog();
+  const deletion = useDeleteDialog<Location>();
   const { id, name, address, openingHours, prepBays, createdAt, updatedAt } = location;
   const { street, city, region, postalCode } = address;
   const addressLines = Object.entries({ street, city, region, postalCode }).filter(

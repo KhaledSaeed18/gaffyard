@@ -32,7 +32,7 @@ test('the scripts for the browser contain no data of a tenant', () => {
 
 /**
  * No catalogue is part of the budget (DEC-39). A feature with client components gets its texts with the
- * page, in one language (DEC-46).
+ * page, in one language (DEC-45).
  */
 test('the scripts for the browser contain no message catalogue', () => {
   const scripts = clientScripts();

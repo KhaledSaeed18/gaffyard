@@ -14,7 +14,25 @@ export function useErrorText(): (error: ApiError) => string {
     const { code, correlationId } =
       error instanceof ApiError ? error : new ApiError('internal_error', { cause: error });
     return code === 'internal_error' && correlationId !== undefined
-      ? `${t(code)} ${t('reference', { id: correlationId })}`
+      ? t('internalErrorWithReference', { id: correlationId })
       : t(code);
   };
+}
+
+interface Retry {
+  readonly label: string;
+  readonly onRetry: () => void;
+  readonly isPending?: boolean;
+}
+
+/**
+ * The button below an error. It is the one that is given, unless no request of this page can work any
+ * more: then it loads the page again.
+ */
+export function useErrorRetry(): (error: ApiError, retry: Retry) => Retry {
+  const t = useTranslations('apiErrors');
+  return (error, retry) =>
+    error.code === 'page_outdated'
+      ? { label: t('reload'), onRetry: () => window.location.reload() }
+      : retry;
 }

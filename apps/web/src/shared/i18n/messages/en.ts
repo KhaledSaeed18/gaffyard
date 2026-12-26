@@ -69,7 +69,7 @@ export const en = {
     startFailure: {
       title: 'The demo data did not load',
       description:
-        'This demo keeps its data in your browser with a service worker, which did not start. Private windows and some browser settings block it. Try again, or use a version of the demo that keeps its data on the server.',
+        'This demo keeps its data in your browser with a service worker, which did not start. Private windows and some browser settings block it. Allow it or open a normal window, then try again.',
       retry: 'Try again',
     },
     reset: {
@@ -96,9 +96,12 @@ export const en = {
     validation_failed: 'Some fields need your attention.',
     rate_limited: 'Too many requests in a short time. Wait a moment and try again.',
     internal_error: 'Something went wrong on our side. Try again in a moment.',
+    internalErrorWithReference:
+      'Something went wrong on our side. Try again in a moment. Reference: {id}',
     network_error: 'We could not reach the server. Check your connection and try again.',
+    page_outdated: 'A newer version of this app is open in another tab. Reload this page to go on.',
+    reload: 'Reload the page',
     unexpected_answer: 'We received an answer that we could not read.',
-    reference: 'Reference: {id}',
   },
   fieldErrors: {
     required: 'Enter a value.',
@@ -111,6 +114,16 @@ export const en = {
     closes_before_opens: 'Choose a closing time after the opening time.',
     taken: 'This is already in use. Choose another one.',
     invalid: 'Enter a valid value.',
+  },
+  form: {
+    cancel: 'Cancel',
+    reload: 'Load the latest version',
+    reloadDescription: 'The latest version takes the place of what you entered on this page.',
+    reloadFailed: 'The latest version did not load. {reason}',
+    discardTitle: 'Discard your changes?',
+    discardDescription: 'What you entered on this page will be lost.',
+    discard: 'Discard changes',
+    keepEditing: 'Keep editing',
   },
   locations: {
     list: {
@@ -175,15 +188,7 @@ export const en = {
       closes: 'Closes on {day}',
       create: 'Add location',
       save: 'Save changes',
-      cancel: 'Cancel',
       saveError: 'The location was not saved',
-      reload: 'Load the latest version',
-      reloadDescription: 'The latest version takes the place of what you entered on this page.',
-      reloadFailed: 'The latest version did not load. {reason}',
-      discardTitle: 'Discard your changes?',
-      discardDescription: 'What you entered on this page will be lost.',
-      discard: 'Discard changes',
-      keepEditing: 'Keep editing',
     },
     remove: {
       action: 'Delete',

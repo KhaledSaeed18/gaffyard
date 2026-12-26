@@ -38,7 +38,8 @@ export interface Store {
   reset(): Promise<void>;
 }
 
-const rowSchemas: { readonly [Name in TableName]: z.ZodType<Tables[Name]> } = {
+/** Exported for the test that asks for a new version of a stored database when one of them changes. */
+export const rowSchemas: { readonly [Name in TableName]: z.ZodType<Tables[Name]> } = {
   locations: locationSchema,
 };
 

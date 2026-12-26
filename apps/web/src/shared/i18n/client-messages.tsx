@@ -6,7 +6,7 @@ import { MessagesProvider } from './messages-provider';
 type Messages = ReturnType<typeof intlConfig>['messages'];
 
 interface ClientMessagesProps {
-  /** Only what the client components below need, because each visitor loads these texts (DEC-46). */
+  /** Only what the client components below need, because each visitor loads these texts (DEC-45). */
   readonly namespaces: readonly (keyof Messages)[];
   readonly children: ReactNode;
 }

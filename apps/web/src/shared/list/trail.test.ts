@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { isPageKnown, trailTo } from './location-list-params';
+import { isPageKnown, parseAsTrail, trailTo } from './trail';
 
 it('keeps the way back to the first page', () => {
   expect(trailTo('b', ['a'])).toEqual(['a', 'b']);
@@ -15,4 +15,12 @@ it('forgets the oldest page when it gets too long', () => {
   expect(isPageKnown(trail)).toBe(false);
   expect(trail.at(0)).toBe('page191');
   expect(trail.at(-1)).toBe('page200');
+});
+
+it.each([
+  [',', []],
+  [',,,', []],
+  ['a,,b,', ['a', 'b']],
+])('leaves out what is no cursor: %s', (text, trail) => {
+  expect(parseAsTrail.parse(text)).toEqual(trail);
 });

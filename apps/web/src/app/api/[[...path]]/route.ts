@@ -1,7 +1,7 @@
 import { problemResponse } from '@gaffyard/mock-api/problem-response';
 
 /**
- * Every path below `/api/` without a route of its own. Without this file it would reach the page
+ * Every path below `/api`, and `/api` itself, without a route of its own. Without this file it would reach the page
  * `[tenant]/[locale]`, whose 404 Next.js stores for each path (DEC-34). For the same reason there is
  * no `generateStaticParams` here.
  *
@@ -10,7 +10,7 @@ import { problemResponse } from '@gaffyard/mock-api/problem-response';
  */
 async function answer(
   request: Request,
-  { params }: RouteContext<'/api/[...path]'>,
+  { params }: RouteContext<'/api/[[...path]]'>,
 ): Promise<Response> {
   // Reading them makes the response belong to one request, so it is never prerendered.
   await params;

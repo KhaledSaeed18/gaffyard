@@ -115,6 +115,20 @@ for (const { host, malformed, kind, families } of cases) {
   });
 }
 
+/** It has no slash at its end, so the rule for the paths below it does not cover it. */
+test('the address of the API itself is an unknown path like any below it', async ({ request }) => {
+  const before = await traces();
+  for (const { host } of hosts) {
+    for (const url of ['/api', '/api?first', '/api/unknown']) {
+      const response = await request.get(`${origin}${url}`, { headers: { host }, maxRedirects: 0 });
+      expect(response.status(), url).toBe(404);
+      expect(response.headers()['cache-control'], url).toBe('no-store');
+      expect(await response.json(), url).toMatchObject({ code: 'route_not_found' });
+    }
+  }
+  expect(await traces()).toEqual(before);
+});
+
 /** An old stylesheet name, which gets the current CSS. */
 const staleName = (index: number) =>
   `/api/tenant-theme/sahra.ar-${index.toString(16).padStart(12, '0')}.css`;

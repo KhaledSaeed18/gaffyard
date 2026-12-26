@@ -1,6 +1,5 @@
 import { globSync } from 'node:fs';
 import path from 'node:path';
-import { locationIdSchema } from '@gaffyard/contracts/location';
 import { describe, expect, it } from 'vitest';
 import { navigation, otherAreas } from '@/shared/shell/areas';
 import { addressIn, localePath, pagePathOf, routes } from './routes';
@@ -47,9 +46,9 @@ const pages = globSync('**/page.tsx', { cwd: app })
   .map((folders) => `/${folders.join('/')}`.replace(/\[[^\]]+\]/g, '[]'));
 
 it('has a page for every route, and a route for every page', () => {
-  const id = locationIdSchema.parse('loc_example');
   const known = Object.values(routes).map((entry) =>
-    typeof entry === 'string' ? entry : entry(id).replace(id, '[]'),
+    // Whatever kind of id it takes, so a route of another feature needs no change here.
+    typeof entry === 'string' ? entry : String(Reflect.apply(entry, undefined, ['[]'])),
   );
   expect(pages.toSorted()).toEqual(known.toSorted());
 });

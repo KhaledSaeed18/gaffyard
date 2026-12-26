@@ -1,8 +1,10 @@
-import { expect, it, vi } from 'vitest';
+import { expectAccessible } from '@gaffyard/ui/test/expect-accessible';
+import { Activity } from 'react';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { demoPermissions } from '@/shared/api/mock/demo-permissions';
 import { createQueryClient } from '@/shared/api/query-client';
-import { expectAccessible } from '@/shared/testing/expect-accessible';
 import { setMockBehaviour } from '@/shared/testing/set-mock-behaviour';
 import { TestApp } from '@/shared/testing/test-app';
 import { toast } from '@/shared/testing/toast';
@@ -11,6 +13,10 @@ import { LocationScreen } from './location-screen';
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
+
+beforeEach(() => {
+  router.push.mockClear();
+});
 
 async function burbank() {
   const view = { search: 'burbank', openOn: null, sort: 'name', cursor: null } as const;
@@ -38,18 +44,67 @@ it('shows a location with its times in the zone of the tenant', async () => {
 
 it('waits for the answer when it deletes, then opens the list', async () => {
   const { id } = await burbank();
+  const client = createQueryClient();
   const screen = await render(
-    <TestApp>
+    <TestApp client={client}>
       <LocationScreen locationId={id} permissions={demoPermissions} />
     </TestApp>,
   );
   await screen.getByRole('button', { name: 'Delete' }).click();
+  const send = vi.spyOn(window, 'fetch');
+  onTestFinished(() => send.mockRestore());
   await screen.getByRole('button', { name: 'Delete location' }).click();
   await expect.poll(() => router.push.mock.calls).toEqual([['/en/admin/locations']]);
-  // The next page needs a moment. Until then this one shows what it had, and not that it is gone.
   await expect.element(toast('Burbank Main was deleted.')).toBeVisible();
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  // The next page needs a moment. Until then this one shows what it had, and not that it is gone. So the
+  // answer is out of date by now, and nobody has asked for a new one.
+  const { queryKey } = locationQueries.detail(id);
+  expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+  expect(send.mock.calls.map(([, init]) => init?.method)).toEqual(['DELETE']);
   await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Burbank Main');
+});
+
+/** Opens the question on a page that can be left, and confirms it while the API is slow. */
+async function deleteSlowly() {
+  const { id } = await burbank();
+  const page = (mode: 'visible' | 'hidden') => (
+    <TestApp>
+      <Activity mode={mode}>
+        <LocationScreen locationId={id} permissions={demoPermissions} />
+      </Activity>
+    </TestApp>
+  );
+  const screen = await render(page('visible'));
+  await screen.getByRole('button', { name: 'Delete' }).click();
+  setMockBehaviour({ latencyMs: 600 });
+  await screen.getByRole('button', { name: 'Delete location' }).click();
+  return {
+    screen,
+    dialog: screen.getByRole('alertdialog'),
+    leave: () => screen.rerender(page('hidden')),
+    comeBack: () => screen.rerender(page('visible')),
+  };
+}
+
+it('keeps the question open while it deletes', async () => {
+  const { dialog } = await deleteSlowly();
+  await userEvent.keyboard('{Escape}');
+  await dialog.getByRole('button', { name: 'Keep location' }).click();
+  await expect.element(dialog).toBeVisible();
+  await expect.element(toast('Burbank Main was deleted.')).toBeVisible();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(router.push).toHaveBeenCalledOnce();
+});
+
+it('leaves a visitor alone who has gone on before the answer came', async () => {
+  const { screen, leave, comeBack } = await deleteSlowly();
+  await leave();
+  await expect.element(toast('Burbank Main was deleted.')).toBeVisible();
+  expect(router.push).not.toHaveBeenCalled();
+  // Back on the page, its title goes away with the focus.
+  await comeBack();
+  const title = screen.getByRole('heading', { level: 1, name: 'Location not found' });
+  await expect.element(title).toHaveFocus();
 });
 
 it('shows a record that is older than the rules of the form', async () => {

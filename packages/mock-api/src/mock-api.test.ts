@@ -149,6 +149,7 @@ describe('the list', () => {
     const page = await list('?filter[search]=BURB');
     expect(page.items.map(({ name }) => name)).toEqual(['Burbank Main']);
     expect((await list('?filter[search]=los%20angeles')).total).toBeGreaterThan(3);
+    expect((await list('?filter[search]=los%20%20Angeles')).total).toBeGreaterThan(3);
     expect(await list('?filter[search]=nowhere')).toEqual({
       items: [],
       nextCursor: null,
@@ -375,8 +376,24 @@ describe('the server', () => {
       locations: seed.locations.map((location) => ({ ...location, prepBays: 0.5 })),
     });
     const { send } = start({ store: drifted });
-    await expectProblem(await send('GET', '/api/v1/locations'), 500, 'internal_error');
-    expect(log).toHaveBeenCalledOnce();
+    const answer = await send('GET', '/api/v1/locations');
+    const { correlationId } = await expectProblem(answer, 500, 'internal_error');
+    // The visitor sees this id, and support looks for it in the log.
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      `listLocations failed (${correlationId})`,
+      expect.any(Error),
+    );
+  });
+
+  it('finds a name however it was typed, as it refuses it when it is taken', async () => {
+    const { send, list } = start();
+    const composed = 'Café Studio';
+    const typed = 'cafe\u0301  studio';
+    await send('POST', '/api/v1/locations', { ...input, name: composed });
+    const found = await list(`?filter[search]=${encodeURIComponent(typed)}`);
+    expect(found.items.map(({ name }) => name)).toEqual([composed]);
+    const again = await send('POST', '/api/v1/locations', { ...input, name: typed });
+    await expectProblem(again, 409, 'location_name_taken');
   });
 
   it('goes back to the seed on a reset', async () => {

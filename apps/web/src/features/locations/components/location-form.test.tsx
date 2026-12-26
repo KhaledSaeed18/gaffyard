@@ -1,10 +1,11 @@
 import type { Location } from '@gaffyard/contracts/location';
+import { expectAccessible } from '@gaffyard/ui/test/expect-accessible';
+import { Activity, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { demoPermissions } from '@/shared/api/mock/demo-permissions';
 import { createQueryClient } from '@/shared/api/query-client';
-import { expectAccessible } from '@/shared/testing/expect-accessible';
 import { setMockBehaviour } from '@/shared/testing/set-mock-behaviour';
 import { TestApp } from '@/shared/testing/test-app';
 import { toast } from '@/shared/testing/toast';
@@ -26,6 +27,21 @@ async function firstLocation(): Promise<Location> {
     throw new Error('The seed has no Burbank');
   }
   return location;
+}
+
+/** Next.js hides a page that was left in this way, and keeps its state. */
+async function renderAsPage(children: ReactNode) {
+  const page = (mode: 'visible' | 'hidden') => (
+    <TestApp>
+      <Activity mode={mode}>{children}</Activity>
+    </TestApp>
+  );
+  const screen = await render(page('visible'));
+  return {
+    screen,
+    leave: () => screen.rerender(page('hidden')),
+    comeBack: () => screen.rerender(page('visible')),
+  };
 }
 
 /** Whether the browser would ask before it closes the page. */
@@ -131,6 +147,59 @@ describe('a new location', () => {
     send.mockRestore();
     expect(posts).toHaveLength(1);
     expect(router.push).toHaveBeenCalledOnce();
+  });
+
+  it('cannot be given up while it is being saved', async () => {
+    const { screen, fillIn, submit } = await renderForm();
+    await fillIn();
+    setMockBehaviour({ latencyMs: 600 });
+    await submit.click();
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    await expect.element(cancel).toHaveAttribute('aria-disabled', 'true');
+    cancel.element().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await expect.element(toast('Riverside was added.')).toBeVisible();
+    expect(screen.getByRole('alertdialog').elements()).toEqual([]);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/loc_'));
+  });
+
+  it('leaves a visitor alone who has gone on, and starts anew', async () => {
+    const { screen, leave, comeBack } = await renderAsPage(
+      <CreateLocationScreen permissions={demoPermissions} />,
+    );
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await name.fill('Riverside');
+    await screen.getByRole('textbox', { name: 'Street' }).fill('5 Market Row');
+    await screen.getByRole('textbox', { name: 'City' }).fill('Riverside');
+    setMockBehaviour({ latencyMs: 600 });
+    await screen.getByRole('button', { name: 'Add location' }).click();
+    await leave();
+    await expect.element(toast('Riverside was added.')).toBeVisible();
+    expect(router.push).not.toHaveBeenCalled();
+    await comeBack();
+    await expect.element(name).toHaveValue('');
+    // The next draft is safe again.
+    await name.fill('Draft');
+    await leave();
+    await comeBack();
+    await expect.element(name).toHaveValue('Draft');
+  });
+
+  it('tells a visitor who has gone on that it was not saved, and keeps the text', async () => {
+    const { screen, leave, comeBack } = await renderAsPage(
+      <CreateLocationScreen permissions={demoPermissions} />,
+    );
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await name.fill('Riverside');
+    await screen.getByRole('textbox', { name: 'Street' }).fill('5 Market Row');
+    await screen.getByRole('textbox', { name: 'City' }).fill('Riverside');
+    setMockBehaviour({ latencyMs: 600, failures: { createLocation: 'forbidden' } });
+    await screen.getByRole('button', { name: 'Add location' }).click();
+    await leave();
+    await expect.element(toast('The location was not saved')).toBeVisible();
+    await comeBack();
+    await expect.element(name).toHaveValue('Riverside');
+    const alert = screen.getByRole('alert').filter({ hasText: 'The location was not saved' });
+    await expect.element(alert).toBeVisible();
   });
 
   it.each([
@@ -288,6 +357,50 @@ describe('a change of a location', () => {
     await expect.element(toast(/^The latest version did not load\. You do not have/)).toBeVisible();
     await expect.element(question).not.toBeInTheDocument();
     await expect.element(city).toHaveValue('Glendale');
+  });
+
+  /** Opened a moment ago, so the answer still counts as current. Then somebody else changes the record. */
+  async function renderOutdated() {
+    const location = await firstLocation();
+    const client = createQueryClient();
+    client.setQueryData(locationQueries.detail(location.id).queryKey, location);
+    const { id: _id, tenantId: _tenant, version: _version, ...input } = location;
+    const { mutationFn } = locationMutations.update(location);
+    await mutationFn?.(
+      { ...input, name: 'Burbank North', prepBays: 42 },
+      { client: createQueryClient(), meta: undefined },
+    );
+    setMockBehaviour({ latencyMs: 400 });
+    const screen = await render(
+      <TestApp client={client}>
+        <EditLocationScreen locationId={location.id} permissions={demoPermissions} />
+      </TestApp>,
+    );
+    const prepBays = screen.getByRole('spinbutton', { name: 'Prep bays' });
+    await expect.element(prepBays).toHaveValue(String(location.prepBays));
+    return { client, screen, prepBays, save: screen.getByRole('button', { name: 'Save changes' }) };
+  }
+
+  it('starts from the version of now while nothing was typed', async () => {
+    const { screen, prepBays, save } = await renderOutdated();
+    await expect.element(prepBays).toHaveValue('42');
+    await expect
+      .element(screen.getByRole('heading', { level: 1 }))
+      .toHaveTextContent('Edit Burbank North');
+    await prepBays.fill('7');
+    await save.click();
+    await expect.element(toast('Burbank North was saved.')).toBeVisible();
+  });
+
+  it('keeps what was typed before the version of now came', async () => {
+    const { client, screen, prepBays, save } = await renderOutdated();
+    await prepBays.fill('7');
+    // The number is not in the form yet: this input reports it when it loses the focus.
+    await expect.poll(() => client.isFetching()).toBe(0);
+    await expect.element(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Burbank Main');
+    await save.click();
+    await expect.element(screen.getByText(/Someone else changed this record/)).toBeVisible();
+    await expect.element(prepBays).toHaveValue('7');
   });
 
   it('is no form for a visitor who may only read', async () => {

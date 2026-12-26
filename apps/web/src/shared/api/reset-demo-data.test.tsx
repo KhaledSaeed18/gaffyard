@@ -1,8 +1,8 @@
 import { tenantIdSchema } from '@gaffyard/contracts/tenant';
+import { expectAccessible } from '@gaffyard/ui/test/expect-accessible';
 import { expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
-import { expectAccessible } from '@/shared/testing/expect-accessible';
 import { TestApp } from '@/shared/testing/test-app';
 import { toast } from '@/shared/testing/toast';
 import { ResetDemoData } from './reset-demo-data';

@@ -10,6 +10,7 @@
     "./Money": "./src/Money.tsx",
     "./PageHeader": "./src/PageHeader.tsx",
     "./StatusBadge": "./src/StatusBadge.tsx",
+    "./test/expect-accessible": "./test/expect-accessible.ts",
     "./templates/data-table-showcase": "./templates/data-table-showcase.tsx",
     "./templates/data-table-states": "./templates/data-table-states.tsx",
     "./templates/error-state-showcase": "./templates/error-state-showcase.tsx",

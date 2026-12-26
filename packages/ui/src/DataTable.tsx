@@ -66,8 +66,12 @@ export interface DataTableProps<Row, SortKey extends string = never> {
         /** Counted from 1. */
         readonly page: number;
         readonly pageSize: number;
+        /** Whether the server sent a cursor for the page after this one. */
         readonly hasMore: boolean;
-        /** Rows on all pages, when the server knows it. */
+        /**
+         * Rows on all pages, when the server knows it. For the text `11–20 of 27` only, which is left out
+         * when it cannot be true.
+         */
         readonly totalItems?: number | undefined;
         /** Gets the page before or the page after. Not called while rows load. */
         readonly onPageChange: (page: number) => void;
@@ -79,6 +83,25 @@ export interface DataTableProps<Row, SortKey extends string = never> {
 interface TableItem<Row> extends Record<string, unknown> {
   readonly id: string;
   readonly row?: Row;
+}
+
+type Paging = NonNullable<DataTableProps<never>['pagination']>;
+
+/**
+ * Whether the page number, the rows and the total can be true together. A cursor stays at its row when
+ * rows in front of it come or go, so the third page can start at row 17. Nobody knows where it is then:
+ * the cursor says whether there is a next page, and no text says which rows these are. Old rows belong
+ * to another page than the number, and nobody can press a button meanwhile.
+ */
+function isInPlace({ page, pageSize, hasMore, totalItems }: Paging, rows: number, isBusy: boolean) {
+  if (totalItems === undefined) {
+    return true;
+  }
+  const before = (page - 1) * pageSize;
+  if (isBusy) {
+    return before < totalItems;
+  }
+  return hasMore ? before + pageSize < totalItems : before + rows === totalItems;
 }
 
 /** About as wide as a longer word with the padding of a cell, so that words stay in one piece. */
@@ -128,7 +151,8 @@ export function DataTable<Row, SortKey extends string = never>({
   const items: TableItem<Row>[] = rows
     ? rows.map((row) => ({ id: getRowId(row), row }))
     : placeholders(pagination?.pageSize ?? defaultPlaceholders);
-  const totalItems = pagination?.totalItems;
+  const isKnownPlace = pagination ? isInPlace(pagination, rows?.length ?? 0, isBusy) : false;
+  const totalItems = isKnownPlace ? pagination?.totalItems : undefined;
   return (
     <VStack gap={3} role="group" aria-label={label} {...keptFocus}>
       {error ? <ErrorState {...error} /> : null}
@@ -160,7 +184,7 @@ export function DataTable<Row, SortKey extends string = never>({
             )}
             emptyState={emptyState}
             {...(sorting ? { plugins: { sortable } } : {})}
-            {...(pagination
+            {...(pagination && isKnownPlace
               ? { rowIndexStart: (pagination.page - 1) * pagination.pageSize + 1 }
               : {})}
             {...(totalItems === undefined ? {} : { rowCount: totalItems })}
@@ -175,6 +199,7 @@ export function DataTable<Row, SortKey extends string = never>({
           pageSize={pagination.pageSize}
           onChange={pagination.onPageChange}
           isDisabled={isBusy}
+          // With a total, Astryx decides by it whether there is a next page. Both agree here.
           {...(totalItems === undefined ? { hasMore: pagination.hasMore } : { totalItems })}
         />
       ) : null}

@@ -85,7 +85,7 @@ describe('proxy', () => {
     ['/', true],
     ['/en', true],
     ['/en/orders', true],
-    ['/api', true],
+    ['/api', false],
     ['/apiary', true],
     ['/_nextbook', true],
     ['/favicon.icon', true],

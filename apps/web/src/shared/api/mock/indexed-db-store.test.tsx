@@ -1,7 +1,7 @@
 import { tenantIdSchema } from '@gaffyard/contracts/tenant';
 import { createSeed } from '@gaffyard/mock-api/seed';
-import { afterEach, describe, expect, it } from 'vitest';
-import { openIndexedDbStore } from './indexed-db-store';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { openIndexedDbStore, schemaVersion } from './indexed-db-store';
 
 const seed = createSeed({ id: tenantIdSchema.parse('ten_store'), defaultLocale: 'en' });
 const name = 'gy-store-test';
@@ -39,6 +39,22 @@ describe('openIndexedDbStore', () => {
     );
     const seen = await Promise.all(changes);
     expect(new Set(seen).size).toBe(20);
+  });
+
+  it('starts again when the app has gone back to an earlier version', async () => {
+    const newer = indexedDB.open(name, schemaVersion + 1);
+    newer.onupgradeneeded = () => newer.result.createObjectStore('of_the_future');
+    await expect.poll(() => newer.readyState).toBe('done');
+    const onReplaced = vi.fn();
+    newer.result.onversionchange = () => newer.result.close();
+    const store = await openIndexedDbStore(name, seed, onReplaced);
+    expect((await store.read('locations')).size).toBe(total);
+    expect(onReplaced).not.toHaveBeenCalled();
+
+    const later = indexedDB.open(name, schemaVersion + 1);
+    await expect.poll(() => later.readyState).toBe('done');
+    later.result.close();
+    expect(onReplaced).toHaveBeenCalledOnce();
   });
 
   it('writes nothing when the decision throws', async () => {

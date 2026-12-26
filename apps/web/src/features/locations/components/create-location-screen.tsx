@@ -36,17 +36,11 @@ function CreateLocation() {
       submitLabel={t('form.create')}
       defaultValues={newLocation}
       save={create.mutateAsync}
-      error={create.error}
       onSaved={({ id, name }) => {
-        visit.finish();
         showToast({ body: t('created', { name }) });
-        router.push(localePath(locale, routes.location(id)));
+        visit.finish(() => router.push(localePath(locale, routes.location(id))));
       }}
-      onCancel={() => {
-        visit.finish();
-        create.reset();
-        router.push(localePath(locale, routes.locations));
-      }}
+      onCancel={() => visit.finish(() => router.push(localePath(locale, routes.locations)))}
     />
   );
 }

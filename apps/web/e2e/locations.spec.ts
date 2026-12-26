@@ -1,6 +1,14 @@
 import { createRequire } from 'node:module';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { choose, collectProblems, expectHydrated, northlight, refuseStorage, sahra } from './sites';
+import {
+  choose,
+  collectProblems,
+  expectHydrated,
+  holdBackScripts,
+  northlight,
+  refuseStorage,
+  sahra,
+} from './sites';
 
 declare global {
   interface Window {
@@ -78,8 +86,12 @@ const sites = [
   { ...arabic, tenant: local.sahra, existing: 'القوز الرئيسي', total: 26 },
 ] as const;
 
-/** The mock API then answers as a slow network does. */
-const slow = JSON.stringify({ latencyMs: 1000 });
+/** From the next request on, the mock API answers as a slow network does. */
+const slowDown = (page: Page, latencyMs = 1000) =>
+  page.evaluate(
+    (behaviour) => sessionStorage.setItem('gy-mock-behaviour', behaviour),
+    JSON.stringify({ latencyMs }),
+  );
 
 const list = `${local.northlight.origin}/en/admin/locations`;
 
@@ -286,7 +298,7 @@ test('the focus goes to the title of each page, also when it comes with the data
   await expectTitle('Locations');
   await expect(sideBar.locator('[aria-current="page"]')).toHaveText('Locations');
   // The next page waits for its data, and until then it has no title.
-  await page.evaluate((behaviour) => sessionStorage.setItem('gy-mock-behaviour', behaviour), slow);
+  await slowDown(page);
   await rows(page).first().press('Enter');
   await expect(page.getByRole('main')).toBeFocused();
   await expectTitle('Anaheim');
@@ -313,7 +325,7 @@ test('the focus goes to the title of each page, also when it comes with the data
 test('a visitor who has gone on before the data came keeps the focus', async ({ page }) => {
   await page.goto(list);
   await expect(rows(page)).toHaveCount(10);
-  await page.evaluate((behaviour) => sessionStorage.setItem('gy-mock-behaviour', behaviour), slow);
+  await slowDown(page);
   await rows(page).first().press('Enter');
   await expect(page.getByRole('main')).toBeFocused();
   const link = page.getByRole('navigation').getByRole('link', { name: 'Overview' });
@@ -665,10 +677,142 @@ test('the worker script is served as it is, for every host', async ({ request })
   }
 });
 
-test('the list hydrates and the server sends its loading state', async ({ page, request }) => {
-  const html = await (await request.get('/en/admin/locations')).text();
-  expect(html).toContain('Loading locations');
-  expect(html).toContain('noindex');
-  await page.goto(list);
-  await expectHydrated(page);
+for (const site of [sites[0], sites[2]]) {
+  const locations = `${site.tenant.origin}/${site.locale}/admin/locations`;
+
+  test(`the server sends the title and the filters of the list, in ${site.locale}`, async ({
+    page,
+  }) => {
+    const allowScripts = await holdBackScripts(page, 0);
+    await page.goto(locations, { waitUntil: 'commit' });
+    const title = page.getByRole('heading', { level: 1 });
+    await expect(title).toHaveText(site.list);
+    await expect(page.getByRole('link', { name: site.add })).toBeVisible();
+    // Without the address nobody knows what is in it, so a text would be thrown away.
+    const search = page.getByRole('searchbox', { name: site.search });
+    await expect(search).toBeDisabled();
+    await expect(page.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    const before = await title.elementHandle();
+    const box = await title.boundingBox();
+
+    allowScripts();
+    await expect(rows(page)).toHaveCount(10);
+    // React keeps the title. One that it replaced would be painted a second time.
+    expect(await title.evaluate((now, first) => now === first, before)).toBe(true);
+    expect(await title.boundingBox()).toEqual(box);
+    await expect(search).toBeEnabled();
+  });
+
+  test(`nothing typed before React starts is lost or sent, in ${site.locale}`, async ({ page }) => {
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      if (request.isNavigationRequest()) {
+        requests.push(`${request.method()} ${request.url()}`);
+      }
+    });
+    const allowScripts = await holdBackScripts(page, 0);
+    await page.goto(`${locations}/new`, { waitUntil: 'commit' });
+    const name = page.getByRole('textbox', { name: site.name });
+    await expect(name).toBeVisible();
+    await expect(name).toBeDisabled();
+    await expect(page.getByRole('button', { name: site.create })).toBeDisabled();
+    const box = await name.boundingBox();
+    await name.click({ force: true });
+    await page.keyboard.type('Riverside');
+    await page.keyboard.press('Enter');
+    await expect(name).toHaveValue('');
+    // Even a browser that sent it would not write the fields into the address.
+    expect(await page.locator('form').getAttribute('method')).toBe('post');
+
+    allowScripts();
+    await expect(name).toBeEnabled();
+    expect(await name.boundingBox()).toEqual(box);
+    await name.fill('Riverside');
+    await expect(name).toHaveValue('Riverside');
+    expect(requests).toEqual([`GET ${locations}/new`]);
+    await expect(page).toHaveURL(`${locations}/new`);
+  });
+}
+
+test.describe('leaving before the answer', () => {
+  const sideBar = (page: Page) => page.getByRole('navigation', { name: 'Back office' });
+  const title = (page: Page) => page.locator('h1:visible');
+
+  /** From the list, so that there is a page to go back to. */
+  async function saveSlowly(page: Page) {
+    await page.goto(list);
+    await page.getByRole('main').getByRole('link', { name: 'Add location' }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill('Aardvark Yard');
+    await page.getByRole('textbox', { name: 'Street' }).fill('5 Market Row');
+    await page.getByRole('textbox', { name: 'City' }).fill('Riverside');
+    await slowDown(page, 2000);
+    await page.getByRole('button', { name: 'Add location' }).click();
+    await expect(page.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  }
+
+  for (const [way, leave, address, heading] of [
+    ['Back', (page: Page) => page.goBack(), list, 'Locations'],
+    [
+      'the side bar',
+      (page: Page) => sideBar(page).getByRole('link', { name: 'Overview' }).click(),
+      `${local.northlight.origin}/en/admin`,
+      'Back office',
+    ],
+  ] as const) {
+    test(`by ${way} stays where the visitor went, and the form is new`, async ({ page }) => {
+      await saveSlowly(page);
+      await leave(page);
+      await expect(title(page)).toHaveText(heading);
+      const focused = await page.evaluateHandle(() => document.activeElement);
+      await expect(toast(page)).toContainText('Aardvark Yard was added.');
+      await expect(page).toHaveURL(address);
+      await expect(title(page)).toHaveText(heading);
+      expect(await focused.evaluate((element) => element === document.activeElement)).toBe(true);
+
+      await page.evaluate(() => sessionStorage.clear());
+      await sideBar(page).getByRole('link', { name: 'Locations' }).click();
+      await expect(rows(page).first()).toHaveText('Aardvark Yard');
+      const add = page.getByRole('main').getByRole('link', { name: 'Add location' });
+      await add.click();
+      const name = page.getByRole('textbox', { name: 'Name' });
+      await expect(name).toHaveValue('');
+      await name.fill('Draft');
+      await sideBar(page).getByRole('link', { name: 'Locations' }).click();
+      await expect(title(page)).toHaveText('Locations');
+      await add.click();
+      await expect(name).toHaveValue('Draft');
+    });
+  }
+
+  test('stays where the visitor went while a location is deleted', async ({ page }) => {
+    await page.goto(list);
+    await rows(page).first().click();
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await slowDown(page, 2000);
+    const dialog = page.getByRole('alertdialog');
+    await dialog.getByRole('button', { name: 'Delete location' }).click();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    // The page behind the dialog is inert, so only the browser itself leads away.
+    await page.goBack();
+    await expect(title(page)).toHaveText('Locations');
+    await page.evaluate(() => sessionStorage.clear());
+    await sideBar(page).getByRole('link', { name: 'Overview' }).click();
+    await expect(title(page)).toHaveText('Back office');
+    await expect(toast(page)).toContainText('Anaheim was deleted.');
+    await expect(page).toHaveURL(`${local.northlight.origin}/en/admin`);
+    await page.goBack();
+    await expect(rows(page).first()).toHaveText('Burbank Main');
+  });
+
+  test('a page whose location is gone starts at its title', async ({ page }) => {
+    await page.goto(list);
+    await rows(page).first().click();
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: 'Delete location' }).click();
+    await expect(title(page)).toHaveText('Locations');
+    await page.goBack();
+    await expect(title(page)).toHaveText('Location not found');
+    await expect(title(page)).toBeFocused();
+  });
 });

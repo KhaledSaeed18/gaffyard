@@ -73,10 +73,11 @@ async function answer(
     return await route.answer(request, params);
   } catch (error) {
     if (error instanceof ApiProblem) {
-      return problemResponse(error.code, error.fieldErrors);
+      return problemResponse(error.code, { fieldErrors: error.fieldErrors });
     }
-    // As on a real server, the client learns only the correlation id.
-    console.error(`${route.name} failed`, error);
-    return problemResponse('internal_error');
+    // As on a real server, the client learns only the id, and the log has the rest under the same id.
+    const correlationId = crypto.randomUUID();
+    console.error(`${route.name} failed (${correlationId})`, error);
+    return problemResponse('internal_error', { correlationId });
   }
 }

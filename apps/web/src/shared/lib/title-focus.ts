@@ -57,3 +57,16 @@ export function useFocusAfterRetry(hasFailed: boolean): () => void {
     hasRetried.current = true;
   };
 }
+
+/**
+ * For a page that takes away what it showed and has another title in its place, such as "not found" for a
+ * record that was deleted in the meantime. The focus is lost with the old title. A visitor who is
+ * somewhere else on the page stays there.
+ */
+export function useFocusAfterReplacement(isReplaced: boolean): void {
+  useEffect(() => {
+    if (isReplaced && document.activeElement === document.body) {
+      focusTitle();
+    }
+  }, [isReplaced]);
+}

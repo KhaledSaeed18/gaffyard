@@ -10,9 +10,21 @@ export const schemaVersion = 2;
  * Keeps the records in IndexedDB, so they survive a reload and all tabs see the same ones. Every request
  * reads them again, and a change is one transaction: the browser lets no other tab write in between, so
  * two tabs cannot undo each other's work or take the same name (DEC-23).
+ *
+ * `onReplaced` runs when a tab with another version of the app takes the database over. Every request
+ * of this page fails from then on.
  */
-export async function openIndexedDbStore(name: string, seed: Seed): Promise<Store> {
-  const database = await open(name, seed);
+export async function openIndexedDbStore(
+  name: string,
+  seed: Seed,
+  onReplaced: () => void = () => undefined,
+): Promise<Store> {
+  const database = await openOrReplace(name, seed);
+  database.onversionchange = () => {
+    // Without this, the other tab would wait for this one.
+    database.close();
+    onReplaced();
+  };
   return {
     read: async (table) => {
       const rows = database.transaction(table).objectStore(table).getAll();
@@ -45,7 +57,23 @@ export async function openIndexedDbStore(name: string, seed: Seed): Promise<Stor
   };
 }
 
-async function open(name: string, seed: Seed): Promise<IDBDatabase> {
+/**
+ * A browser never opens a database with a lower version. That happens after the app has gone back to an
+ * earlier version, and this code does not know what is in there, so it starts again from the seed.
+ */
+async function openOrReplace(name: string, seed: Seed): Promise<IDBDatabase> {
+  try {
+    return await open(name, seed);
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'VersionError')) {
+      throw error;
+    }
+    await resultOf(indexedDB.deleteDatabase(name));
+    return open(name, seed);
+  }
+}
+
+function open(name: string, seed: Seed): Promise<IDBDatabase> {
   const request = indexedDB.open(name, schemaVersion);
   request.onupgradeneeded = () => {
     const { result: database, transaction } = request;
@@ -60,10 +88,7 @@ async function open(name: string, seed: Seed): Promise<IDBDatabase> {
       fill(transaction, seed);
     }
   };
-  const database = await resultOf(request);
-  // Lets a tab with a newer version of the app upgrade. This one gets errors until it is reloaded.
-  database.onversionchange = () => database.close();
-  return database;
+  return resultOf(request);
 }
 
 function fill(transaction: IDBTransaction, seed: Seed): void {

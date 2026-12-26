@@ -1,4 +1,3 @@
-import '@gaffyard/contracts/zod-setup';
 import {
   type Location,
   type LocationListQuery,
@@ -6,14 +5,17 @@ import {
   type LocationSort,
   locationEndpoints,
   locationIdSchema,
-  locationSorts,
 } from '@gaffyard/contracts/location';
-import { weekdaySchema } from '@gaffyard/contracts/opening-hours';
 import type { Tenant } from '@gaffyard/contracts/tenant';
 import { type UtcTimestamp, utcTimestampSchema } from '@gaffyard/contracts/timestamp';
-import { canDeleteLocation, isLocationNameTaken, isOpenOn } from '@gaffyard/domain/location';
-import { z } from 'zod';
+import {
+  canDeleteLocation,
+  isLocationNameTaken,
+  isOpenOn,
+  nameKey,
+} from '@gaffyard/domain/location';
 import { newIdBody } from './new-id.ts';
+import { pageOf } from './paging.ts';
 import { ApiProblem, implement, type Route } from './route.ts';
 import type { Rows, Store } from './store.ts';
 
@@ -100,47 +102,28 @@ function toTimestamp(moment: Date): UtcTimestamp {
   return utcTimestampSchema.parse(moment.toISOString());
 }
 
-/**
- * The list a cursor belongs to, then the place of a row in it: its sort value and its id, which is
- * unique. A page starts after it, also when that row itself is gone.
- */
-const cursorSchema = z.tuple([
-  z.enum(locationSorts),
-  z.string(),
-  weekdaySchema.nullable(),
-  z.union([z.string(), z.number()]),
-  z.string(),
-]);
-
 function page(
   locations: readonly Location[],
   query: LocationListQuery,
   locale: string,
 ): LocationPage {
-  const { limit, cursor, sort, 'filter[search]': search, 'filter[openOn]': day } = query;
-  const contains = (text: string) =>
-    !search || text.toLocaleLowerCase(locale).includes(search.toLocaleLowerCase(locale));
-  const compare = comparator(sort, locale);
-  const rows = locations
-    .filter(
+  const { limit, cursor, sort, 'filter[search]': search = '', 'filter[openOn]': day } = query;
+  // As two names are compared, so a name that is refused as taken is also found.
+  const wanted = nameKey(search);
+  const contains = (text: string) => nameKey(text).includes(wanted);
+  return pageOf({
+    rows: locations.filter(
       ({ name, address, openingHours }) =>
         (contains(name) || contains(address.city)) && (!day || isOpenOn(openingHours, day)),
-    )
-    .map((location): Position => [sortValue(location, sort), location.id, location])
-    .toSorted(compare);
-  const place = cursor === undefined ? undefined : readCursor(cursor, query);
-  const following = place ? rows.filter((row) => compare(row, place) > 0) : rows;
-  const items = following.slice(0, limit);
-  const last = items.at(-1);
-  return {
-    items: items.map(([, , location]) => location),
-    nextCursor: last && following.length > limit ? writeCursor(query, last) : null,
-    total: rows.length,
-  };
+    ),
+    sort,
+    sortValue: (location) => sortValue(location, sort),
+    filters: [search, day ?? null],
+    limit,
+    cursor,
+    locale,
+  });
 }
-
-type Position = readonly [value: string | number, id: string, location: Location];
-type Place = readonly [value: string | number, id: string, ...rest: unknown[]];
 
 function sortValue(location: Location, sort: LocationSort): string | number {
   switch (sort) {
@@ -156,61 +139,5 @@ function sortValue(location: Location, sort: LocationSort): string | number {
     case 'updatedAt':
     case '-updatedAt':
       return location.updatedAt;
-  }
-}
-
-/** By the sort value, in the alphabet of the tenant, then by the id. */
-function comparator(sort: LocationSort, locale: string) {
-  const direction = sort.startsWith('-') ? -1 : 1;
-  return ([a, aId]: Place, [b, bId]: Place): number => {
-    const order =
-      typeof a === 'number' && typeof b === 'number'
-        ? a - b
-        : String(a).localeCompare(String(b), locale, { numeric: true });
-    return order === 0 ? compareIds(aId, bId) : direction * order;
-  };
-}
-
-function compareIds(a: string, b: string): number {
-  if (a === b) {
-    return 0;
-  }
-  return a < b ? -1 : 1;
-}
-
-type List = Pick<LocationListQuery, 'sort' | 'filter[search]' | 'filter[openOn]'>;
-
-const listOf = (list: List) =>
-  [list.sort, list['filter[search]'] ?? '', list['filter[openOn]'] ?? null] as const;
-
-function writeCursor(list: List, [value, id]: Place): string {
-  // `btoa` takes Latin letters only, and a name can have any.
-  const bytes = new TextEncoder().encode(JSON.stringify([...listOf(list), value, id]));
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replaceAll('=', '');
-}
-
-function readCursor(cursor: string, list: List): Place {
-  const position = cursorSchema.safeParse(decodeCursor(cursor));
-  if (!position.success) {
-    throw new ApiProblem('invalid_cursor');
-  }
-  const [sort, search, day, value, id] = position.data;
-  // A cursor of another list would point to an unrelated place in this one.
-  if ([sort, search, day].some((part, index) => part !== listOf(list)[index])) {
-    throw new ApiProblem('invalid_cursor');
-  }
-  return [value, id];
-}
-
-function decodeCursor(cursor: string): unknown {
-  try {
-    const text = atob(cursor.replaceAll('-', '+').replaceAll('_', '/'));
-    const bytes = Uint8Array.from(text, (letter) => letter.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    return undefined;
   }
 }

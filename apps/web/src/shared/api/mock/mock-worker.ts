@@ -4,12 +4,10 @@ import { createMockApi } from '@gaffyard/mock-api/mock-api';
 import { createSeed } from '@gaffyard/mock-api/seed';
 import { setupWorker } from 'msw/browser';
 import { http } from 'msw/http';
+import { behaviourKey } from './behaviour-key';
 import { demoPermissions } from './demo-permissions';
 import { openIndexedDbStore } from './indexed-db-store';
 import type { MockTenant } from './mock-tenant';
-
-/** Where a test or a developer writes a `MockBehaviour` as JSON. It holds for one tab. */
-const behaviourKey = 'gy-mock-behaviour';
 
 const startTimeoutMs = 15_000;
 
@@ -20,12 +18,14 @@ const startTimeoutMs = 15_000;
  * It can be called again after a failure: MSW has one connection to the worker, and a new `setupWorker`
  * takes it over, so no request is handled twice.
  */
-export async function startMockWorker(tenant: MockTenant) {
+export async function startMockWorker(tenant: MockTenant, onReplaced: () => void) {
   // MSW would replace `fetch` instead, which is another host.
   if (!('serviceWorker' in navigator)) {
     throw new Error('This browser gives the page no service workers');
   }
-  const store = await inTime(openIndexedDbStore(`gy-mock-${tenant.slug}`, createSeed(tenant)));
+  const store = await inTime(
+    openIndexedDbStore(`gy-mock-${tenant.slug}`, createSeed(tenant), onReplaced),
+  );
   const api = createMockApi({
     tenant,
     store,

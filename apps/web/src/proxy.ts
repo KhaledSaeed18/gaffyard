@@ -52,5 +52,5 @@ export const config = {
   // through here: past the proxy it would reach `[tenant]/[locale]`, whose 404 Next.js stores for each
   // path (DEC-34).
   // Next.js reads this at build time, so it is one literal.
-  matcher: '/((?!_next/static/|_next/image$|api/|favicon\\.ico$|mockServiceWorker\\.js$).*)',
+  matcher: '/((?!_next/static/|_next/image$|api$|api/|favicon\\.ico$|mockServiceWorker\\.js$).*)',
 };

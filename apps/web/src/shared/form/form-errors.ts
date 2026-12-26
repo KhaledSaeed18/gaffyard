@@ -20,10 +20,12 @@ export function schemaErrors(schema: z.ZodType, value: unknown): FormErrors | nu
 /** To take back what the API said about the last try. */
 export const noFieldErrors: FormErrors = { fields: {} };
 
-/** The errors that the API found in single fields, or null when the problem is another one. */
-export function apiFieldErrors({ fieldErrors }: ApiError): FormErrors | null {
-  const fields = firstCodes(fieldErrors);
-  return Object.keys(fields).length > 0 ? { fields } : null;
+/**
+ * The errors that the API found in single fields. It can also name one that the form does not have, such
+ * as the version of the record.
+ */
+export function apiFieldErrors({ fieldErrors }: ApiError): FormErrors {
+  return { fields: firstCodes(fieldErrors) };
 }
 
 function firstCodes(fieldErrors: ApiError['fieldErrors']): FormErrors['fields'] {

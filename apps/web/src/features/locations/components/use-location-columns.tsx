@@ -3,7 +3,7 @@ import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { pixel, proportional } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { Timestamp } from '@astryxdesign/core/Timestamp';
-import type { Location } from '@gaffyard/contracts/location';
+import type { Location, LocationSort } from '@gaffyard/contracts/location';
 import type { Permission } from '@gaffyard/contracts/permission';
 import type { DataTableColumn } from '@gaffyard/ui/DataTable';
 import { useRouter } from 'next/navigation';
@@ -12,7 +12,7 @@ import { can } from '@/shared/auth/can';
 import { usePageLocale } from '@/shared/i18n/use-page-locale';
 import { useTenantTimeZone } from '@/shared/i18n/use-tenant-time-zone';
 import { localePath, routes } from '@/shared/lib/routes';
-import type { LocationSortKey } from '../model/table-sort';
+import type { SortKey } from '@/shared/list/table-sort';
 
 interface LocationColumnsOptions {
   readonly permissions: readonly Permission[];
@@ -23,7 +23,7 @@ interface LocationColumnsOptions {
 export function useLocationColumns({
   permissions,
   onDelete,
-}: LocationColumnsOptions): readonly DataTableColumn<Location, LocationSortKey>[] {
+}: LocationColumnsOptions): readonly DataTableColumn<Location, SortKey<LocationSort>>[] {
   const t = useTranslations('locations');
   const format = useFormatter();
   const timeZone = useTenantTimeZone();

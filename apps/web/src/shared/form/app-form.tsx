@@ -20,7 +20,7 @@ export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: { TextField, NumberField, TimeField },
-  formComponents: { SubmitButton },
+  formComponents: {},
 });
 
 type BoundProps = 'value' | 'onChange' | 'onBlur' | 'status' | 'htmlName';
@@ -97,7 +97,7 @@ function TimeField(props: Omit<TimeInputProps, BoundProps | 'hasClear' | 'hasSec
 }
 
 /** Shows that the form is being sent, and cannot be pressed again until that is over (rule F3). */
-function SubmitButton({ label }: { readonly label: string }) {
+export function SubmitButton({ label }: { readonly label: string }) {
   const form = useFormContext();
   return (
     <form.Subscribe selector={({ isSubmitting }) => isSubmitting}>

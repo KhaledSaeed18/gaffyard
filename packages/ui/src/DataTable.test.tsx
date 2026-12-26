@@ -182,6 +182,34 @@ describe('DataTable', () => {
     });
 
     it.each([
+      ['rows in front of it are gone', { page: 2, hasMore: true, totalItems: 4 }, true],
+      ['rows in front of it are new', { page: 3, hasMore: false, totalItems: 9 }, false],
+      ['every row is gone', { page: 3, hasMore: false, totalItems: 3 }, false],
+    ])('goes by the cursor and names no place when %s', async (_, numbers, canGoOn) => {
+      const screen = await renderInTheme(
+        <DataTable {...table} pagination={{ ...pagination, ...numbers }} />,
+      );
+      await expect.element(button(screen, 'Go to previous page')).toBeVisible();
+      expect(screen.getByRole('navigation').element().textContent).toBe('');
+      expect(screen.getByRole('table').element().hasAttribute('aria-rowcount')).toBe(false);
+      expect(screen.getByRole('row').nth(1).element().hasAttribute('aria-rowindex')).toBe(false);
+      button(screen, 'Go to next page')
+        .element()
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(onPageChange.mock.calls).toEqual(canGoOn ? [[3]] : []);
+    });
+
+    it('keeps the count while the rows of another page are still there', async () => {
+      const last = { ...pagination, page: 5, hasMore: false, totalItems: 9 };
+      const screen = await renderInTheme(
+        <DataTable {...table} isRefreshing pagination={{ ...last, hasMore: true }} />,
+      );
+      await expect.element(screen.getByRole('navigation')).toHaveTextContent('9–9 of 9');
+      await screen.rerender(<DataTable {...table} rows={rows.slice(0, 1)} pagination={last} />);
+      await expect.element(screen.getByRole('navigation')).toHaveTextContent('9–9 of 9');
+    });
+
+    it.each([
       ['forward to the last page', 'Go to next page', { page: 3, hasMore: false }],
       ['back to the first page', 'Go to previous page', { page: 1, hasMore: true }],
       ['back to the only page left', 'Go to previous page', { page: 1, hasMore: false }],

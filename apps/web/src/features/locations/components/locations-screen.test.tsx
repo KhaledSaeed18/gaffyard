@@ -1,15 +1,15 @@
-import { locationSorts } from '@gaffyard/contracts/location';
+import { type Location, type LocationPage, locationSorts } from '@gaffyard/contracts/location';
 import type { Permission } from '@gaffyard/contracts/permission';
-import { describe, expect, it, vi } from 'vitest';
+import { expectAccessible } from '@gaffyard/ui/test/expect-accessible';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { demoPermissions } from '@/shared/api/mock/demo-permissions';
 import { createQueryClient } from '@/shared/api/query-client';
-import { expectAccessible } from '@/shared/testing/expect-accessible';
 import { setMockBehaviour } from '@/shared/testing/set-mock-behaviour';
 import { TestApp } from '@/shared/testing/test-app';
 import { toast } from '@/shared/testing/toast';
-import { locationQueries } from '../api/location-queries';
+import { locationMutations, locationQueries } from '../api/location-queries';
 import { LocationsScreen } from './locations-screen';
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
@@ -46,6 +46,32 @@ async function renderList({ search = '', permissions = demoPermissions, client }
   return { screen, names, count, urlOf: () => new URLSearchParams(query) };
 }
 
+type Row = Pick<Location, 'id' | 'version' | 'name'>;
+
+/** From the first page to the last, by name, with the cursor of the page after each. */
+async function pagesByName() {
+  const client = createQueryClient();
+  const pages: LocationPage[] = [];
+  let cursor: string | null = null;
+  do {
+    const view = { search: '', openOn: null, sort: 'name', cursor } as const;
+    const page: LocationPage = await client.fetchQuery(locationQueries.list(view));
+    pages.push(page);
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  return pages;
+}
+
+const everyLocation = async () => (await pagesByName()).flatMap(({ items }) => items);
+
+/** As another tab does it. This one learns of it with its next request. */
+async function deleteElsewhere(rows: readonly Row[]) {
+  const context = { client: createQueryClient(), meta: undefined };
+  for (const row of rows) {
+    await locationMutations.remove().mutationFn?.(row, context);
+  }
+}
+
 const emptyPage = { items: [], nextCursor: null, total: 0 };
 
 describe('the states of the list', () => {
@@ -70,7 +96,7 @@ describe('the states of the list', () => {
 
   it('says that nothing matches, and clears the filters', async () => {
     const { screen, names, urlOf, count } = await renderList({
-      search: '?search=nowhere&openOn=monday',
+      search: '?search=nowhere&openOn=monday&sort=-city',
     });
     await expect.element(screen.getByRole('heading', { name: 'No locations match' })).toBeVisible();
     setMockBehaviour({ latencyMs: 400 });
@@ -80,7 +106,8 @@ describe('the states of the list', () => {
     expect(screen.getByRole('heading', { name: 'No locations yet' }).elements()).toEqual([]);
     await expect.element(count(27)).toBeVisible();
     expect(names()).toHaveLength(10);
-    expect(urlOf().size).toBe(0);
+    // The order hides nothing, so it stays.
+    expect([...urlOf()]).toEqual([['sort', '-city']]);
     // The button is gone, so the focus is where the list starts.
     await expect.element(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
@@ -179,6 +206,36 @@ describe('the view of the list', () => {
     expect(urlOf().has('trail')).toBe(false);
   });
 
+  it('asks for no list that nobody chose when a search starts on a later page', async () => {
+    const [first] = await pagesByName();
+    const { screen, count } = await renderList({ search: `?trail=${first?.nextCursor}` });
+    await expect.element(count(27)).toBeVisible();
+    const send = vi.spyOn(window, 'fetch');
+    onTestFinished(() => send.mockRestore());
+    await screen.getByRole('searchbox', { name: 'Search by name or city' }).fill('los angeles');
+    await expect.element(count(6)).toBeVisible();
+    const asked = send.mock.calls.map(([url]) => new URL(String(url), location.origin));
+    expect(asked.map(({ searchParams }) => searchParams.get('filter[search]'))).toEqual([
+      'los angeles',
+    ]);
+  });
+
+  it('keeps the place in the search field while somebody types in the middle', async () => {
+    const { screen } = await renderList({ search: '?search=buank' });
+    const search = screen.getByRole('searchbox', { name: 'Search by name or city' });
+    await expect.element(search).toHaveValue('buank');
+    await search.click();
+    await userEvent.keyboard('{Home}{ArrowRight}{ArrowRight}rb');
+    await expect.element(search).toHaveValue('burbank');
+  });
+
+  it.each([',', ',,,'])('takes %s in the address for the first page', async (trail) => {
+    const { names, count, screen } = await renderList({ search: `?trail=${trail}` });
+    await expect.element(count(27)).toBeVisible();
+    expect(names()).toHaveLength(10);
+    await expect.element(screen.getByText('1–10 of 27')).toBeVisible();
+  });
+
   it('goes to the next page and back, and to the first one with a new order', async () => {
     const { screen, names, urlOf, count } = await renderList();
     await expect.element(count(27)).toBeVisible();
@@ -194,6 +251,55 @@ describe('the view of the list', () => {
     await expect.poll(names).not.toEqual(first);
     await screen.getByRole('button', { name: /City/ }).click();
     await expect.poll(() => urlOf().has('trail')).toBe(false);
+  });
+});
+
+describe('a list that changes while it is open', () => {
+  it('goes on by the cursor when rows in front of the page are gone', async () => {
+    const [first] = await pagesByName();
+    const client = createQueryClient();
+    const { screen, names, count } = await renderList({
+      client,
+      search: `?trail=${first?.nextCursor}`,
+    });
+    await expect.element(count(27)).toBeVisible();
+    await deleteElsewhere(first?.items.slice(1) ?? []);
+    await client.invalidateQueries();
+    // Ten rows of 18, and more after them. No text says which ones.
+    await expect.element(count(27)).not.toBeInTheDocument();
+    expect(names()).toHaveLength(10);
+    expect(count(18).elements()).toEqual([]);
+    const before = names();
+    await screen.getByRole('button', { name: /next/i }).click();
+    await expect.poll(names).toHaveLength(7);
+    expect(names()).not.toContain(before[0]);
+  });
+
+  it('shows the page before when the one on show is empty', async () => {
+    const [first, second, third] = await pagesByName();
+    const client = createQueryClient();
+    const { names, count, urlOf } = await renderList({
+      client,
+      search: `?trail=${first?.nextCursor},${second?.nextCursor}`,
+    });
+    await expect.poll(names).toHaveLength(7);
+    await deleteElsewhere(third?.items ?? []);
+    await client.invalidateQueries();
+    await expect.element(count(20)).toBeVisible();
+    await expect.poll(names).toEqual(second?.items.map(({ name }) => name));
+    expect(urlOf().get('trail')).toBe(first?.nextCursor);
+  });
+
+  it('goes back to the first page when nothing else is left', async () => {
+    const pages = await pagesByName();
+    const [first, second] = pages;
+    await deleteElsewhere(pages.slice(1).flatMap(({ items }) => items));
+    const { names, count, urlOf } = await renderList({
+      search: `?trail=${first?.nextCursor},${second?.nextCursor}`,
+    });
+    await expect.element(count(10)).toBeVisible();
+    expect(names()).toHaveLength(10);
+    expect(urlOf().has('trail')).toBe(false);
   });
 });
 
@@ -216,19 +322,29 @@ describe('deleting', () => {
   const rowOf = ({ screen }: Pick<List, 'screen'>, name: string) =>
     screen.getByRole('link', { name });
 
-  /** Deletes both while the API is slow. Its answer to the first comes long before that to the second. */
-  async function deleteTwo(failures: { deleteLocation?: 'version_conflict' }) {
+  /** Deletes both. Each request waits until the test lets it go. */
+  async function deleteTwo() {
+    const letGo: (() => void)[] = [];
+    const { remove } = locationMutations;
+    const held = vi.spyOn(locationMutations, 'remove').mockImplementation(() => {
+      const mutation = remove();
+      return {
+        ...mutation,
+        mutationFn: async (...args) => {
+          await new Promise<void>((resolve) => letGo.push(resolve));
+          return mutation.mutationFn?.(...args);
+        },
+      };
+    });
+    onTestFinished(() => held.mockRestore());
     const list = await renderList();
-    const press = async (name: string) => {
+    await expect.element(list.count(27)).toBeVisible();
+    for (const name of ['Anaheim', 'Burbank Main']) {
       const dialog = await askToDelete(list, name);
       await dialog.getByRole('button', { name: 'Delete location' }).click();
       await expect.element(rowOf(list, name)).not.toBeInTheDocument();
-    };
-    setMockBehaviour({ latencyMs: 2000, failures });
-    await press('Anaheim');
-    setMockBehaviour({ latencyMs: 4000 });
-    await press('Burbank Main');
-    setMockBehaviour({});
+    }
+    await expect.poll(() => letGo).toHaveLength(2);
     const seen = new Set<string>();
     const observer = new MutationObserver(() => {
       for (const name of list.names()) {
@@ -236,7 +352,7 @@ describe('deleting', () => {
       }
     });
     observer.observe(list.screen.container, { childList: true, subtree: true });
-    return { ...list, seen };
+    return { ...list, seen, letFirstGo: () => letGo[0]?.(), letSecondGo: () => letGo[1]?.() };
   }
 
   it('takes the row away before the API has answered', async () => {
@@ -253,25 +369,54 @@ describe('deleting', () => {
   });
 
   it('keeps the second row away while the first deletion is answered', async () => {
-    const list = await deleteTwo({});
-    await expect.element(toast('Anaheim was deleted.'), { timeout: 5000 }).toBeVisible();
-    await expect.element(toast('Burbank Main was deleted.'), { timeout: 5000 }).toBeVisible();
+    const list = await deleteTwo();
+    list.letFirstGo();
+    await expect.element(toast('Anaheim was deleted.')).toBeVisible();
+    list.letSecondGo();
+    await expect.element(toast('Burbank Main was deleted.')).toBeVisible();
     await expect.element(list.count(25)).toBeVisible();
     // The page is loaded again after the last one, and is full then.
     await expect.poll(() => list.names().length).toBe(10);
     expect(list.seen).not.toContain('Anaheim');
     expect(list.seen).not.toContain('Burbank Main');
-  }, 20_000);
+  });
 
   it('brings back the refused row only', async () => {
-    const list = await deleteTwo({ deleteLocation: 'version_conflict' });
-    await expect.element(rowOf(list, 'Anaheim'), { timeout: 5000 }).toBeVisible();
+    const list = await deleteTwo();
+    setMockBehaviour({ failures: { deleteLocation: 'version_conflict' } });
+    list.letFirstGo();
+    await expect.element(rowOf(list, 'Anaheim')).toBeVisible();
     expect(list.names()[0]).toBe('Anaheim');
     await expect.element(list.count(26)).toBeVisible();
     await expect.element(toast(/^Anaheim was not deleted/)).toBeVisible();
-    await expect.element(toast('Burbank Main was deleted.'), { timeout: 5000 }).toBeVisible();
+    setMockBehaviour({});
+    list.letSecondGo();
+    await expect.element(toast('Burbank Main was deleted.')).toBeVisible();
     expect(list.seen).not.toContain('Burbank Main');
-  }, 20_000);
+  });
+
+  it('sends one request for two presses in one moment', async () => {
+    const { dialog } = await confirmDeletion('Burbank Main');
+    const send = vi.spyOn(window, 'fetch');
+    onTestFinished(() => send.mockRestore());
+    const button = dialog.getByRole('button', { name: 'Delete location' }).element();
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await expect.element(toast('Burbank Main was deleted.')).toBeVisible();
+    expect(send.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1);
+    expect(toast(/was not deleted/).elements()).toEqual([]);
+  });
+
+  it('says that the only location cannot be deleted', async () => {
+    const all = await everyLocation();
+    await deleteElsewhere(all.filter(({ name }) => name !== 'Burbank Main'));
+    const { screen, dialog } = await confirmDeletion('Burbank Main');
+    await dialog.getByRole('button', { name: 'Delete location' }).click();
+    await expect
+      .element(toast('Burbank Main was not deleted. You cannot delete your only location.'))
+      .toBeVisible();
+    await expect.element(screen.getByRole('link', { name: 'Burbank Main' })).toBeVisible();
+  });
 
   it('brings the row back when the API refuses, and says why', async () => {
     const { screen, dialog, names, count } = await confirmDeletion('Burbank Main');
