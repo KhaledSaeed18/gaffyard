@@ -9,12 +9,16 @@ const typingPauseMs = 300;
  * as a whole: a new search goes to the first page, and the first page of the old search is a list that
  * nobody asked for. Any other change counts at once.
  *
- * `view` must be the same object as long as nothing in it has changed, as that of `useQueryStates` is.
+ * `view` must be the same object as long as nothing in it has changed, as that of `useUrlState` is. The
+ * search that comes with the address is not typed, so it counts at once.
  */
-export function useSettledView<View extends { readonly search: string }>(view: View) {
-  const [settled, setSettled] = useState(view);
-  const isSettling = view.search !== settled.search;
-  if (!isSettling && settled !== view) {
+export function useSettledView<View extends { readonly search: string }>(
+  view: View,
+  isKnown: boolean,
+) {
+  const [settled, setSettled] = useState(isKnown ? view : null);
+  const isSettling = settled !== null && view.search !== settled.search;
+  if (isKnown && !isSettling && settled !== view) {
     setSettled(view);
   }
   useEffect(() => {

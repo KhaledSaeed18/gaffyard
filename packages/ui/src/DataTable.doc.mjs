@@ -76,7 +76,7 @@ export default {
       type: 'readonly Row[] | undefined',
       required: true,
       description:
-        'One page of rows, sorted and filtered by the server. `undefined` until the first answer, which shows placeholders.',
+        'One page of rows, sorted and filtered by the server. `undefined` until the first answer, which shows placeholders. The first rows are drawn in small steps, so the page answers meanwhile.',
     },
     {
       name: 'getRowId',

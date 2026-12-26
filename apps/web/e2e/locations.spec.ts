@@ -680,9 +680,7 @@ test('the worker script is served as it is, for every host', async ({ request })
 for (const site of [sites[0], sites[2]]) {
   const locations = `${site.tenant.origin}/${site.locale}/admin/locations`;
 
-  test(`the server sends the title and the filters of the list, in ${site.locale}`, async ({
-    page,
-  }) => {
+  test(`the server sends all of the list but its rows, in ${site.locale}`, async ({ page }) => {
     const allowScripts = await holdBackScripts(page, 0);
     await page.goto(locations, { waitUntil: 'commit' });
     const title = page.getByRole('heading', { level: 1 });
@@ -691,8 +689,10 @@ for (const site of [sites[0], sites[2]]) {
     // Without the address nobody knows what is in it, so a text would be thrown away.
     const search = page.getByRole('searchbox', { name: site.search });
     await expect(search).toBeDisabled();
-    await expect(page.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    const table = page.getByRole('table');
+    await expect(table).toHaveAttribute('aria-busy', 'true');
     const before = await title.elementHandle();
+    const tableBefore = await table.elementHandle();
     const box = await title.boundingBox();
 
     allowScripts();
@@ -700,6 +700,8 @@ for (const site of [sites[0], sites[2]]) {
     // React keeps the title. One that it replaced would be painted a second time.
     expect(await title.evaluate((now, first) => now === first, before)).toBe(true);
     expect(await title.boundingBox()).toEqual(box);
+    // It keeps the table too. Drawing it again takes a slow phone a quarter of a second.
+    expect(await table.evaluate((now, first) => now === first, tableBefore)).toBe(true);
     await expect(search).toBeEnabled();
   });
 

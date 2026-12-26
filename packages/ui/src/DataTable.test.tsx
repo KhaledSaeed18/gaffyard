@@ -1,7 +1,9 @@
+import { Button } from '@astryxdesign/core/Button';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { proportional } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { announcements, describeAccessibility, renderInTheme } from '../test/render';
@@ -75,6 +77,17 @@ function SortedTable({
   );
 }
 
+function LoadingTable() {
+  const [isLoaded, setIsLoaded] = useState(false);
+  const pagination = { page: 1, pageSize: 2, hasMore: true, totalItems: 5, onPageChange };
+  return (
+    <>
+      <Button label="Load" onClick={() => setIsLoaded(true)} />
+      <DataTable {...table} rows={isLoaded ? rows : undefined} pagination={pagination} />
+    </>
+  );
+}
+
 describe('DataTable', () => {
   // Wide enough for all columns.
   beforeEach(() => page.viewport(1024, 600));
@@ -106,6 +119,18 @@ describe('DataTable', () => {
       await expect.element(screen.getByText('Main warehouse')).toBeVisible();
       expect(header().getBoundingClientRect()).toEqual(before);
       expect(busy()).toBe('false');
+    });
+
+    it('draws the first rows without holding up the page, and the count with them', async () => {
+      await renderInTheme(<LoadingTable />);
+      // What React does at once ends here. The rows are not part of it.
+      const button = page.getByRole('button', { name: 'Load' }).element();
+      flushSync(() => button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+      const element = page.getByRole('table').element();
+      expect(element.getAttribute('aria-busy')).toBe('true');
+      expect(page.getByText(/ of 5$/).elements()).toEqual([]);
+      await expect.element(page.getByText('Main warehouse')).toBeVisible();
+      await expect.element(page.getByText('1–2 of 5')).toBeVisible();
     });
 
     it('keeps the old rows in place while other rows load', async () => {

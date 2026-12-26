@@ -8,7 +8,7 @@ import { type ColumnWidth, proportional, Table, useTableSortable } from '@astryx
 import { spacingVars } from '@astryxdesign/core/theme/tokens.stylex';
 import { VisuallyHidden } from '@astryxdesign/core/VisuallyHidden';
 import * as stylex from '@stylexjs/stylex';
-import type { ReactElement, ReactNode } from 'react';
+import { type ReactElement, type ReactNode, useDeferredValue } from 'react';
 import { ErrorState, type ErrorStateProps } from './ErrorState';
 import { useAnnouncedStatus } from './use-announced-status';
 import { useKeptFocus } from './use-kept-focus';
@@ -126,7 +126,7 @@ function placeholders(count: number) {
 export function DataTable<Row, SortKey extends string = never>({
   label,
   columns,
-  rows,
+  rows: loadedRows,
   getRowId,
   loadingLabel,
   emptyState,
@@ -135,6 +135,10 @@ export function DataTable<Row, SortKey extends string = never>({
   sorting,
   pagination,
 }: DataTableProps<Row, SortKey>) {
+  // The first rows are many components at once. As a deferred value React draws them in small steps, and
+  // the page answers in between. Later rows take the place of others and come at once (DEC-56).
+  const hasRows = useDeferredValue(loadedRows !== undefined);
+  const rows = hasRows ? loadedRows : undefined;
   const isLoading = rows === undefined && !error;
   const isBusy = isLoading || isRefreshing;
   useAnnouncedStatus(isBusy ? loadingLabel : undefined);
@@ -151,7 +155,8 @@ export function DataTable<Row, SortKey extends string = never>({
   const items: TableItem<Row>[] = rows
     ? rows.map((row) => ({ id: getRowId(row), row }))
     : placeholders(pagination?.pageSize ?? defaultPlaceholders);
-  const isKnownPlace = pagination ? isInPlace(pagination, rows?.length ?? 0, isBusy) : false;
+  // Never a count without the rows that it is about.
+  const isKnownPlace = pagination && rows ? isInPlace(pagination, rows.length, isBusy) : false;
   const totalItems = isKnownPlace ? pagination?.totalItems : undefined;
   return (
     <VStack gap={3} role="group" aria-label={label} {...keptFocus}>

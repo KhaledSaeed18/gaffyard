@@ -10,8 +10,8 @@ import { PageHeader } from '@gaffyard/ui/PageHeader';
 import { useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { debounce, useQueryStates } from 'nuqs';
-import { type RefObject, Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { debounce } from 'nuqs';
+import { type RefObject, useRef } from 'react';
 import { useErrorRetry, useErrorText } from '@/shared/api/use-error-text';
 import { can } from '@/shared/auth/can';
 import { useDeleteDialog } from '@/shared/delete/use-delete-dialog';
@@ -21,9 +21,14 @@ import { useCountAnnouncement } from '@/shared/list/use-count-announcement';
 import { useCursorPages } from '@/shared/list/use-cursor-pages';
 import { useFocusAfterRemoval } from '@/shared/list/use-focus-after-removal';
 import { useSettledView } from '@/shared/list/use-settled-view';
+import { useUrlState } from '@/shared/list/use-url-state';
 import { locationQueries, pageSize } from '../api/location-queries';
-import { locationListParams, locationTableSort } from '../model/location-list-params';
-import { LocationFilters, type LocationFiltersValue } from './location-filters';
+import {
+  locationListDefaults,
+  locationListParams,
+  locationTableSort,
+} from '../model/location-list-params';
+import { LocationFilters } from './location-filters';
 import { useLocationColumns } from './use-location-columns';
 
 /** Loaded after the page, but not with the first press: a dialog that is there knows where to return the focus. */
@@ -38,15 +43,15 @@ interface LocationsScreenProps {
 }
 
 /**
- * The list of locations. The server renders the title and the filters. Only the table waits for the
- * address, which the browser alone knows, and it is the only part inside `Suspense`: React replaces what
- * is in there when it starts, and a title that is painted again counts as painted late (DEC-56).
+ * The list of locations. The server renders all of it but the rows, and React starts from that HTML. The
+ * filters are disabled until the address is known, because a text that was typed would be lost.
  */
 export function LocationsScreen({ permissions }: LocationsScreenProps) {
   const t = useTranslations('locations.list');
   const locale = usePageLocale();
   const title = useRef<HTMLHeadingElement>(null);
-  const [filters, setFilters] = useState<LocationFiltersValue | null>(null);
+  const { reader, ...url } = useUrlState(locationListParams, locationListDefaults);
+  const { values, setValues, isKnown } = url;
   return (
     <VStack gap={4}>
       <PageHeader
@@ -62,67 +67,45 @@ export function LocationsScreen({ permissions }: LocationsScreenProps) {
           )
         }
       />
-      <LocationFilters filters={filters} />
-      <Suspense fallback={<LoadingTable permissions={permissions} />}>
-        <LocationsTable permissions={permissions} title={title} onFiltersChange={setFilters} />
-      </Suspense>
+      <LocationFilters
+        isDisabled={!isKnown}
+        search={values.search}
+        openOn={values.openOn}
+        onSearchChange={(search) =>
+          // One step back leaves the search, and not one letter of it.
+          setValues({ search, trail: null }, { history: 'replace', limitUrlUpdates: debounce(300) })
+        }
+        onOpenOnChange={(openOn) => setValues({ openOn, trail: null })}
+      />
+      {reader}
+      <LocationsTable permissions={permissions} title={title} url={url} />
     </VStack>
-  );
-}
-
-/** What the server sends. As high as the first page, so that nothing moves when the rows come. */
-function LoadingTable({ permissions }: LocationsScreenProps) {
-  const t = useTranslations('locations.list');
-  const columns = useLocationColumns({ permissions, onDelete: () => undefined });
-  return (
-    <DataTable
-      label={t('title')}
-      columns={columns}
-      rows={undefined}
-      getRowId={({ id }) => id}
-      loadingLabel={t('loading')}
-      emptyState={<EmptyState title={t('empty')} headingLevel={2} />}
-      sorting={{
-        sort: locationTableSort.toTable(locationListParams.sort.defaultValue),
-        onChange: () => undefined,
-      }}
-      pagination={{ page: 1, pageSize, hasMore: false, onPageChange: () => undefined }}
-    />
   );
 }
 
 interface LocationsTableProps extends LocationsScreenProps {
   readonly title: RefObject<HTMLHeadingElement | null>;
-  /** The filters are above `Suspense`, and what is in the address is known only here. */
-  readonly onFiltersChange: (filters: LocationFiltersValue) => void;
+  readonly url: Omit<ReturnType<typeof useUrlState<typeof locationListParams>>, 'reader'>;
 }
 
 /**
  * Everything the visitor chose is in the URL. Changing the order or a filter goes to the first page,
  * because a cursor belongs to one list.
  */
-function LocationsTable({ permissions, title, onFiltersChange }: LocationsTableProps) {
+function LocationsTable({
+  permissions,
+  title,
+  url: { values: chosen, setValues: setChosen, isKnown },
+}: LocationsTableProps) {
   const t = useTranslations('locations');
   const errorText = useErrorText();
   const errorRetry = useErrorRetry();
-  const [chosen, setChosen] = useQueryStates(locationListParams, { history: 'push' });
-  // Before the browser paints, so that a letter is in the field as soon as it is typed.
-  useLayoutEffect(() => {
-    onFiltersChange({
-      search: chosen.search,
-      openOn: chosen.openOn,
-      onSearchChange: (search) =>
-        // One step back leaves the search, and not one letter of it.
-        setChosen({ search, trail: null }, { history: 'replace', limitUrlUpdates: debounce(300) }),
-      onOpenOnChange: (openOn) => setChosen({ openOn, trail: null }),
-    });
-  }, [chosen.search, chosen.openOn, onFiltersChange, setChosen]);
-
-  const { view, isSettling } = useSettledView(chosen);
+  const { view, isSettling } = useSettledView(chosen, isKnown);
   const { search, openOn, sort, trail } = view;
-  const query = useQuery(
-    locationQueries.list({ search, openOn, sort, cursor: trail.at(-1) ?? null }),
-  );
+  const query = useQuery({
+    ...locationQueries.list({ search, openOn, sort, cursor: trail.at(-1) ?? null }),
+    enabled: isKnown,
+  });
   const { data, error, isPlaceholderData } = query;
   // The list on show is still the one before the last change.
   const isRefreshing = isPlaceholderData || isSettling;
