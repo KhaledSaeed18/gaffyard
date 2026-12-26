@@ -15,7 +15,7 @@ import { endEntry, keepEntryFocus } from './end-entry';
 import { Form } from './form';
 import type { Saving } from './use-record-form';
 
-/** Loaded after the page, but not with the first press: a dialog that is there knows where to return the focus. */
+/** Loaded after the page, so that the first press does not wait for it. */
 const AlertDialog = dynamic(
   () => import('@astryxdesign/core/AlertDialog').then((module) => module.AlertDialog),
   { ssr: false },

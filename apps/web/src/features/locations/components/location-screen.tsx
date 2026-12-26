@@ -22,7 +22,7 @@ import { useTenantTimeZone } from '@/shared/i18n/use-tenant-time-zone';
 import { localePath, routes } from '@/shared/lib/routes';
 import { LocationLoader } from './location-loader';
 
-/** Loaded after the page, but not with the first press: a dialog that is there knows where to return the focus. */
+/** Loaded after the page, so that the first press does not wait for it. */
 const DeleteLocationDialog = dynamic(
   () => import('./delete-location-dialog').then((module) => module.DeleteLocationDialog),
   { ssr: false },

@@ -805,7 +805,7 @@ Cookie, detection and the `Link` header can be switched off. After that, and wit
 - **The 404 page links to the home page with Astryx's `Link`,** which takes it from 204.1 to 230.9 kB.
   - Rejected: `next/link`, 204.7 kB. Rule U3 wants Astryx's components, and typed routes reject the public paths.
   - Rejected: Astryx's `Button` with `href`, 240.6 kB.
-  - Most of the 26.8 kB is the tooltip of `Link`, also when a link has none. A tooltip that loads when it is needed is a candidate for `astryx gap-report`.
+  - The tooltip of `Link` is not the reason, as this record said until 2026-12-26. Bundled on top of the theme and `EmptyState`, `Link` adds 27.9 kB, and 24.5 without its tooltip. What a tooltip shows, 22.5 kB, is loaded with the first hover. The rest is what `Link` shares with other components: utilities, `Icon`, `Text` and the texts of Astryx.
 
 | Page | JavaScript | CSS | Fonts |
 |---|---|---|---|
@@ -925,7 +925,7 @@ Zod did need a change. It tries `new Function()` as soon as an object schema is 
   | Edit | 603.2 kB | 509.3 kB |
   | Home page | 278.2 kB | 276.8 kB |
 
-- **Dialogs load after the page.** The three `AlertDialog`s (delete, reset, discard) come through `next/dynamic` with `ssr: false`. They are on the page from the start, closed, and not first with the press: a dialog that is mounted when it opens does not know which element had the focus, and loses it after Escape. They no longer count for the budget (section 11 of doc 05), which took 33 kB off the list and 52 kB off the detail page.
+- **Dialogs load after the page.** The `AlertDialog`s for deleting and for discarding come through `next/dynamic` with `ssr: false`. They are on the page from the start, closed, so that a press does not wait for them. The one of the reset comes with the first press. Both ways return the focus after Escape. This record said until 2026-12-26 that a dialog that is mounted when it opens loses it. There is no record of anybody seeing that, and it is wrong for Astryx 0.7.35: 12 of 12 ways to open one were right (from a button or a menu, by keyboard or mouse; mounted before, on opening or loaded late). They no longer count for the budget (section 11 of doc 05), which took 33 kB off the list and 52 kB off the detail page.
 - **Budgets,** the measured size and 2.5%, rounded down, all with the shell and a chunk size of 6,000. The sizes of the pages with a side bar are those after the review of the slice, which added 0.4 to 1.2 kB; the limits are older and did not move:
 
   | Page | JavaScript, English | Limit | JavaScript, Arabic | Limit |
@@ -1254,7 +1254,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 - The parts of the home page, measured in review, in kB after gzip: Next.js 74.0, `react-dom` 65.7, Astryx's theme 36.2, motion 31.8, utilities 25.9, `Layer` 23.7, hooks 18.3, `Layout` 7.3, `Tooltip` 6.8, `AppShell` 6.0, `TopNav` 5.4. About 27 kB of it is code that only the other areas need and that the bundler puts into shared files.
 - Rejected for now: a lighter shell from `LayoutHeader`, an `HStack` as navigation, and links. The page would have 298.9 kB, but no drawer on phones, and nobody has tested its accessibility. **Look at it again when the storefront gets real content.**
 - Rejected: another `minChunkSize` for the bundler. 1000 gives 367.9 kB in 59 scripts and 10000 gives 379.0 kB, against 369.2 kB without it at that time.
-- Two candidates for `astryx gap-report`: a popover in `TopNavHeading` that loads when there is a menu, and a tooltip in `Link` that loads when there is one (DEC-42).
+- A candidate for `astryx gap-report`: a popover in `TopNavHeading` that loads when there is a menu.
 - The footer of the storefront comes after `AppShell` and not in it. `AppShell` puts all of its content into the landmark `main`, and a footer in there is not a landmark of the page. So the page is as high as the window here, and `AppShell` only fills it.
 - The portal has the variant `surface`, as the storefront. With both a top bar and a side bar, the default variant changes the box around the page when React starts on a phone, and the page is painted again (DEC-56). It also makes the two areas for customers look alike. Operations and back office keep the default.
 - The command palette is loaded when it is opened first. The links to other areas and languages are not loaded ahead (DEC-54).
@@ -1448,7 +1448,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
 - Interaction to next paint, the third number of P1, cannot be measured without a visitor. The blocking time stands in for it. Nothing is measured on a real phone.
 - The blocking time follows the load and the speed of the machine. CI is the reference, but its machines differ too: the home page of Northlight had between 29 and 145 ms in 32 jobs with the same code. So the same commit can be green on one runner and red on another if a page is close to the limit.
-- The side bar becomes a drawer on a phone when React starts, which shifts the layout by 0.058.
+- On a phone, the top bar of the staff areas is not in the HTML of the server. It comes when React starts and pushes the page down by its 48 px, a layout shift of 0.058. The side bar has no part in it: CSS hides it until React removes it.
 
 **Evidence.**
 
@@ -1526,8 +1526,8 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
     | The menu in each row | −4% | – |
     | The opening hours | – | −5% |
     | The mock API, and the whole table or all fields of the form | −41% | −20% |
-    | The first drawing of the wide shell (`defaultIsMobile`) | 0 to −2% | −5% |
-    | The mock API, the wide shell, and Zod at the start | −11% | −8% |
+    | The hidden side bar that React starts and then removes on a phone (`defaultIsMobile`) | 0 to −2% | −5% |
+    | The mock API, the hidden side bar, and Zod at the start | −11% | −8% |
 
     So a form without a single field would not reach it, and neither would a list that never gets its rows. The bare shell has about 1.5 of the 2.7 seconds. The rest has no large piece: starting the modules costs 0.25 seconds more than in the shell, and React draws, inserts and connects more. The table, the selector, the times, the forms library, TanStack Query and the texts have 5 to 40 ms each. The last row also has the largest gain in blocking time, not scaled: 433 → 295 ms for the English list, 448 → 294 for the Arabic one and 423 → 302 for the form. That is the limit of 300 and no margin, and the change that brings it is not one that can be kept.
   - `defaultIsMobile` is no way out. It takes the shift of 0.065 away on a phone, and brings one of 0.20 to 0.22 to a tablet and a desktop, where there is 0 to 0.006 today. The limit is 0.1.

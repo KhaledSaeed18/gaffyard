@@ -31,7 +31,7 @@ import {
 import { LocationFilters } from './location-filters';
 import { useLocationColumns } from './use-location-columns';
 
-/** Loaded with the rows, and not with the first press: a dialog that is there knows where to return the focus. */
+/** Loaded with the rows, so that the first press does not wait for it. */
 const DeleteLocationDialog = dynamic(
   () => import('./delete-location-dialog').then((module) => module.DeleteLocationDialog),
   { ssr: false },
