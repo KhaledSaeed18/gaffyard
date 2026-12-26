@@ -14,13 +14,12 @@ import { useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { debounce, useQueryStates } from 'nuqs';
-import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 import { useErrorText } from '@/shared/api/use-error-text';
 import { can } from '@/shared/auth/can';
 import { usePageLocale } from '@/shared/i18n/use-page-locale';
 import { localePath, routes } from '@/shared/lib/routes';
 import { useDebouncedValue } from '@/shared/lib/use-debounced-value';
-import { useTitleFocus } from '@/shared/lib/use-title-focus';
 import { locationQueries, pageSize } from '../api/location-queries';
 import { isPageKnown, locationListParams, trailTo } from '../model/location-list-params';
 import { fromTableSort, toTableSort } from '../model/table-sort';
@@ -37,15 +36,13 @@ const DeleteLocationDialog = dynamic(
 interface LocationsScreenProps {
   /** Those of the session. They shape the page; the API checks them again (doc 03, section 7). */
   readonly permissions: readonly Permission[];
-  /** For the build with the demo data in the browser. */
-  readonly demoActions?: ReactNode;
 }
 
 /**
  * The list of locations. Everything the visitor chose is in the URL. Changing the order or a filter
  * goes to the first page, because a cursor belongs to one list.
  */
-export function LocationsScreen({ permissions, demoActions }: LocationsScreenProps) {
+export function LocationsScreen({ permissions }: LocationsScreenProps) {
   const t = useTranslations('locations');
   const errorText = useErrorText();
   const locale = usePageLocale();
@@ -63,7 +60,7 @@ export function LocationsScreen({ permissions, demoActions }: LocationsScreenPro
   const isRefreshing = isPlaceholderData || isSettling;
   const deletion = useDeleteDialog();
   const columns = useLocationColumns({ permissions, onDelete: deletion.open });
-  const title = useTitleFocus();
+  const title = useRef<HTMLHeadingElement>(null);
   const onRemoval = useFocusAfterRemoval(data?.items, title);
   useCountAnnouncement(isPlaceholderData ? undefined : data?.total);
 
@@ -99,16 +96,13 @@ export function LocationsScreen({ permissions, demoActions }: LocationsScreenPro
         ref={title}
         title={t('list.title')}
         actions={
-          <>
-            {demoActions}
-            {can(permissions, 'location.create') && (
-              <Button
-                label={t('list.add')}
-                variant="primary"
-                href={localePath(locale, routes.newLocation)}
-              />
-            )}
-          </>
+          can(permissions, 'location.create') && (
+            <Button
+              label={t('list.add')}
+              variant="primary"
+              href={localePath(locale, routes.newLocation)}
+            />
+          )
         }
       />
       <LocationFilters

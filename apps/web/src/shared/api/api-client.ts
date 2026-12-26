@@ -136,5 +136,12 @@ function codeOfStatus(status: number): ApiProblemCode | undefined {
   if (status >= 500) {
     return 'internal_error';
   }
-  return { 401: 'unauthenticated' as const, 429: 'rate_limited' as const }[status];
+  return statusCodes[status];
 }
+
+const statusCodes: Readonly<Record<number, ApiProblemCode>> = {
+  401: 'unauthenticated',
+  413: 'payload_too_large',
+  415: 'unsupported_media_type',
+  429: 'rate_limited',
+};

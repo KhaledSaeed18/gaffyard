@@ -77,6 +77,13 @@ describe('the route handler', () => {
       (await POST(requestFrom('northlight.localhost', '', 'POST', body), context)).json();
     expect(await post('{}')).toMatchObject({ status: 422, code: 'validation_failed' });
 
+    const text = requestFrom('northlight.localhost', '', 'POST', '{}');
+    text.headers.set('Content-Type', 'text/plain');
+    expect(await (await POST(text, context)).json()).toMatchObject({
+      status: 415,
+      code: 'unsupported_media_type',
+    });
+
     let chunksRead = 0;
     const endless = new ReadableStream({
       pull: (controller) => {
@@ -84,7 +91,7 @@ describe('the route handler', () => {
         controller.enqueue(new Uint8Array(10_000));
       },
     });
-    expect(await post(endless)).toMatchObject({ status: 400, code: 'invalid_request' });
+    expect(await post(endless)).toMatchObject({ status: 413, code: 'payload_too_large' });
     expect(chunksRead).toBeLessThan(20);
   });
 });

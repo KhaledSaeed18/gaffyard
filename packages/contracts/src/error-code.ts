@@ -14,6 +14,8 @@ export const apiProblems = {
   version_conflict: { status: 409, title: 'The record has changed since it was read' },
   location_name_taken: { status: 409, title: 'Another location has this name' },
   last_location: { status: 409, title: 'The last location cannot be deleted' },
+  payload_too_large: { status: 413, title: 'The body is too long' },
+  unsupported_media_type: { status: 415, title: 'The body has to be application/json' },
   validation_failed: { status: 422, title: 'Some fields are not valid' },
   rate_limited: { status: 429, title: 'Too many requests in a short time' },
   internal_error: { status: 500, title: 'The server failed to answer' },

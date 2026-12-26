@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 import { useErrorText } from '@/shared/api/use-error-text';
 import { usePageLocale } from '@/shared/i18n/use-page-locale';
 import { localePath, routes } from '@/shared/lib/routes';
+import { useFocusAfterRetry } from '@/shared/lib/title-focus';
 import { locationQueries } from '../api/location-queries';
 
 interface LocationLoaderProps<Id extends string> {
@@ -35,6 +36,7 @@ function LoadedLocation({ locationId, children }: LocationLoaderProps<LocationId
   const t = useTranslations('locations');
   const errorText = useErrorText();
   const query = useQuery(locationQueries.detail(locationId));
+  const onRetry = useFocusAfterRetry(query.isError);
   if (query.isPending) {
     return <LocationSkeleton />;
   }
@@ -50,7 +52,10 @@ function LoadedLocation({ locationId, children }: LocationLoaderProps<LocationId
           description={errorText(query.error)}
           retry={{
             label: t('retry'),
-            onRetry: () => query.refetch(),
+            onRetry: () => {
+              onRetry();
+              query.refetch();
+            },
             isPending: query.isFetching,
           }}
         />

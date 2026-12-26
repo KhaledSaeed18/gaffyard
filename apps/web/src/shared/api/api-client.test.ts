@@ -127,6 +127,18 @@ describe('callApi', () => {
     ['is no problem', () => Response.json({}, { status: 500 }), 'internal_error', true],
     ['has a new code of a failure', () => problem(503, 'maintenance'), 'internal_error', true],
     ['asks for a sign-in', () => new Response('', { status: 401 }), 'unauthenticated', false],
+    [
+      'is that of a proxy with a limit',
+      () => new Response('', { status: 413 }),
+      'payload_too_large',
+      false,
+    ],
+    [
+      'refuses the format',
+      () => new Response('', { status: 415 }),
+      'unsupported_media_type',
+      false,
+    ],
     ['asks for patience', () => new Response('', { status: 429 }), 'rate_limited', false],
     ['is another object', () => Response.json({ id: 'loc_a' }), 'unexpected_answer', false],
     ['has a new code', () => problem(418, 'teapot'), 'unexpected_answer', false],

@@ -26,7 +26,7 @@ export const OpeningHoursFields = withForm({
                   onChange={(isOpen) => field.handleChange(isOpen ? usualHours : null)}
                 />
                 {field.state.value !== null && (
-                  <Grid columns={{ minWidth: 120 }} gap={2}>
+                  <Grid columns={{ minWidth: 200 }} gap={2}>
                     <form.AppField name={`openingHours.${day}.opens`}>
                       {(time) => (
                         <time.TimeField label={t('form.opens', { day: t(`days.${day}`) })} />

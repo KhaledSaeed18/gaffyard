@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { choose, collectProblems, expectHydrated, northlight, sahra } from './sites';
+import { choose, collectProblems, expectHydrated, northlight, refuseStorage, sahra } from './sites';
 
 declare global {
   interface Window {
@@ -34,7 +34,11 @@ const english = {
   confirm: 'Delete location',
   removed: (name: string) => `${name} was deleted.`,
   search: 'Search by name or city',
+  titles: { list: 'Locations', new: 'Add location', detail: 'Location', edit: 'Edit location' },
   notFound: 'Location not found',
+  times: /^(Opens|Closes) on/,
+  noData: 'The demo data did not load',
+  retry: 'Try again',
 } as const;
 const arabic = {
   locale: 'ar',
@@ -57,7 +61,11 @@ const arabic = {
   confirm: 'حذف الموقع',
   removed: (name: string) => `تم حذف ${name}.`,
   search: 'البحث بالاسم أو المدينة',
+  titles: { list: 'المواقع', new: 'إضافة موقع', detail: 'الموقع', edit: 'تعديل الموقع' },
   notFound: 'الموقع غير موجود',
+  times: /^وقت (الفتح|الإغلاق) يوم/,
+  noData: 'لم يتم تحميل بيانات العرض التجريبي',
+  retry: 'حاول مرة أخرى',
 } as const;
 
 const local = {
@@ -69,6 +77,9 @@ const sites = [
   { ...english, tenant: local.sahra, existing: 'القوز الرئيسي', total: 26 },
   { ...arabic, tenant: local.sahra, existing: 'القوز الرئيسي', total: 26 },
 ] as const;
+
+/** The mock API then answers as a slow network does. */
+const slow = JSON.stringify({ latencyMs: 1000 });
 
 const list = `${local.northlight.origin}/en/admin/locations`;
 
@@ -147,7 +158,7 @@ for (const site of sites) {
     test(`${name}: no accessibility violations in ${mode} mode`, async ({ page, context }) => {
       await choose(mode, context, tenant.origin);
       await page.goto(locations);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+      await expect(page.locator('html')).toHaveAttribute('data-gy-mode', mode);
       await expect(rows(page)).toHaveCount(10);
       expect(await violationsOf(page), 'list').toEqual([]);
       const href = await rows(page).first().getAttribute('href');
@@ -164,6 +175,31 @@ for (const site of sites) {
     });
   }
 
+  test(`${name}: each page is in the shell, with one title and one main region`, async ({
+    page,
+  }) => {
+    await page.goto(locations);
+    const href = await rows(page).first().getAttribute('href');
+    const detail = `${tenant.origin}${href}`;
+    for (const [address, title] of [
+      [locations, site.titles.list],
+      [`${locations}/new`, site.titles.new],
+      [detail, site.titles.detail],
+      [`${detail}/edit`, site.titles.edit],
+    ] as const) {
+      await page.goto(address);
+      await expect(page.locator('h1')).toHaveCount(1);
+      await expect(page.locator('main, [role="main"]')).toHaveCount(1);
+      await expect(page).toHaveTitle(`${title} · ${tenant.name}`);
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+        'content',
+        'noindex, nofollow',
+      );
+      const marked = page.getByRole('navigation').locator('a[aria-current="page"]');
+      await expect(marked).toHaveText(site.list);
+    }
+  });
+
   test(`${name}: the pages fit on a phone`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     const isTooWide = () =>
@@ -174,6 +210,33 @@ for (const site of sites) {
     await page.goto(`${locations}/new`);
     await expect(page.getByRole('textbox', { name: site.name })).toBeVisible();
     expect(await isTooWide()).toBe(false);
+  });
+}
+
+for (const site of [sites[0], sites[2]]) {
+  test(`the two times of a day are in line, each label on one line, in ${site.locale}`, async ({
+    page,
+  }) => {
+    // Monday to Friday, one after the other.
+    const times = page.getByLabel(site.times);
+    const labels = page.getByRole('main').locator('label').filter({ hasText: site.times });
+    for (const width of [340, 360, 1280]) {
+      // Before the page is opened: after a change of the width, the side bar takes a moment to go.
+      await page.setViewportSize({ width, height: 740 });
+      await page.goto(`${site.tenant.origin}/${site.locale}/admin/locations/new`);
+      await expect(times).toHaveCount(10);
+      await expect(labels).toHaveCount(10);
+      const tops = await times.evaluateAll((all) => all.map((one) => one.getBoundingClientRect()));
+      for (let day = 0; day < tops.length; day += 2) {
+        const [opens, closes] = tops.slice(day, day + 2);
+        // Next to each other, or one below the other. Never next to each other at two heights.
+        expect(closes?.top === opens?.top || Number(closes?.top) >= Number(opens?.bottom)).toBe(
+          true,
+        );
+      }
+      const heights = await labels.evaluateAll((all) => all.map((one) => one.clientHeight));
+      expect(Math.max(...heights)).toBe(Math.min(...heights));
+    }
   });
 }
 
@@ -204,7 +267,160 @@ test('the keyboard is enough to delete a location, and the focus is not lost', a
   // The menu is gone. The list starts at its heading.
   await expect(page.getByRole('heading', { level: 1, name: 'Locations' })).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Reset demo data' })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Add location' })).toBeFocused();
+});
+
+test('the focus goes to the title of each page, also when it comes with the data', async ({
+  page,
+}) => {
+  const title = page.locator('h1:visible');
+  const expectTitle = async (text: string) => {
+    await expect(title).toHaveText(text);
+    await expect(title).toBeFocused();
+  };
+  await page.goto(`${local.northlight.origin}/en/admin`);
+  await expectHydrated(page);
+  await expect(title).not.toBeFocused();
+  const sideBar = page.getByRole('navigation', { name: 'Back office' });
+  await sideBar.getByRole('link', { name: 'Locations' }).press('Enter');
+  await expectTitle('Locations');
+  await expect(sideBar.locator('[aria-current="page"]')).toHaveText('Locations');
+  // The next page waits for its data, and until then it has no title.
+  await page.evaluate((behaviour) => sessionStorage.setItem('gy-mock-behaviour', behaviour), slow);
+  await rows(page).first().press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+  await expectTitle('Anaheim');
+  await page.getByRole('link', { name: 'Edit' }).press('Enter');
+  await expectTitle('Edit Anaheim');
+  await page.goBack();
+  await expectTitle('Anaheim');
+  await page.goBack();
+  await expectTitle('Locations');
+  // A filter changes the address too, but the visitor stays in the field.
+  const search = page.getByRole('searchbox', { name: english.search });
+  await search.fill('burbank');
+  await expect(page).toHaveURL(/search=burbank/);
+  await expect(rows(page)).toHaveText(['Burbank Main']);
+  await expect(search).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
+  await page.keyboard.type('Overview');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expectTitle('Back office');
+});
+
+test('a visitor who has gone on before the data came keeps the focus', async ({ page }) => {
+  await page.goto(list);
+  await expect(rows(page)).toHaveCount(10);
+  await page.evaluate((behaviour) => sessionStorage.setItem('gy-mock-behaviour', behaviour), slow);
+  await rows(page).first().press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+  const link = page.getByRole('navigation').getByRole('link', { name: 'Overview' });
+  await link.focus();
+  await expect(page.locator('h1:visible')).toHaveText('Anaheim');
+  await expect(link).toBeFocused();
+});
+
+test('"Try again" gives its focus to the title of the location', async ({ page }) => {
+  await page.goto(list);
+  const href = await rows(page).first().getAttribute('href');
+  await page.evaluate(() => {
+    const behaviour = JSON.stringify({ failures: { getLocation: 'forbidden' } });
+    sessionStorage.setItem('gy-mock-behaviour', behaviour);
+  });
+  await page.goto(`${local.northlight.origin}${href}`);
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await retry.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => sessionStorage.clear());
+  await retry.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Anaheim' })).toBeFocused();
+});
+
+/** Next.js keeps the last pages, with what was typed into them. */
+test('a form that is done starts anew, and one that was left is still there', async ({ page }) => {
+  await page.goto(list);
+  const title = page.locator('h1:visible');
+  const name = page.getByRole('textbox', { name: 'Name' });
+  const sideBar = page.getByRole('navigation', { name: 'Back office' });
+  const add = page.getByRole('main').getByRole('link', { name: 'Add location' });
+  await add.click();
+  await name.fill('Draft');
+  await sideBar.getByRole('link', { name: 'Locations' }).click();
+  await expect(title).toHaveText('Locations');
+  await add.click();
+  await expect(name).toHaveValue('Draft');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(title).toHaveText('Locations');
+  await expect(title).toBeFocused();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await add.click();
+  await expect(name).toHaveValue('');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+  // The second change starts from the version that the first one has made.
+  await page.goto(list);
+  await rows(page).first().click();
+  for (const bays of ['7', '8']) {
+    await page.getByRole('link', { name: 'Edit' }).click();
+    await page.getByRole('spinbutton', { name: 'Prep bays' }).fill(bays);
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(title).toHaveText('Anaheim');
+    await expect(title).toBeFocused();
+    await expect(page.getByRole('definition').getByText(bays, { exact: true })).toBeVisible();
+  }
+});
+
+test('on a phone, the drawer, a dialog and a toast work on top of each other', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  // No data on this page, so the mock API starts with the dialog.
+  await page.goto(`${local.northlight.origin}/en/admin`);
+  await expectHydrated(page);
+  await page.locator('button[aria-controls][aria-expanded="false"]').first().click();
+  const drawer = page.getByRole('dialog');
+  const reset = drawer.getByRole('button', { name: 'Reset demo data' });
+  const question = page.getByRole('alertdialog');
+  await reset.press('Enter');
+  await expect(question.getByRole('button', { name: 'Keep my changes' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  await expect(drawer).toBeVisible();
+  await expect(reset).toBeFocused();
+
+  await reset.press('Enter');
+  await question.getByRole('button', { name: 'Reset demo data' }).press('Enter');
+  await expect(question).toBeHidden();
+  await expect(reset).toBeFocused();
+  await expect(toast(page)).toContainText('The demo data was reset.');
+  // The rest of the page is inert behind the drawer, so it is announced in there.
+  await expect(drawer.getByRole('status').filter({ hasText: 'was reset' })).toHaveCount(1);
+
+  await drawer.getByRole('link', { name: 'Locations' }).press('Enter');
+  await expect(drawer).toBeHidden();
+  const title = page.locator('h1:visible');
+  await expect(title).toHaveText('Locations');
+  await expect(title).toBeFocused();
+  // The toast belongs to the shell and not to the page that was left.
+  const message = toast(page).getByText('The demo data was reset.');
+  await expect(message).toBeVisible();
+  await toast(page).getByRole('button').click();
+  await expect(message).toBeHidden();
+});
+
+test('a page of the shell without data starts no mock API', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+  await page.goto(`${local.northlight.origin}/en/admin`, { waitUntil: 'networkidle' });
+  expect(requests).not.toContain('/mockServiceWorker.js');
+  expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
+
+  // The next page comes ahead only when the visitor is about to open it.
+  expect(requests).not.toContain('/en/admin/locations');
+  await page.getByRole('navigation').getByRole('link', { name: 'Locations' }).hover();
+  await expect.poll(() => requests).toContain('/en/admin/locations');
 });
 
 test('the address holds the view of the list, and Back brings the last one', async ({ page }) => {
@@ -383,6 +599,60 @@ test.describe('without the service worker', () => {
       expect(response.headers()['cache-control']).toBe('no-store');
       expect(await response.json()).toMatchObject({ code: 'route_not_found' });
     }
+  });
+});
+
+test.describe('where the browser refuses storage', () => {
+  for (const site of [sites[0], sites[2]]) {
+    test(`${site.tenant.name} in ${site.locale}: every page has its shell and says that there is no data`, async ({
+      page,
+    }) => {
+      const errors: unknown[] = [];
+      page.on('pageerror', (error) => errors.push(error));
+      await refuseStorage(page);
+      for (const path of ['', '/new', '/loc_unknown', '/loc_unknown/edit']) {
+        await page.goto(`${site.tenant.origin}/${site.locale}/admin/locations${path}`);
+        await expect(page.evaluate(() => sessionStorage.length)).rejects.toThrow('sandboxed');
+        const title = page.getByRole('heading', { level: 1, name: site.noData });
+        await expect(title).toBeVisible();
+        await expect(page.getByRole('main')).toHaveCount(1);
+        await expect(page.getByRole('navigation').locator('a[aria-current="page"]')).toHaveText(
+          site.list,
+        );
+        // Trying again changes nothing here, and does not lose the focus.
+        await page.getByRole('button', { name: site.retry }).press('Enter');
+        await expect(title).toBeFocused();
+      }
+      expect(errors).toEqual([]);
+      // Next.js may still be loading a page ahead.
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    });
+  }
+
+  test('a refused database is said, and a refused storage of the tab changes nothing', async ({
+    page,
+    context,
+  }) => {
+    const errors: unknown[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    await context.addInitScript(() => {
+      Object.defineProperty(window, 'sessionStorage', {
+        get: () => {
+          throw new DOMException('Refused', 'SecurityError');
+        },
+      });
+    });
+    await page.goto(list);
+    await expect(page.evaluate(() => sessionStorage.length)).rejects.toThrow('Refused');
+    await expect(rows(page)).toHaveCount(10);
+    await context.addInitScript(() => {
+      IDBFactory.prototype.open = () => {
+        throw new DOMException('Refused', 'SecurityError');
+      };
+    });
+    await page.goto(list);
+    await expect(page.getByRole('heading', { level: 1, name: english.noData })).toBeVisible();
+    expect(errors).toEqual([]);
   });
 });
 

@@ -18,7 +18,10 @@ export const navigation = {
   storefront: [{ id: 'home', page: routes.home }],
   account: [{ id: 'overview', page: routes.account }],
   ops: [{ id: 'overview', page: routes.ops }],
-  admin: [{ id: 'overview', page: routes.admin }],
+  admin: [
+    { id: 'overview', page: routes.admin },
+    { id: 'locations', page: routes.locations },
+  ],
 } as const satisfies Record<Area, readonly NavigationItem[]>;
 
 /** The links from one area to others. The storefront names no staff area. */

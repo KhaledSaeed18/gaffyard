@@ -1,6 +1,5 @@
 'use client';
 
-import { BreadcrumbItem, Breadcrumbs } from '@astryxdesign/core/Breadcrumbs';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Grid } from '@astryxdesign/core/Grid';
@@ -20,7 +19,6 @@ import { can } from '@/shared/auth/can';
 import { usePageLocale } from '@/shared/i18n/use-page-locale';
 import { useTenantTimeZone } from '@/shared/i18n/use-tenant-time-zone';
 import { localePath, routes } from '@/shared/lib/routes';
-import { useTitleFocus } from '@/shared/lib/use-title-focus';
 import { LocationLoader } from './location-loader';
 import { useDeleteDialog } from './use-delete-dialog';
 
@@ -57,7 +55,6 @@ function LocationDetails({
   const timeZone = useTenantTimeZone();
   const locale = usePageLocale();
   const router = useRouter();
-  const title = useTitleFocus();
   const deletion = useDeleteDialog();
   const { id, name, address, openingHours, prepBays, createdAt, updatedAt } = location;
   const { street, city, region, postalCode } = address;
@@ -67,14 +64,7 @@ function LocationDetails({
 
   return (
     <VStack gap={4}>
-      <Breadcrumbs>
-        <BreadcrumbItem href={localePath(locale, routes.locations)}>
-          {t('list.title')}
-        </BreadcrumbItem>
-        <BreadcrumbItem isCurrent>{name}</BreadcrumbItem>
-      </Breadcrumbs>
       <PageHeader
-        ref={title}
         title={name}
         actions={
           <>

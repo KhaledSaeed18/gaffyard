@@ -18,14 +18,13 @@ import { PageHeader } from '@gaffyard/ui/PageHeader';
 import { revalidateLogic, useStore } from '@tanstack/react-form';
 import dynamic from 'next/dynamic';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/shared/api/api-error';
 import { useErrorText } from '@/shared/api/use-error-text';
 import { useAppForm } from '@/shared/form/app-form';
 import { endEntry, keepEntryFocus } from '@/shared/form/end-entry';
 import { apiFieldErrors, noFieldErrors, schemaErrors } from '@/shared/form/form-errors';
 import { useTenantTimeZone } from '@/shared/i18n/use-tenant-time-zone';
-import { useTitleFocus } from '@/shared/lib/use-title-focus';
 import { OpeningHoursFields } from './opening-hours-fields';
 
 /** Loaded after the page, but not with the first press: a dialog that is there knows where to return the focus. */
@@ -35,6 +34,7 @@ const AlertDialog = dynamic(
 );
 
 interface LocationFormProps {
+  readonly titleRef?: Ref<HTMLHeadingElement>;
   readonly title: string;
   readonly submitLabel: string;
   readonly defaultValues: LocationInput;
@@ -52,6 +52,7 @@ interface LocationFormProps {
  * is sent and from then on with every change. Cards and fields are side by side where there is room.
  */
 export function LocationForm({
+  titleRef,
   title,
   submitLabel,
   defaultValues,
@@ -65,11 +66,18 @@ export function LocationForm({
   const format = useFormatter();
   const timeZone = useTenantTimeZone();
   const element = useRef<HTMLFormElement>(null);
-  const heading = useTitleFocus();
   const [isSaved, setIsSaved] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
   const [isAskingToReload, setIsAskingToReload] = useState(false);
   const [isReloading, setIsReloading] = useState(false);
+  /** How often the form was not sent, or came back, because of its fields. */
+  const [refusals, setRefusals] = useState(0);
+  useEffect(() => {
+    // React has marked the fields by now.
+    if (refusals > 0) {
+      element.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    }
+  }, [refusals]);
   const form = useAppForm({
     defaultValues,
     validationLogic: revalidateLogic(),
@@ -105,10 +113,7 @@ export function LocationForm({
     form.setErrorMap({ onSubmit: noFieldErrors });
     await form.handleSubmit();
     if (!form.state.isFieldsValid) {
-      // After React has marked the fields.
-      requestAnimationFrame(() => {
-        element.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-      });
+      setRefusals((count) => count + 1);
     }
   };
 
@@ -139,7 +144,7 @@ export function LocationForm({
       }}
     >
       <VStack gap={4}>
-        <PageHeader ref={heading} title={title} />
+        <PageHeader ref={titleRef} title={title} />
         {error && (
           <SaveError
             error={error}
@@ -223,7 +228,10 @@ export function LocationForm({
         description={t('discardDescription')}
         actionLabel={t('discard')}
         cancelLabel={t('keepEditing')}
-        onAction={onCancel}
+        onAction={() => {
+          setIsLeaving(false);
+          onCancel();
+        }}
       />
       <AlertDialog
         isOpen={isAskingToReload}

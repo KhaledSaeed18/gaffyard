@@ -96,5 +96,8 @@ it('shows an error, and loads on a retry', async () => {
   await expect.element(screen.getByText('The location did not load')).toBeVisible();
   setMockBehaviour({});
   await screen.getByRole('button', { name: 'Try again' }).click();
-  await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Burbank Main');
+  const title = screen.getByRole('heading', { level: 1 });
+  await expect.element(title).toHaveTextContent('Burbank Main');
+  // The button that had the focus is gone.
+  await expect.element(title).toHaveFocus();
 });

@@ -62,5 +62,14 @@ function inTime<Value>(promise: Promise<Value>): Promise<Value> {
 }
 
 function readBehaviour(): MockBehaviour {
-  return mockBehaviourSchema.parse(JSON.parse(sessionStorage.getItem(behaviourKey) ?? '{}'));
+  return mockBehaviourSchema.parse(JSON.parse(storedBehaviour() ?? '{}'));
+}
+
+/** A browser can refuse the storage of the tab. Nobody has written anything there then. */
+function storedBehaviour(): string | null {
+  try {
+    return sessionStorage.getItem(behaviourKey);
+  } catch {
+    return null;
+  }
 }

@@ -116,3 +116,24 @@ export async function expectHydrated(page: Page) {
     expect(hydrated).toBe(true);
   }).toPass();
 }
+
+/**
+ * Serves the page as in a sandboxed frame, where every access to a cookie, to the storage or to a
+ * service worker throws. All of its files come from here, because Chromium lets such a page load nothing from the address of this computer.
+ */
+export async function refuseStorage(page: Page) {
+  await page.route('**/*', async (route, request) => {
+    // Node.js makes this request, and only the browser knows the hosts of the tenants.
+    const { host, pathname, search } = new URL(request.url());
+    const response = await route.fetch({
+      url: `http://localhost:3300${pathname}${search}`,
+      headers: { ...request.headers(), host },
+    });
+    const sandbox = { 'content-security-policy': 'sandbox allow-scripts' };
+    const isPage = request.resourceType() === 'document';
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), ...(isPage && sandbox) },
+    });
+  });
+}

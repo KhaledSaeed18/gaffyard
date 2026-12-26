@@ -47,6 +47,7 @@ export const en = {
     home: 'Home',
     account: 'Your account',
     overview: 'Overview',
+    locations: 'Locations',
     storefront: 'Public site',
     ops: 'Operations',
     admin: 'Back office',
@@ -64,11 +65,21 @@ export const en = {
     reference: 'Reference:',
     home: 'Go to the start page',
   },
-  dataHost: {
-    title: 'The demo data did not load',
-    description:
-      'This demo keeps its data in your browser with a service worker, which did not start. Private windows and some browser settings block it. Try again, or use a version of the demo that keeps its data on the server.',
-    retry: 'Try again',
+  demoData: {
+    startFailure: {
+      title: 'The demo data did not load',
+      description:
+        'This demo keeps its data in your browser with a service worker, which did not start. Private windows and some browser settings block it. Try again, or use a version of the demo that keeps its data on the server.',
+      retry: 'Try again',
+    },
+    reset: {
+      action: 'Reset demo data',
+      title: 'Reset the demo data?',
+      description: 'All your changes are lost, and the data is as it was at the start.',
+      cancel: 'Keep my changes',
+      done: 'The demo data was reset.',
+      failed: 'The demo data was not reset.',
+    },
   },
   apiErrors: {
     invalid_request: 'The request was not valid.',
@@ -80,6 +91,8 @@ export const en = {
     version_conflict: 'Someone else changed this record. Load it again to see the changes.',
     location_name_taken: 'Another location already has this name.',
     last_location: 'You cannot delete your only location.',
+    payload_too_large: 'That is too much to save at once. Shorten the texts and try again.',
+    unsupported_media_type: 'The request was not in a format that the server accepts.',
     validation_failed: 'Some fields need your attention.',
     rate_limited: 'Too many requests in a short time. Wait a moment and try again.',
     internal_error: 'Something went wrong on our side. Try again in a moment.',
@@ -184,14 +197,6 @@ export const en = {
     created: '{name} was added.',
     saved: '{name} was saved.',
     removed: '{name} was deleted.',
-    reset: {
-      action: 'Reset demo data',
-      title: 'Reset the demo data?',
-      description: 'All your changes are lost, and the data is as it was at the start.',
-      cancel: 'Keep my changes',
-      done: 'The demo data was reset.',
-      failed: 'The demo data was not reset.',
-    },
     retry: 'Try again',
     days: {
       monday: 'Monday',

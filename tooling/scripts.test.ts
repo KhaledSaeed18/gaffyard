@@ -221,7 +221,9 @@ describe('check-budgets', () => {
   const features = ['', '/new', '/[locationId]', '/[locationId]/edit'].map(
     (end) => `${home}/admin/locations${end}`,
   );
-  const pagesInShells = [...areas, ...features].flatMap((route) =>
+  /** The build has no HTML for a page with an id. */
+  const withHtml = features.filter((route) => !route.includes('[locationId]'));
+  const pagesInShells = [...areas, ...withHtml].flatMap((route) =>
     ['en', 'ar'].map((lang) => ({ route, lang, page: route.replace(home, `/a/${lang}`) })),
   );
   /** Every route that has a budget. */
@@ -489,7 +491,7 @@ require('node:fs').cpSync('artifact', process.argv.at(-1), { recursive: true, ve
   it('replaces the pictures, each time it runs', () => {
     expect(download()).toMatchObject({
       status: 0,
-      output: expect.stringContaining('108 pictures copied'),
+      output: expect.stringContaining('126 pictures copied'),
     });
     expect(contentOf('gh-arguments').toString()).toBe('run download 42');
     expect(contentOf(first)).toEqual(png);

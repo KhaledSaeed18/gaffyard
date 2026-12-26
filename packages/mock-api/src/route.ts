@@ -115,6 +115,9 @@ function singleValues(search: URLSearchParams): Record<string, string> {
   return values;
 }
 
+/** Far more than a record needs. All of a body is in memory while it is read. */
+const maxBodyBytes = 100_000;
+
 /**
  * Another media type is refused: a page of another site can send plain text without asking first, but
  * not JSON.
@@ -122,11 +125,29 @@ function singleValues(search: URLSearchParams): Record<string, string> {
 async function readJson(request: Request): Promise<unknown> {
   const [mediaType] = (request.headers.get('Content-Type') ?? '').split(';');
   if (mediaType?.trim().toLowerCase() !== 'application/json') {
-    throw new ApiProblem('invalid_request');
+    throw new ApiProblem('unsupported_media_type');
   }
+  const text = await readText(request);
   try {
-    return await request.json();
+    return JSON.parse(text);
   } catch {
     throw new ApiProblem('invalid_request');
   }
+}
+
+/** The bytes are counted while they come, because a client need not say how many there are. */
+async function readText({ body }: Request): Promise<string> {
+  const reader = body?.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  for (let next = await reader?.read(); next && !next.done; next = await reader?.read()) {
+    bytes += next.value.byteLength;
+    if (bytes > maxBodyBytes) {
+      await reader?.cancel();
+      throw new ApiProblem('payload_too_large');
+    }
+    text += decoder.decode(next.value, { stream: true });
+  }
+  return text + decoder.decode();
 }

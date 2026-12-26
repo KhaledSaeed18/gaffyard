@@ -6,10 +6,11 @@ import type { Permission } from '@gaffyard/contracts/permission';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/shared/api/api-error';
 import { useErrorText } from '@/shared/api/use-error-text';
 import { can } from '@/shared/auth/can';
+import { useFormVisit } from '@/shared/form/use-form-visit';
 import { usePageLocale } from '@/shared/i18n/use-page-locale';
 import { localePath, routes } from '@/shared/lib/routes';
 import { locationMutations, locationQueries } from '../api/location-queries';
@@ -25,17 +26,30 @@ interface EditLocationScreenProps {
 }
 
 export function EditLocationScreen({ locationId, permissions }: EditLocationScreenProps) {
+  const visit = useFormVisit();
   if (!can(permissions, 'location.update')) {
     return <NoPermission />;
   }
   return (
     <LocationLoader locationId={locationId}>
-      {(location) => <EditLocation key={location.id} current={location} />}
+      {(location) => (
+        <EditLocation
+          key={`${location.id} ${visit.key}`}
+          current={location}
+          onFinish={visit.finish}
+        />
+      )}
     </LocationLoader>
   );
 }
 
-function EditLocation({ current }: { readonly current: Location }) {
+interface EditLocationProps {
+  readonly current: Location;
+  /** It was saved or given up, so the next visit starts from the record as it is then. */
+  readonly onFinish: () => void;
+}
+
+function EditLocation({ current, onFinish }: EditLocationProps) {
   const t = useTranslations('locations');
   const locale = usePageLocale();
   const router = useRouter();
@@ -44,11 +58,21 @@ function EditLocation({ current }: { readonly current: Location }) {
   const errorText = useErrorText();
   // The version the form started from. A newer one in the cache must not be overwritten unseen.
   const [base, setBase] = useState(current);
+  const title = useRef<HTMLHeadingElement>(null);
+  const shownVersion = useRef(base.version);
+  useEffect(() => {
+    // The form is a new one for another version, and the button that had the focus is gone.
+    if (shownVersion.current !== base.version) {
+      shownVersion.current = base.version;
+      title.current?.focus();
+    }
+  }, [base.version]);
   const update = useMutation(locationMutations.update(base));
   const detail = localePath(locale, routes.location(base.id));
   return (
     <LocationForm
       key={base.version}
+      titleRef={title}
       title={t('form.editTitle', { name: base.name })}
       submitLabel={t('form.save')}
       defaultValues={inputOf(base)}
@@ -66,10 +90,14 @@ function EditLocation({ current }: { readonly current: Location }) {
         }
       }}
       onSaved={({ name }) => {
+        onFinish();
         showToast({ body: t('saved', { name }) });
         router.push(detail);
       }}
-      onCancel={() => router.push(detail)}
+      onCancel={() => {
+        onFinish();
+        router.push(detail);
+      }}
     />
   );
 }

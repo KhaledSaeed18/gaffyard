@@ -3,24 +3,22 @@ import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
 import { EditLocationScreen, LocationSkeleton } from '@/features/locations';
 import { demoPermissions } from '@/shared/api/mock/demo-permissions';
-import { currentSite } from '@/shared/tenant/current-tenant';
-import { LocationsFrame } from '../../locations-frame';
 
 type Props = PageProps<'/[tenant]/[locale]/admin/locations/[locationId]/edit'>;
 
+/** The build does not know the ids, and the navigation of the shell needs the whole address (DEC-53). */
+export const instant = false;
+
 export async function generateMetadata(): Promise<Metadata> {
-  const { tenant } = await currentSite();
   const t = await getTranslations('locations.form');
-  return { title: t('editPageTitle', { tenant: tenant.name }), robots: { index: false } };
+  return { title: t('editPageTitle') };
 }
 
 export default function EditLocationPage({ params }: Props) {
   return (
-    <LocationsFrame>
-      <Suspense fallback={<LocationSkeleton />}>
-        <Screen params={params} />
-      </Suspense>
-    </LocationsFrame>
+    <Suspense fallback={<LocationSkeleton />}>
+      <Screen params={params} />
+    </Suspense>
   );
 }
 

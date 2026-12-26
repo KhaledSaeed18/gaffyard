@@ -297,20 +297,54 @@ describe('another tenant', () => {
 });
 
 describe('the server', () => {
+  const spaces = (bytes: number) => JSON.stringify(input).padEnd(bytes);
+  const json = 'application/json';
+
   it.each([
-    ['is not JSON', '{', 'application/json'],
-    ['says that it is a text', JSON.stringify(input), 'text/plain'],
-  ])('rejects a body that %s', async (_case, body, mediaType) => {
+    ['is not JSON', '{', json, 400, 'invalid_request'],
+    ['says that it is a text', spaces(0), 'text/plain', 415, 'unsupported_media_type'],
+    ['does not say what it is', new Uint8Array([123, 125]), '', 415, 'unsupported_media_type'],
+    ['has 100,001 bytes', spaces(100_001), json, 413, 'payload_too_large'],
+    [
+      'has 100,001 bytes in fewer letters',
+      `"${'ع'.repeat(50_000)}"`,
+      json,
+      413,
+      'payload_too_large',
+    ],
+  ] as const)('rejects a body that %s', async (_case, body, mediaType, status, code) => {
+    await expectProblem(await post(body, mediaType), status, code);
+  });
+
+  it('takes a body of 100,000 bytes, with every letter in one piece', async () => {
+    const name = 'ع'.repeat(40);
+    const body = JSON.stringify({ ...input, name }).padEnd(100_000 - 40);
+    expect(new TextEncoder().encode(body)).toHaveLength(100_000);
+    const bytes = new TextEncoder().encode(body);
+    // The first letter of the name is cut in half between two chunks.
+    const middle = bytes.indexOf(0xd8) + 1;
+    const chunks = [bytes.slice(0, middle), bytes.slice(middle)];
+    const stream = new ReadableStream({
+      pull: (controller) => {
+        const chunk = chunks.shift();
+        chunk ? controller.enqueue(chunk) : controller.close();
+      },
+    });
+    const response = await post(stream, json);
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ name });
+  });
+
+  async function post(body: BodyInit, mediaType: string) {
     const store = createMemoryStore(createSeed(northlight));
     const permissions = () => permissionSchema.options;
     const api = createMockApi({ tenant: northlight, store, permissions });
-    const request = new Request('https://house.example/api/v1/locations', {
-      method: 'POST',
-      body,
-      headers: { 'Content-Type': mediaType },
-    });
-    await expectProblem(await api(request), 400, 'invalid_request');
-  });
+    // Node.js needs it for a stream, and the types of the browser do not know it.
+    const stream = { duplex: 'half' };
+    const headers = { 'Content-Type': mediaType };
+    const init = { method: 'POST', body, headers, ...stream };
+    return api(new Request('https://house.example/api/v1/locations', init));
+  }
 
   it.each([
     ['GET', '/api/v1/unknown'],

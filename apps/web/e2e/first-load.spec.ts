@@ -10,9 +10,10 @@ const tolerance = 2000;
 /**
  * `check-budgets.ts` adds up the scripts that the HTML names. A component from `next/dynamic` that is
  * shown at once is not among them, although every visitor downloads it. So this counts what a browser
- * really gets, on the pages that Lighthouse measures, while nobody touches the page.
+ * really gets, on the pages that Lighthouse measures, while nobody touches the page. And on the overview
+ * of the back office, whose side bar links to pages with data: their code must not come ahead (DEC-45).
  */
-for (const name of Object.keys(lighthouseSettings.pages)) {
+for (const name of [...Object.keys(lighthouseSettings.pages), 'northlight/en/admin']) {
   test(`${name} loads no more scripts than its budget`, async ({ page }) => {
     const [slug, locale, ...area] = name.split('/');
     const site = sites.find((known) => known.tenant.slug === slug && known.locale === locale);
