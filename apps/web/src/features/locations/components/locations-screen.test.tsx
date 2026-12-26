@@ -298,7 +298,7 @@ describe('a list that changes while it is open', () => {
       search: `?trail=${first?.nextCursor},${second?.nextCursor}`,
     });
     await expect.element(count(10)).toBeVisible();
-    expect(names()).toHaveLength(10);
+    await expect.poll(names).toHaveLength(10);
     expect(urlOf().has('trail')).toBe(false);
   });
 });
