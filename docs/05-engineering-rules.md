@@ -163,7 +163,7 @@ These gates have a committed test of themselves, which fails when the gate stops
 - **The settings of the picture comparison and the list of the pictures:** compared with a fixed list too (DEC-50).
 - **Suppression check, repository check, plain-Node check, doctor gate, budgets and check of the generated themes:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
 - **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
-- **How the Lighthouse gate starts and ends:** a test of the script with stand-ins for the server, the browser and Lighthouse (`test:tooling`).
+- **How the Lighthouse gate starts, reports and ends:** a test of the script with stand-ins for the server, the browser and Lighthouse (`test:tooling`).
 
 These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, the coverage threshold, the script behind `depcruise:fixtures`, and the tests themselves. They were proven by hand in PR #3. Neither has the guard of `env.server.ts`, which is Next.js's own check in the build.
 

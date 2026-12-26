@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startBrowser } from './lighthouse-browser.ts';
@@ -19,15 +20,16 @@ afterEach(() => {
 /** A browser that writes each text into the file with the port, 100 ms after the one before. */
 function browserThatWrites(...texts: readonly string[]) {
   const close = vi.fn(async () => undefined);
+  const events = new EventEmitter<{ close: [] }>();
   const launch = async (profile: string) => {
     for (const [index, text] of texts.entries()) {
       setTimeout(() => {
         writeFileSync(path.join(profile, 'DevToolsActivePort'), text);
       }, 100 * index);
     }
-    return { close };
+    return { close, once: events.once.bind(events) };
   };
-  return { launch, close };
+  return { launch, close, events };
 }
 
 describe('startBrowser', () => {
@@ -45,6 +47,37 @@ describe('startBrowser', () => {
     const { launch, close } = browserThatWrites();
     await expect(startBrowser(launch, 200)).rejects.toThrow('wrote no port for Lighthouse');
     expect(close).toHaveBeenCalledOnce();
+    expect(readdirSync(parent)).toEqual([]);
+  });
+
+  it('reports both errors and removes the folder when the browser cannot be closed either', async () => {
+    const { launch, close } = browserThatWrites();
+    close.mockRejectedValue(new Error('not closed'));
+    await expect(startBrowser(launch, 200)).rejects.toMatchObject({
+      message: expect.stringMatching(/wrote no port for Lighthouse.+not closed/),
+      errors: [
+        expect.objectContaining({ message: expect.stringContaining('wrote no port') }),
+        expect.objectContaining({ message: 'not closed' }),
+      ],
+    });
+    expect(readdirSync(parent)).toEqual([]);
+  });
+
+  it('does not wait for a browser that has ended', async () => {
+    const { launch, close, events } = browserThatWrites();
+    setTimeout(() => events.emit('close'), 100);
+    await expect(startBrowser(launch, 4000)).rejects.toThrow('The browser ended before');
+    expect(close).toHaveBeenCalledOnce();
+    expect(readdirSync(parent)).toEqual([]);
+  });
+
+  it('does not wait when the file is there and cannot be read', async () => {
+    const { launch } = browserThatWrites();
+    const launchWithFolder = (profile: string) => {
+      mkdirSync(path.join(profile, 'DevToolsActivePort'));
+      return launch(profile);
+    };
+    await expect(startBrowser(launchWithFolder, 200)).rejects.toThrow('EISDIR');
     expect(readdirSync(parent)).toEqual([]);
   });
 

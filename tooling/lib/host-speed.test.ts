@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { describeMachine, type HostSpeed, hostSpeedSummary, runLines } from './host-speed.ts';
 
-const machine = { cpu: 'Some Processor', cores: 4 };
+const machine = { cpu: 'Some Processor', logicalProcessors: 4 };
 const speed: HostSpeed = {
   benchmarkIndex: 1512.5,
   cpuSlowdown: 4,
@@ -10,14 +10,14 @@ const speed: HostSpeed = {
 };
 
 describe('describeMachine', () => {
-  it('names the processor once and counts its cores', () => {
-    const core = { model: 'Some Processor ' };
-    expect(describeMachine([core, core, core, core])).toEqual(machine);
+  it('names the processor once and counts the logical ones', () => {
+    const one = { model: 'Some Processor ' };
+    expect(describeMachine([one, one, one, one])).toEqual(machine);
   });
 
-  it('names every kind of core, and says so when it knows none', () => {
+  it('names every kind, and says so when it knows none', () => {
     expect(describeMachine([{ model: 'A' }, { model: 'B' }]).cpu).toBe('A, B');
-    expect(describeMachine([])).toEqual({ cpu: 'unknown', cores: 0 });
+    expect(describeMachine([])).toEqual({ cpu: 'unknown', logicalProcessors: 0 });
   });
 });
 

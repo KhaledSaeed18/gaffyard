@@ -84,7 +84,9 @@ Risks for the next PRs:
 - **PR 4, paths:** the handlers match the prefix of the real API only, `/api/v1/`, so that `/api/tenant-theme/` still reaches the server. `app/api/[...path]` stays dynamic and answers with `no-store`.
 - **PR 4, mock API:** MSW under the Content-Security-Policy is untested, and the policy has no report endpoint.
 - **Storefront, structured data:** JSON-LD needs an inline script. Write one `JsonLd` component that escapes `<`, with an agreed exception of its own like that of DEC-35.
-- **Lighthouse on runners of different speed: not needed while the fixed gate holds.** A slowdown that fits the runner was tried and rejected (DEC-56). If pages that are light enough still turn red on slow runners, two leads are open: one fixed machine, or a frozen copy of a real page as the benchmark, which first needs a new sample.
+- **Lighthouse on runners of different speed: not needed while the fixed gate holds.** A slowdown that fits the runner was tried and rejected (DEC-56). If pages that are light enough still turn red on slow runners, two leads are open: one fixed machine, or a frozen copy of a real page as the benchmark, which first needs a new sample. In the first one, the slowdown at which such a page reaches a fixed blocking time was the best way to use it.
+- **Clean-up of the Lighthouse gate after a signal.** SIGINT to the process of the gate alone leaves `next-server` running, any SIGINT leaves the folder of the browser's profile, and a kill runs no clean-up (DEC-56). The gate would have to handle SIGINT and SIGTERM.
+- **A time limit for each run of the Lighthouse gate.** A browser that is frozen holds the gate until the time limit of the job, and nothing says which page it was (DEC-56).
 - **Vercel previews:** the project must expose the system environment variables, and `VERCEL_URL` does not work with standard deployment protection.
 
 The Locations slice is complete only after PR 5, which adds the back-office shell it lives in, and PR 6, which adds the signed-in roles its permissions are checked against.

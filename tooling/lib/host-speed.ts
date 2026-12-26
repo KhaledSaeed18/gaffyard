@@ -7,7 +7,7 @@ import type { Run } from './lighthouse.ts';
 
 interface Machine {
   readonly cpu: string;
-  readonly cores: number;
+  readonly logicalProcessors: number;
 }
 
 /** A value that Lighthouse could not find is `null`. The times are in milliseconds, as slowed down. */
@@ -20,10 +20,10 @@ export interface HostSpeed {
   readonly longestTask: number | null;
 }
 
-/** From `os.cpus()`, which has one entry for each core. */
+/** From `os.cpus()`, which has one entry for each logical processor. A core can have two. */
 export function describeMachine(cpus: readonly { readonly model: string }[]): Machine {
   const models = new Set(cpus.map(({ model }) => model.trim()));
-  return { cpu: [...models].join(', ') || 'unknown', cores: cpus.length };
+  return { cpu: [...models].join(', ') || 'unknown', logicalProcessors: cpus.length };
 }
 
 /** For a person: every run in one line of each value, as in the summary of the limits. */

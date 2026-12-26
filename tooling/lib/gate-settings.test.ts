@@ -129,6 +129,8 @@ describe('lighthouseProblems', () => {
     ['a lower score', '"accessibility":1', '"accessibility":0.9'],
     ['a longer time', '"largest-contentful-paint":2500', '"largest-contentful-paint":4000'],
     ['fewer runs', '"runs":3', '"runs":1'],
+    ['a shorter wait', '"millisecondsForPort":30000', '"millisecondsForPort":300'],
+    ['a longer wait', '"millisecondsForPort":30000', '"millisecondsForPort":600000'],
     ['another way to measure', '"devtools"', '"provided"'],
     ['a faster processor', '"cpuSlowdownMultiplier":4', '"cpuSlowdownMultiplier":1'],
     ['a faster network', '"downloadThroughputKbps":1474.56', '"downloadThroughputKbps":9000'],

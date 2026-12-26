@@ -14,8 +14,11 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { cpus } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describeMachine } from './lib/host-speed.ts';
+import { lighthouseSettings } from './lib/lighthouse.ts';
 import { temporaryFolder } from './lib/temporary-folder.ts';
 import { pictureFiles, picturePlatforms } from './visual/settings.ts';
 
@@ -548,18 +551,49 @@ console.log('http://localhost:1 ');
   const browser = `import { writeFileSync } from 'node:fs';
 export const chromium = { launchPersistentContext: async (profile) => {
   setTimeout(() => writeFileSync(profile + '/DevToolsActivePort', '4321\\n/devtools'), 200);
-  return { close: async () => writeFileSync('../../browser.txt', 'closed') };
+  return { once: () => {}, close: async () => writeFileSync('../../browser.txt', 'closed') };
 } };
 `;
-  const lighthouse = `const good = new Proxy({}, { get: () => ({ score: 1, numericValue: 0 }) });
+  // Every audit has a value of its own, so that a result shows which one it came from.
+  const lighthouse = `const audits = { 'largest-contentful-paint': 0, 'total-blocking-time': 2,
+  'cumulative-layout-shift': 0.03, 'mainthread-work-breakdown': 4, 'max-potential-fid': 5 };
+const good = new Proxy({}, { get: () => ({ score: 1 }) });
 export default async (url, { port }) => ({ lhr: {
   categories: good,
-  audits: { 'largest-contentful-paint': { numericValue: port - 4320 }, 'total-blocking-time': { numericValue: 0 },
-    'cumulative-layout-shift': { numericValue: 0 } },
-  environment: { benchmarkIndex: 1 },
-  configSettings: { throttling: { cpuSlowdownMultiplier: 4 } },
+  audits: Object.fromEntries(Object.entries({ ...audits, 'largest-contentful-paint': port - 4320 })
+    .map(([id, numericValue]) => [id, { id, numericValue, score: 1 }])),
+  environment: { benchmarkIndex: 6 },
+  configSettings: { throttling: { cpuSlowdownMultiplier: 7 } },
 } });
 `;
+  const machine = describeMachine(cpus());
+  const pages = Object.entries(lighthouseSettings.pages);
+  /** All that is printed for the machine and the pages before the one that is named, or for all. */
+  const printedBefore = (next?: string) => {
+    const done = pages.slice(0, next ? pages.findIndex(([page]) => page === next) : undefined);
+    return [
+      `host: ${machine.cpu}, ${machine.logicalProcessors} logical processors`,
+      ...done.flatMap(([page, kind]) => [
+        page,
+        ...Object.entries(lighthouseSettings.limits[kind].atLeast).map(
+          ([name, limit]) => `  ${name}: 1, 1, 1 (limit ${limit})`,
+        ),
+        '  largest-contentful-paint: 1, 1, 1 (limit 2500)',
+        '  total-blocking-time: 2, 2, 2 (limit 300)',
+        '  cumulative-layout-shift: 0.03, 0.03, 0.03 (limit 0.1)',
+        '  benchmark index of the host: 6, 6, 6',
+        '  processor slowdown: 7, 7, 7',
+        '  main-thread work: 4, 4, 4',
+        '  longest task: 5, 5, 5',
+        '  weak audits: none',
+        ...[1, 2, 3].map(
+          (number) =>
+            `lighthouse-run {"page":"${page}","run":${number},"cpu":"${machine.cpu}","logicalProcessors":${machine.logicalProcessors},"benchmarkIndex":6,"cpuSlowdown":7,"mainThreadWork":4,"longestTask":5,"performance":1,"accessibility":1,"best-practices":1,"seo":1,"largest-contentful-paint":1,"total-blocking-time":2,"cumulative-layout-shift":0.03}`,
+        ),
+      ]),
+      '',
+    ].join('\n');
+  };
 
   function installed(name: string, content: string) {
     write(`node_modules/${name}/package.json`, '{ "type": "module", "main": "index.js" }');
@@ -578,10 +612,33 @@ export default async (url, { port }) => ({ lhr: {
   });
 
   it('passes with a port that the browser writes late, and stops what it started', () => {
-    const { status, output } = check();
-    expect(output).toContain('largest-contentful-paint: 1, 1, 1 (limit 2500)');
-    expect(status).toBe(0);
+    expect(check()).toEqual({
+      status: 0,
+      output: `${printedBefore()}Lighthouse: the medians of 3 runs are within the limits\n`,
+    });
     expect([ending('server'), ending('browser')]).toEqual(['stopped', 'closed']);
+  });
+
+  it('fails when a page is over a limit', () => {
+    installed(
+      'lighthouse',
+      lighthouse.replace("'total-blocking-time': 2", "'total-blocking-time': 301"),
+    );
+    const { status, output } = check();
+    expect(status).toBe(1);
+    expect(output).toContain('sahra/ar: total-blocking-time is 301, expected at most 300\n');
+  });
+
+  it('has printed the machine and the pages before when a later page fails', () => {
+    const failing = "=> { if (url.endsWith('/ops')) throw new Error('no result'); return { lhr: {";
+    installed(
+      'lighthouse',
+      lighthouse.replace('=> ({ lhr: {', failing).replace('} });\n', '} }; };\n'),
+    );
+    const { status, output } = check();
+    expect(status).toBe(1);
+    expect(output.startsWith(printedBefore('northlight/en/ops'))).toBe(true);
+    expect(output).toContain('no result');
   });
 
   it('stops the server when the browser does not start', () => {
@@ -600,6 +657,17 @@ export default async (url, { port }) => ({ lhr: {
     const failing = "close: async () => { throw new Error('not closed'); }";
     installed('playwright', browser.replace(/close: .+(?= };)/, failing));
     expect(check()).toMatchObject({ status: 1, output: expect.stringContaining('not closed') });
+    expect(ending('server')).toBe('stopped');
+  });
+
+  it('reports both errors when Lighthouse fails and the browser cannot be closed', () => {
+    const failing = "close: async () => { throw new Error('not closed'); }";
+    installed('playwright', browser.replace(/close: .+(?= };)/, failing));
+    installed('lighthouse', "export default async () => { throw new Error('no result'); };\n");
+    expect(check()).toMatchObject({
+      status: 1,
+      output: expect.stringMatching(/no result.+not closed/),
+    });
     expect(ending('server')).toBe('stopped');
   });
 });
