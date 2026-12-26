@@ -1065,18 +1065,75 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | Public pages | performance 0.9, others 1 | 2.5 s | 300 ms | 0.1 |
   | Other pages | performance 0.85, others 1, no search score | 2.5 s | 300 ms | 0.1 |
 
+- **The gate reports how fast the machine was, and does not judge it.** For each page and run it prints the model of the processor and the number of logical processors, Lighthouse's own benchmark (`benchmarkIndex`), the slowdown, the work of the main thread and the longest task: for a person in the summary, and as one line of JSON for each run, which starts with `lighthouse-run`. The machine is printed at the start and each page when it is done, so an error on a later page does not lose them. In CI the lines appear only when the task ends, because turbo holds them back until then, so a job that is killed can still show nothing. The slowdown of 4 is relative to the machine, and those of GitHub are not equally fast, so the same page gets another blocking time on another machine. Without these numbers a log does not show whether the page or the machine was slow.
+- **The gate waits for the browser and cleans up after an error.** Chromium can write the file with its port after it has started, so the gate looks for it for up to 30 seconds, which is one of the fixed settings, or until the browser has ended. That is before the first measurement, and no run is repeated. In the experiment below a copy of the old start failed in this way in 2 of 4 jobs, and with the wait 2 of 40 jobs needed it. Before that, Playwright itself waits up to 180 seconds for the browser to say that it listens, so a broken start can take about 210 seconds. After an error in the gate the server is stopped, the browser is closed and its profile is removed, because a server that is left over keeps the output open and the job does not end. If the clean-up fails too, both errors are reported.
+- **What it does not clean up,** as seen with real processes. A SIGINT to the process of the gate alone leaves `next-server` running, as it did before, and any SIGINT leaves the folder of the profile. A kill, for example by a time limit in CI, runs no clean-up at all. A browser that is frozen holds the gate until the time limit of the job. Doc 06 has both as follow-ups.
 - **No page has limits of its own.** The first runs in CI failed for Sahra, with an LCP of 6.7 to 7.7 s. That was a defect of this project and not of the limits, with two causes. The provider of the colour mode made React render the page again (DEC-20), and the default variant of `AppShell` did so in the portal on phones (DEC-52). If a page cannot meet a limit one day, the only way is an exception with a name: the page, the value, the reason and a date after which it fails. It must also fail when it is no longer needed, and a person decides on it.
 - **The fonts are not preloaded.** Their late arrival does not move the LCP, and shifts the layout by about 0.01. A preload of three to seven files would compete with the stylesheets, which do hold back the first paint.
+
+**Rejected: a slowdown that fits the machine.** Tried on 2026-12-26 with the pages of `main` and the three of PR #7 (two lists of locations and the form for a new one).
+
+- **The question.** Can the gate measure the speed of the runner first and choose the slowdown from it (4 × benchmark of the runner / benchmark of a reference), so that a page gets the same blocking time on every runner?
+- **The criterion, set before the measurement:** with at least 4 slow runners in the sample, no trend of the blocking time with the speed of the runner remains, and the error that the runner causes is at most 5 %.
+- **The sample.** 32 jobs in CI (run 51977483588), each with 14 runs on every page, some at fixed slowdowns and some calibrated. "Slowness" is the main-thread work of the eight pages at the fixed 4, relative to the fastest runner. Nothing lies between 1.25 and 1.38, and the 14 runners above are called slow. That cut was chosen after seeing the data.
+
+  | Processor | Jobs | Slowness | `benchmarkIndex` | Blocking time of the English list, fixed 4 | The same, calibrated by the index |
+  |---|---|---|---|---|---|
+  | AMD EPYC 9V45 | 5 | 1.00 to 1.16 | 3886 to 4263 | 154 ms | 372 ms |
+  | Intel Xeon 6975P-C | 6 | 1.06 to 1.15 | 3392 to 3592 | 169 ms | 275 ms |
+  | Intel Xeon 6973P-C | 1 | 1.25 | 3220 | 261 ms | 302 ms |
+  | AMD EPYC 9V74 | 9 | 1.20 to 1.47 | 2383 to 3098 | 294 ms | 274 ms |
+  | Intel Xeon 8573C | 2 | 1.38 to 1.42 | 2735 to 2805 | 363 ms | 292 ms |
+  | AMD EPYC 7763 | 9 | 1.42 to 1.62 | 2520 to 2540 | 451 ms | 301 ms |
+
+- **The result: the criterion is not met.** Calibrated by the index, with 3000 as the reference, no trend is measurable on a page of the app: t is between −0.3 and −1.5, with a standard error of 1.4 to 2.7 % for each 10 % of slowness, on runners from 1.0 to 1.6. Both static pages kept a clear one, of +5.1 and +6.1 % for each 10 % (t = 3.7 and 5.9). And the error is two to four times what was allowed. The last column is without the noise of the runs, with an interval of 95 %.
+
+  | Page | Spread at the fixed 4 | Spread, calibrated | Of it caused by the runner |
+  |---|---|---|---|
+  | `northlight/en` | 39 % | 13.4 % | 11.9 % (6 to 16) |
+  | `sahra/en` | 45 % | 18.5 % | 17.5 % (9 to 23) |
+  | `sahra/ar` | 48 % | 22.2 % | 21.2 % (12 to 27) |
+  | `northlight/en/ops` | 36 % | 11.6 % | 10.2 % (7 to 13) |
+  | `sahra/ar/account` | 35 % | 11.2 % | 10.1 % (5 to 13) |
+  | `northlight/en/admin/locations` | 42 % | 16.3 % | 15.4 % (8 to 22) |
+  | `sahra/ar/admin/locations` | 41 % | 20.8 % | 20.2 % (12 to 25) |
+  | `northlight/en/admin/locations/new` | 35 % | 12.6 % | 11.4 % (6 to 15) |
+
+  The index makes the EPYC 9V45 look faster than it is for a page and the Xeon 6975P-C slower. Two of the EPYC 9V74 had the usual index and were still 1.39 and 1.46 slow. And 10 % more slowness is 23 to 31 % more blocking time, so a small error in the speed becomes a large one in the result.
+
+  The size of the error depends on one processor. Without the five jobs on the EPYC 9V45, the part caused by the runner falls from 10 to 21 % to 7.4 to 13.6 %. That is still above 5 % on every page, so the result is the same.
+- **Other ways to measure the speed.** None met the criterion either. The numbers are the mean spread of the eight pages, derived from curves through the 14 runs of each page and runner. Their noise is about 3 %, less than the 5 % of a median of three. The columns are three ways to get from the measured speed to the slowdown, and only numbers in the same column compare the signals:
+  - *In proportion:* a runner that is 10 % faster gets a slowdown that is 10 % higher.
+  - *Fitted:* the same with an exponent, which is fitted to the other 31 runners.
+  - *Set directly:* the slowdown at which the benchmark page itself reaches a fixed blocking time.
+
+  | Slowdown from | In proportion | Fitted | Set directly |
+  |---|---|---|---|
+  | A fixed piece of work in the page | 27 %, and a trend remains | 15.4 % | |
+  | The index | 16 % | 14.3 % | |
+  | The compile time of Next.js | 16 % | 16.6 % | |
+  | The model of the processor, from a table of the other runners | | 16 % | |
+  | A static page with fixed work, measured by Lighthouse | | 13 % | 23.5 to 25.9 %, and a trend remains |
+  | One real page, measured by Lighthouse | | 9 to 15 %, depending on the page | English list at 300 ms: 6.6 %, or 7.6 % without that page itself. Operations at 135 ms: 8.3 %, or 9.4 % |
+  | Two real pages together (account, form for a new location) | | 8.4 % | |
+
+  For comparison, the fixed 4 has 39 %, and the best single slowdown for each runner, known only afterwards, 6 %. About 5 % of that 6 % is real and not noise: 3.2 to 6.6 % for each page, and more than 5 % on five of the eight. **So the criterion of 5 % was near the limit of what any single slowdown for each runner can reach.** The best variants, which are these two pages set directly and the two real pages together, were found among about 30 on these same 32 runners, so a new sample will probably show them worse.
+- **The proof of the gate would have failed.** Of two static pages, one with 270 ms and one with 330 ms on average, the first should be green and the second red everywhere. Calibrated by the index, the first was red in 11 of 32 jobs and the second green in 7, again from the curves. And the measured runs of the three pages of PR #7 were red in 18 of 32 jobs, against 15 at the fixed 4.
+- **Also rejected: three runners, of which the fastest counts.** 14 of 32 runners were slow, so all three would be slow in 8 % of the cases, and the pages of PR #7 would still be red in 12 %. Worse, the newest processor always wins. The English list has 154 ms on it and 294 ms on an EPYC 9V74, so the gate would become looser each time GitHub renews its machines, and nothing would say so. The median of three calibrated runners has a spread of 7 to 14 %.
+- **What stays true of the fixed 4:** it is strictest on the slowest runners. The five pages of `main` were red in none of the 32 jobs, with at worst 251 of 300 ms (`sahra/ar/account`). A page that is red on some runners only has too little margin, and gets lighter. From the curves, the three of PR #7 need 20 to 23 % less work to be green on all 32. That is not tested.
+- **Two leads are open** (doc 06). One fixed machine would remove the question. A frozen copy of a real page as the benchmark was the best of the variants above, with a large difference between pages, so it needs a new sample before anything is built on it.
+- **Two earlier estimates, from the logs of 14 jobs, are different in this sample.** About a quarter of the runners seemed to be slow. Here it is 14 of 32, or 44 %, which is within chance, and the mix over time is unknown. The compile time of Next.js seemed to explain 90 to 97 % of the differences in blocking time. Here it is 81 to 86 %.
+- **Not determined:** whether the mix of runners changes with the day or the hour, because all jobs ran within 89 minutes; why runners with the same processor and index differ (other load on the same machine is a guess); and anything about the two processors with one and two jobs. The raw data are not in the repository, which has no place for them.
 
 **Consequences.**
 
 - Interaction to next paint, the third number of P1, cannot be measured without a visitor. The blocking time stands in for it. Nothing is measured on a real phone.
-- The blocking time follows the load of the machine, so CI is the reference. A run on a busy computer can fail there and nowhere else.
+- The blocking time follows the load and the speed of the machine. CI is the reference, but its machines differ too: the home page of Northlight had between 29 and 145 ms in 32 jobs with the same code. So the same commit can be green on one runner and red on another if a page is close to the limit.
 - The side bar becomes a drawer on a phone when React starts, which shifts the layout by 0.058.
 
 **Evidence.**
 
-- `tooling/lib/lighthouse.test.ts`, `tooling/lib/gate-settings.test.ts`, `tooling/scripts.test.ts`.
+- `tooling/lib/lighthouse.test.ts`, `tooling/lib/host-speed.test.ts`, `tooling/lib/lighthouse-browser.test.ts`, `tooling/lib/gate-settings.test.ts`, `tooling/scripts.test.ts`.
 - That a red `Lighthouse` and a red `Gates` each make `Check` red was tried in PR #8, in the runs 51874320820 and 51873629805.
 - Measured in CI on 2026-12-26, run 51873629805, medians of three:
 
