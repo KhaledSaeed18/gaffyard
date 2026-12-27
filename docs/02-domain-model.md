@@ -184,9 +184,9 @@ Rules:
 
 ### Rental periods: worked examples
 
-What the rules above mean for days and times, as `rental-period.ts` and `zoned-time.ts` in `packages/domain` calculate it. Each row is a test. All times are those of the clock at the location, whoever looks at them. The clocks in Los Angeles go forward on 8 March 2026 and back on 1 November 2026; in Dubai they never change.
+What the rules above mean for days and times, as `rental-period.ts` and `zoned-time.ts` in `packages/domain` calculate it. Each row is a test. All times are those of the tenant's time zone (rule 11), whoever looks at them. The clocks in Los Angeles go forward on 8 March 2026 and back on 1 November 2026; in Dubai they never change.
 
-Rows with † rest on a reading that no rule here settles. The code follows the table until the owner has decided.
+**†** marks a reading that no rule here settles. The code follows the table until the owner has decided. What happens to a time that a change of the clock skips or repeats, and that a buffer is time that passes, are decisions of DEC-58.
 
 | Where | Pickup | Return | Passes | Calendar days it touches | Periods of 24 hours begun |
 |---|---|---|---|---|---|

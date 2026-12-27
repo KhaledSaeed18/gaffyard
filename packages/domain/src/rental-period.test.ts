@@ -222,7 +222,7 @@ describe('openingHoursProblemAt', () => {
     expect(problemAt(at('2026-03-05 18:00', dubai) + 1)).toBe(outsideOpeningHours);
   });
 
-  it('takes the day and the clock of the location', () => {
+  it('takes the day and the clock of the zone', () => {
     // Saturday 22:00 in Los Angeles is Sunday 10:00 in Dubai.
     const instant = at('2026-03-07 22:00', losAngeles);
     expect(openingHoursProblemAt(instant, openingMinutes, losAngeles)).toBe(outsideOpeningHours);

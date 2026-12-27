@@ -121,6 +121,10 @@ Purpose: the contract and the business rules, with no screens.
 
 Exit criteria: 100 % branch coverage in `domain`; every handler response passes contract tests; scenario tests green; contract reviewed and frozen at `v1` (changes after this are versioned).
 
+Follow-ups of M1:
+
+- **Zone data on the server, before the first real tenant.** The zones in Node.js are as old as its ICU data, and a browser can have newer ones (DEC-58). An order in a zone whose rules have changed would then be an hour off between the two. Decide how the server stays current: a newer Node.js, or `NODE_ICU_DATA` with a full set of data.
+
 ## M2 — Walking skeleton (M)
 
 Purpose: one thin journey through all four applications to prove they connect.
