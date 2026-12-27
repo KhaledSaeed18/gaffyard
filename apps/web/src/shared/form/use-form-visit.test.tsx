@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { navigationStarted, pageShown } from '@/shared/lib/visitor-place';
+import { redrawn } from '@/shared/testing/redrawn';
 import { TestApp } from '@/shared/testing/test-app';
 import { useFormVisit } from './use-form-visit';
 
@@ -39,13 +40,6 @@ beforeEach(() => pageShown(here));
 
 /** What Next.js does at the end of every navigation. */
 const navigationEndedAt = (path: string) => window.history.replaceState(null, '', path);
-
-/** React may need several frames for a change that nothing has pressed or typed. */
-async function redrawn() {
-  for (let frame = 0; frame < 10; frame += 1) {
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-  }
-}
 
 /** Next.js hides a page that was left in this way, and keeps its state. */
 async function renderPage({ answer = Promise.resolve() } = {}) {
