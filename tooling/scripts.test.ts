@@ -16,6 +16,7 @@ import {
 } from 'node:fs';
 import { cpus } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { describeMachine } from './lib/host-speed.ts';
 import { lighthouseSettings } from './lib/lighthouse.ts';
@@ -155,6 +156,15 @@ describe('check-repository', () => {
     write(file, text.replace("until: '2027-03-31'", "until: '2027-06-30'"));
     const { status, output } = run('check-repository.ts');
     expect(output).toContain(`${file}: `);
+    expect(status).toBe(1);
+  });
+
+  it('fails for a Lighthouse gate that can be told another day', () => {
+    const file = 'tooling/lib/lighthouse-exceptions.ts';
+    const text = readFileSync(path.join(root, file), 'utf8');
+    write(file, text.replace('now.toISOString()', '(process.env.TODAY ?? now.toISOString())'));
+    const { status, output } = run('check-repository.ts');
+    expect(output).toContain(`${file}: reads the environment`);
     expect(status).toBe(1);
   });
 
@@ -565,11 +575,25 @@ require('node:fs').cpSync('artifact', process.argv.at(-1), { recursive: true, ve
 
 describe('check-lighthouse', () => {
   const env = { ...process.env, NEXT_PUBLIC_SITE_URL: 'http://localhost', DEFAULT_TENANT: 'a' };
-  const check = () =>
+  const check = (options: NodeJS.ProcessEnv = {}) =>
     run('check-lighthouse.ts', {
       cwd: path.join(root, 'apps/web'),
-      env: { ...env, TMPDIR: path.join(root, 'temporary') },
+      env: { ...env, TMPDIR: path.join(root, 'temporary'), ...options },
     });
+  /** The gate on a computer whose clock says `now`. It is changed for the process, from outside. */
+  const checkAt = (now: string) => {
+    write(
+      'clock.mjs',
+      `const Real = Date;
+globalThis.Date = class extends Real {
+  constructor(...values) { super(...(values.length > 0 ? values : ['${now}'])); }
+  static now() { return Real.parse('${now}'); }
+};
+`,
+    );
+    const clock = pathToFileURL(path.join(root, 'clock.mjs'));
+    return check({ NODE_OPTIONS: `--import=${clock}` });
+  };
   const ending = (name: string) => readFileSync(path.join(root, `${name}.txt`), 'utf8');
 
   // Stand-ins that note how they ended. A server that nobody stops ends by itself, so that a gate that
@@ -625,8 +649,8 @@ export default async (url, { port }) => ({ lhr: {
           '  cumulative-layout-shift: 0.03, 0.03, 0.03 (limit 0.1)',
           ...(excepted.includes(page)
             ? [
-                '  excepted until 9999-12-31: performance is 0.82, expected at least 0.85',
-                '  excepted until 9999-12-31: total-blocking-time is 394, expected at most 300',
+                '  excepted until 2027-03-31: performance is 0.82, expected at least 0.85',
+                '  excepted until 2027-03-31: total-blocking-time is 394, expected at most 300',
               ]
             : []),
           '  benchmark index of the host: 6, 6, 6',
@@ -700,39 +724,32 @@ export default async (url, options) => {
 };
 `,
       );
-    const lastDay = (day: string) => {
-      const file = 'tooling/lib/lighthouse-exceptions.ts';
-      const text = readFileSync(path.join(root, file), 'utf8');
-      expect(text).toContain("until: '2027-03-31'");
-      write(file, text.replaceAll("until: '2027-03-31'", `until: '${day}'`));
-    };
+    const lastMoment = '2027-03-31T23:59:59.999Z';
+    const dayAfter = '2027-04-01T00:00:00.000Z';
 
     it('passes, and says what is over a limit and until when', () => {
-      lastDay('9999-12-31');
       slowOn('/admin/locations');
-      expect(check()).toEqual({
+      expect(checkAt(lastMoment)).toEqual({
         status: 0,
         output: `${printedBefore(undefined, slowPages)}Lighthouse: the medians of 3 runs are within the limits, but for 6 with an exception (see above)\n`,
       });
     });
 
-    it('fails after the last day', () => {
-      lastDay('2026-01-01');
+    it('fails after the last day, by the clock of the computer', () => {
       slowOn('/admin/locations');
-      const { status, output } = check();
+      const { status, output } = checkAt(dayAfter);
       expect(status).toBe(1);
       expect(output.startsWith(printedBefore(undefined, slowPages, []))).toBe(true);
       for (const page of slowPages) {
         expect(output).toContain(
-          `${page}: total-blocking-time is 394, expected at most 300 (its exception ended on 2026-01-01, DEC-56)\n`,
+          `${page}: total-blocking-time is 394, expected at most 300 (its exception ended on 2027-03-31, DEC-56)\n`,
         );
       }
     });
 
     it('fails for another page with the same values', () => {
-      lastDay('9999-12-31');
       slowOn('/ops');
-      const { status, output } = check();
+      const { status, output } = checkAt(lastMoment);
       expect(status).toBe(1);
       expect(output).toContain(
         'northlight/en/ops: total-blocking-time is 394, expected at most 300\n',

@@ -10,6 +10,7 @@ import { workflowProblems } from './lib/ci-workflow.ts';
 import {
   agreedTextProblems,
   checkScriptProblems,
+  gateEnvironmentProblems,
   knipKeyProblems,
   knipProblems,
   lighthouseExceptionProblems,
@@ -53,6 +54,7 @@ const problems = [
   ...lighthouseExceptionProblems(liftedLimits, unmeasuredPages),
   ...liftedLimitProblems(),
   ...agreedTextProblems(readRepositoryFile),
+  ...gateEnvironmentProblems(readRepositoryFile),
   ...workflowProblems(readRepositoryFile),
   // A second configuration in a subfolder would replace the rules there.
   ...files
