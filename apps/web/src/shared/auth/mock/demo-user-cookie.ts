@@ -1,3 +1,4 @@
+import type { UserId } from '@gaffyard/contracts/session';
 import { demoSession, demoUserCookie, readDemoUser, sessionSeconds } from './demo-user';
 
 /*
@@ -6,7 +7,7 @@ import { demoSession, demoUserCookie, readDemoUser, sessionSeconds } from './dem
  * frame, `document.cookie` throws.
  */
 
-export function storeDemoUser(userId: string): void {
+export function storeDemoUser(userId: UserId): void {
   write(demoSession(userId, Date.now()), sessionSeconds);
 }
 
@@ -23,7 +24,7 @@ function write(value: string, seconds: number) {
   }
 }
 
-export function storedDemoUser(): string | undefined {
+export function storedDemoUser(): UserId | undefined {
   try {
     return readDemoUser(document.cookie, Date.now());
   } catch {

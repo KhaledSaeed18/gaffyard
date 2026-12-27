@@ -1,7 +1,8 @@
+import type { UserId } from '@gaffyard/contracts/session';
 import type { AuthPort } from '../auth-port';
 import { removeDemoUser, storeDemoUser, storedDemoUser } from './demo-user-cookie';
 
-export const mockAuth: AuthPort<{ readonly userId: string }> = {
+export const mockAuth: AuthPort<{ readonly userId: UserId }> = {
   signIn: async ({ userId }) => {
     storeDemoUser(userId);
     // A browser that refuses a cookie does not say so.

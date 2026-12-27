@@ -1,3 +1,4 @@
+import { userIdSchema } from '@gaffyard/contracts/session';
 import { expectAccessible } from '@gaffyard/ui/test/expect-accessible';
 import { afterEach, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -8,8 +9,8 @@ import { TestApp } from '@/shared/testing/test-app';
 import { SignInForm } from './sign-in-form';
 
 const users = [
-  { id: 'usr_1', name: 'Dana', kind: 'staff', role: 'Owner' },
-  { id: 'usr_2', name: 'Jordan', kind: 'customer', role: 'Customer' },
+  { id: userIdSchema.parse('usr_1'), name: 'Dana', kind: 'staff', role: 'Owner' },
+  { id: userIdSchema.parse('usr_2'), name: 'Jordan', kind: 'customer', role: 'Customer' },
 ] as const;
 
 // The page of the test cannot be left. The end-to-end tests go to the next page.
@@ -69,17 +70,44 @@ it('sends it once, however often it is asked to', async () => {
   expect(signIn).toHaveBeenCalledOnce();
 });
 
-it('says that it did not work, moves the focus there, and can be tried again', async () => {
+it('says that it did not work, each time, and moves the focus there', async () => {
+  signIn.mockRejectedValue(new Error('No cookie'));
+  const { screen, button } = await open();
+  const alert = screen.getByRole('alert');
+  for (const _attempt of ['first', 'second']) {
+    await button.click();
+    await expect.element(alert).toHaveTextContent('Not signed in Allow cookies.');
+    // Astryx puts the role on a part of the banner, and the focus is on the whole of it.
+    await expect
+      .poll(() => document.activeElement)
+      .toSatisfy((focused) => focused instanceof Element && focused.contains(alert.element()));
+  }
+  expect(window.location.hash).toBe('');
+});
+
+it('starts another attempt without the message of the one before', async () => {
   signIn.mockRejectedValueOnce(new Error('No cookie'));
   const { screen, button } = await open();
   await button.click();
-  const alert = screen.getByRole('alert');
-  await expect.element(alert).toHaveTextContent('Not signed in Allow cookies.');
-  // Astryx puts the role on a part of the banner, and the focus is on the whole of it.
-  await expect
-    .poll(() => document.activeElement)
-    .toSatisfy((focused) => focused instanceof Element && focused.contains(alert.element()));
-  expect(window.location.hash).toBe('');
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  signIn.mockReturnValueOnce(promise);
+  await button.click();
+  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+  resolve();
+  await vi.waitFor(() => expect(window.location.hash).toBe('#next'));
+});
+
+// Not an end-to-end test, because Playwright turns off the cache that keeps a page for Back.
+it('can be used again when the browser shows the page that it had kept', async () => {
+  const { button } = await open();
   await button.click();
   await vi.waitFor(() => expect(window.location.hash).toBe('#next'));
+  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+  await expect.element(button).toHaveAttribute('aria-busy', 'true');
+  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  // Well before the ten seconds after which it can be used in any case.
+  await expect.element(button, { timeout: 2000 }).not.toHaveAttribute('aria-busy', 'true');
+  await button.click();
+  expect(signIn).toHaveBeenCalledTimes(2);
 });

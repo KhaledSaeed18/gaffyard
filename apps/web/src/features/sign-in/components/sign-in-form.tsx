@@ -7,7 +7,7 @@ import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
 import { VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import type { Locale } from '@gaffyard/contracts/locale';
-import type { UserKind } from '@gaffyard/contracts/session';
+import type { UserId, UserKind } from '@gaffyard/contracts/session';
 import { useEffect, useRef, useState } from 'react';
 import { auth } from '@/shared/auth/auth';
 import { addressAfterSignIn } from '@/shared/auth/return-to';
@@ -17,7 +17,7 @@ import { useGoOn } from '@/shared/lib/visitor-place';
 interface SignInFormProps {
   readonly locale: Locale;
   readonly users: readonly {
-    readonly id: string;
+    readonly id: UserId;
     readonly name: string;
     readonly kind: UserKind;
     /** In the language of the page. */
@@ -39,17 +39,18 @@ interface SignInFormProps {
  * together with the adapter behind `auth`.
  */
 export function SignInForm({ locale, users, texts }: SignInFormProps) {
-  const [chosen, setChosen] = useState(users[0]?.id ?? '');
+  const [chosen, setChosen] = useState<string>(users[0]?.id ?? '');
   const [isPending, setIsPending] = useState(false);
-  const [failures, setFailures] = useState(0);
+  /** A new object for each failure, so that the message gets the focus each time. */
+  const [failure, setFailure] = useState<object>();
   const banner = useRef<HTMLDivElement>(null);
   const goOn = useGoOn(() => setIsPending(false));
 
   useEffect(() => {
-    if (failures > 0) {
+    if (failure) {
       banner.current?.focus();
     }
-  }, [failures]);
+  }, [failure]);
 
   const submit = async () => {
     const user = users.find(({ id }) => id === chosen);
@@ -57,11 +58,12 @@ export function SignInForm({ locale, users, texts }: SignInFormProps) {
       return;
     }
     setIsPending(true);
+    setFailure(undefined);
     try {
       await auth.signIn({ userId: user.id });
     } catch {
       setIsPending(false);
-      setFailures((count) => count + 1);
+      setFailure({});
       return;
     }
     // A new document, and not a page of the router: Next.js keeps earlier pages with their state, and
@@ -78,7 +80,7 @@ export function SignInForm({ locale, users, texts }: SignInFormProps) {
           <Heading level={1}>{texts.title}</Heading>
           <Text type="supporting">{texts.notice}</Text>
         </VStack>
-        {failures > 0 && (
+        {failure && (
           <Banner
             ref={banner}
             role="alert"
