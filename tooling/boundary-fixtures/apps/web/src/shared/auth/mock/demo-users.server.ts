@@ -1,1 +1,1 @@
-export { all } from '../../../../../../packages/mock-api/src/handlers';
+export { demoUsers as all } from '../../../../../../packages/mock-api/src/demo-users';

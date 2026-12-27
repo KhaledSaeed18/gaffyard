@@ -18,8 +18,8 @@ export interface DemoUser {
 
 /**
  * The people a visitor of the demo can sign in as, one for each role. The same tenant always gets the
- * same ones, and only its own: like `createSeed`, this takes one tenant, so a browser that loads it
- * learns of no other.
+ * same ones, and only its own. The module itself has the names of all tenants, so only the server may
+ * load it, and a browser gets the users of its tenant as data (DEC-59).
  */
 export function demoUsers({
   id: tenantId,

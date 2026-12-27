@@ -199,6 +199,21 @@ export default {
       to: { path: '^packages/mock-api/src/tenants\\.ts$' },
     },
     {
+      name: 'demo-users-only-on-server',
+      comment:
+        'The module has the demo users of all tenants (DEC-59). demo-users.server.ts is guarded by server-only, and a browser gets the users of its tenant as data from the page.',
+      severity: 'error',
+      from: {
+        path: '^(apps|packages)/',
+        pathNot: [
+          `${web}/shared/auth/mock/demo-users\\.server\\.ts$`,
+          '^apps/web/e2e/',
+          '\\.test\\.ts$',
+        ],
+      },
+      to: { path: '^packages/mock-api/src/demo-users\\.ts$' },
+    },
+    {
       name: 'preset-themes-only-on-server',
       comment: 'Client code that imported the presets would load every theme (DEC-36).',
       severity: 'error',

@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { demoUsers } from '@gaffyard/mock-api/demo-users';
+import { tenants } from '@gaffyard/mock-api/tenants';
 import { type APIRequestContext, expect, test } from '@playwright/test';
 
 /*
@@ -147,7 +149,11 @@ test('requests for old stylesheet names store nothing', async ({ request }) => {
 test('a public page is prerendered, and the same with and without a session', async ({
   request,
 }) => {
-  const session = `gy-demo-user=usr_any.${Math.floor(Date.now() / 1000) + 3600}`;
+  // The server shows this tenant on `localhost`.
+  const tenant = tenants.find(({ slug }) => slug === 'northlight');
+  const [user] = tenant ? demoUsers(tenant) : [];
+  expect(user).toBeDefined();
+  const session = `gy-demo-user=${user?.id}.${Math.floor(Date.now() / 1000) + 3600}`;
   for (const url of ['/en', '/en/sign-in', '/en/signed-out']) {
     const get = (headers = {}) => request.get(`${origin}${url}`, { headers });
     const [plain, signedIn] = [await get(), await get({ cookie: session })];
