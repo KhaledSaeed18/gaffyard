@@ -22,7 +22,10 @@ interface Accessory {
   readonly kind: AccessoryKind;
   /** For each unit of the parent. */
   readonly quantityPerUnit: number;
-  /** For the whole line, 0 when it was removed, and `null` as long as nobody has chosen. */
+  /**
+   * For the whole line, 0 when it was removed, and `null` as long as nobody has chosen. It does not follow
+   * a later change of the quantity of the line.
+   */
   readonly chosen: number | null;
 }
 
@@ -48,47 +51,93 @@ interface VirtualKitLine {
 
 export type DemandLine = ItemLine | VirtualKitLine;
 
+interface Need {
+  readonly lineId: string;
+  /** A default or optional accessory, without which the line would still be good. */
+  readonly isRemovable: boolean;
+  readonly quantity: number;
+}
+
 interface ItemDemand {
   readonly itemId: string;
   readonly quantity: number;
-  readonly lineIds: readonly string[];
+  /** Which lines need it. At most two for each line, one of them removable. */
+  readonly needs: readonly Need[];
 }
 
 /** What all lines need together, each item once, in the order in which the lines name them. */
 export function demandOf(lines: readonly DemandLine[]): ItemDemand[] {
-  const demand = new Map<string, { quantity: number; lineIds: Set<string> }>();
+  const demand = new Map<string, Need[]>();
   for (const line of lines) {
-    for (const [itemId, quantity] of needsOf(line)) {
-      if (quantity > 0) {
-        const known = demand.get(itemId) ?? { quantity: 0, lineIds: new Set() };
-        known.quantity += quantity;
-        known.lineIds.add(line.id);
-        demand.set(itemId, known);
-      }
+    for (const { itemId, quantity, isRemovable } of partsOf(line)) {
+      const needs = demand.get(itemId) ?? [];
+      const known = needs.find((n) => n.lineId === line.id && n.isRemovable === isRemovable);
+      const others = needs.filter((need) => need !== known);
+      const sum = quantity + (known?.quantity ?? 0);
+      demand.set(itemId, [...others, { lineId: line.id, isRemovable, quantity: sum }]);
     }
   }
-  return [...demand].map(([itemId, { quantity, lineIds }]) => ({
-    itemId,
-    quantity,
-    lineIds: [...lineIds],
-  }));
+  return [...demand].map(([itemId, needs]) => ({ itemId, quantity: unitsIn(needs), needs }));
+}
+
+function unitsIn(needs: readonly { readonly quantity: number }[]): number {
+  return needs.reduce((sum, { quantity }) => sum + quantity, 0);
+}
+
+interface LinePart {
+  readonly itemId: string;
+  /** Above zero, for the whole line. */
+  readonly quantity: number;
+  readonly isRemovable: boolean;
 }
 
 /** An item can be there more than once, for example as the model and as its own accessory. */
-function needsOf(line: DemandLine): [itemId: string, quantity: number][] {
+function partsOf(line: DemandLine): LinePart[] {
+  refuseInvalidLine(line);
   if ('components' in line) {
-    return line.components.map(({ itemId, quantityPerKit }) => [
+    return line.components.map(({ itemId, quantityPerKit }) => ({
       itemId,
-      quantityPerKit * line.quantity,
-    ]);
+      quantity: quantityPerKit * line.quantity,
+      isRemovable: false,
+    }));
   }
-  return [
-    [line.itemId, line.quantity],
-    ...line.accessories.map((accessory): [string, number] => [
-      accessory.itemId,
-      unitsOf(accessory, line.quantity),
-    ]),
-  ];
+  return [{ itemId: line.itemId, quantity: line.quantity, isRemovable: false }, ...addedTo(line)];
+}
+
+function addedTo({ accessories, quantity: parents }: ItemLine): LinePart[] {
+  return accessories
+    .map((accessory) => ({
+      itemId: accessory.itemId,
+      quantity: unitsOf(accessory, parents),
+      isRemovable: accessory.kind !== accessoryKind.mandatory,
+    }))
+    .filter(({ quantity }) => quantity > 0);
+}
+
+/** A need that is no number would disappear without a word, and the order be confirmed without it. */
+function refuseInvalidLine(line: DemandLine): void {
+  refuseInvalidUnits(line.id, line.quantity);
+  if ('components' in line) {
+    if (line.components.length === 0) {
+      throw new RangeError(`${line.id} is a kit without a component`);
+    }
+    for (const { itemId, quantityPerKit } of line.components) {
+      refuseInvalidUnits(itemId, quantityPerKit);
+    }
+    return;
+  }
+  for (const { itemId, quantityPerUnit, chosen } of line.accessories) {
+    refuseInvalidUnits(itemId, quantityPerUnit);
+    if (chosen !== null && chosen !== 0) {
+      refuseInvalidUnits(itemId, chosen);
+    }
+  }
+}
+
+function refuseInvalidUnits(id: string, units: number): void {
+  if (!(Number.isInteger(units) && units > 0)) {
+    throw new RangeError(`${units} is not a number of units of ${id}`);
+  }
 }
 
 function unitsOf({ kind, quantityPerUnit, chosen }: Accessory, parents: number): number {
@@ -101,6 +150,49 @@ function unitsOf({ kind, quantityPerUnit, chosen }: Accessory, parents: number):
     case 'optional':
       return chosen ?? 0;
   }
+}
+
+interface MissingAccessory {
+  readonly itemId: string;
+  /** For the whole line. */
+  readonly missing: number;
+  /** The models of the line that need it. */
+  readonly parentIds: readonly string[];
+}
+
+/**
+ * The mandatory accessories that a line should have and does not, for example because a component of a kit
+ * was swapped for a model with other rules. Nothing is added to the line: whoever saves a kit or confirms
+ * a line has to ask, and must not let it pass in silence.
+ *
+ * `rules` are the mandatory accessories of each model as the catalogue has them now. A model without any
+ * may be left out.
+ */
+export function missingAccessories(
+  line: DemandLine,
+  rules: ReadonlyMap<string, readonly Pick<Accessory, 'itemId' | 'quantityPerUnit'>[]>,
+): MissingAccessory[] {
+  const parts = partsOf(line);
+  // The model of a line is no accessory of itself. In a kit, every component can be one of another.
+  const [parents, present] =
+    'components' in line ? [parts, parts] : [parts.slice(0, 1), addedTo(line)];
+  const required = new Map<string, { units: number; parentIds: Set<string> }>();
+  for (const { itemId: parentId, quantity } of parents) {
+    for (const { itemId, quantityPerUnit } of rules.get(parentId) ?? []) {
+      refuseInvalidUnits(itemId, quantityPerUnit);
+      const known = required.get(itemId) ?? { units: 0, parentIds: new Set() };
+      known.units += quantity * quantityPerUnit;
+      known.parentIds.add(parentId);
+      required.set(itemId, known);
+    }
+  }
+  return [...required]
+    .map(([itemId, { units, parentIds }]) => ({
+      itemId,
+      missing: units - unitsIn(present.filter((part) => part.itemId === itemId)),
+      parentIds: [...parentIds],
+    }))
+    .filter(({ missing }) => missing > 0);
 }
 
 /** The stock of an item at the location, and the buffers of its model. */
@@ -151,9 +243,6 @@ export function availabilityOfKit(
     const left = availability.available - (taken.get(itemId) ?? 0);
     return { itemId, availability, kits: Math.max(0, Math.floor(left / quantity)) };
   });
-  if (limits.length === 0) {
-    throw new RangeError('A kit has at least one component');
-  }
   const available = Math.min(...limits.map(({ kits }) => kits));
   return {
     available,

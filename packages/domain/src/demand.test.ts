@@ -6,6 +6,7 @@ import {
   availabilityOfLines,
   type DemandLine,
   demandOf,
+  missingAccessories,
 } from './demand.ts';
 import type { Buffers, RentalPeriod } from './rental-period.ts';
 
@@ -36,7 +37,12 @@ function stocksOf(
   );
 }
 
-function loose(itemId: string, quantity: number): DemandLine {
+/** What a line cannot do without. */
+function need(lineId: string, quantity: number) {
+  return { lineId, isRemovable: false, quantity };
+}
+
+function loose(itemId: string, quantity: number) {
   return { id: `loose ${itemId}`, quantity, itemId, accessories: [] };
 }
 
@@ -58,11 +64,11 @@ describe('virtual kits (the worked examples of doc 02)', () => {
   it('count together with the loose lines of the order', () => {
     const lines = [{ id: 'kits', quantity: 2, components: kit }, loose('lens', 3)];
     expect(availabilityOfLines(lines, stocks, rental)).toMatchObject([
-      { itemId: 'camera', quantity: 2, lineIds: ['kits'], availability: { available: 4 } },
+      { itemId: 'camera', quantity: 2, needs: [need('kits', 2)], availability: { available: 4 } },
       {
         itemId: 'lens',
         quantity: 9,
-        lineIds: ['kits', 'loose lens'],
+        needs: [need('kits', 6), need('loose lens', 3)],
         availability: { available: 7 },
       },
     ]);
@@ -81,9 +87,9 @@ describe('virtual kits (the worked examples of doc 02)', () => {
       { id: 'second', quantity: 2, components: other },
     ];
     expect(demandOf(lines)).toEqual([
-      { itemId: 'camera', quantity: 1, lineIds: ['first'] },
-      { itemId: 'lens', quantity: 5, lineIds: ['first', 'second'] },
-      { itemId: 'light', quantity: 4, lineIds: ['second'] },
+      { itemId: 'camera', quantity: 1, needs: [need('first', 1)] },
+      { itemId: 'lens', quantity: 5, needs: [need('first', 3), need('second', 2)] },
+      { itemId: 'light', quantity: 4, needs: [need('second', 4)] },
     ]);
   });
 
@@ -137,6 +143,20 @@ describe('virtual kits (the worked examples of doc 02)', () => {
     expect(answer.scarcest.map(({ itemId }) => itemId)).toEqual(['lens']);
   });
 
+  it('use the buffer before a rental of each component too', () => {
+    const last = [windowOf('last', stockWindowKind.order, 1, hours(-10, -2))];
+    const charging = { beforeMinutes: 240, afterMinutes: 0 };
+    const kitOf = (buffers: Buffers) =>
+      availabilityOfKit(
+        [{ itemId: 'battery', quantityPerKit: 1 }],
+        [],
+        stocksOf({ battery: [1, last, buffers] }),
+        rental,
+      ).available;
+    expect(kitOf(charging)).toBe(0);
+    expect(kitOf({ ...charging, beforeMinutes: 120 })).toBe(1);
+  });
+
   it('count a component that is listed twice with the sum', () => {
     const twice = [
       { itemId: 'lens', quantityPerKit: 2 },
@@ -147,6 +167,9 @@ describe('virtual kits (the worked examples of doc 02)', () => {
 
   it('have at least one component', () => {
     expect(() => availabilityOfKit([], [], stocks, rental)).toThrow(RangeError);
+    const empty = { id: 'empty', quantity: 1, components: [] };
+    expect(() => demandOf([loose('lens', 1), empty])).toThrow(RangeError);
+    expect(() => availabilityOfKit(kit, [empty], stocks, rental)).toThrow(RangeError);
   });
 });
 
@@ -199,6 +222,7 @@ describe('accessories', () => {
     ['default, nobody chose', preset, null, 4],
     ['default, fewer asked for', preset, 1, 1],
     ['default, removed', preset, 0, 0],
+    ['default, more asked for', preset, 6, 6],
     ['optional, nobody chose', optional, null, 0],
     ['optional, one asked for', optional, 1, 1],
     ['optional, removed', optional, 0, 0],
@@ -215,9 +239,118 @@ describe('accessories', () => {
       accessories: [{ itemId: 'battery', kind: mandatory, quantityPerUnit: 2, chosen: null }],
     };
     expect(demandOf([cameras, loose('battery', 3)])).toEqual([
-      { itemId: 'camera', quantity: 2, lineIds: ['cameras'] },
-      { itemId: 'battery', quantity: 7, lineIds: ['cameras', 'loose battery'] },
+      { itemId: 'camera', quantity: 2, needs: [need('cameras', 2)] },
+      { itemId: 'battery', quantity: 7, needs: [need('cameras', 4), need('loose battery', 3)] },
     ]);
+  });
+
+  it('are told apart by whether the line is good without them', () => {
+    const battery = { itemId: 'battery', quantityPerUnit: 1, chosen: null };
+    const line = {
+      id: 'batteries',
+      quantity: 2,
+      itemId: 'battery',
+      accessories: [
+        { ...battery, kind: preset },
+        { ...battery, kind: mandatory },
+        { ...battery, kind: optional, chosen: 3 },
+      ],
+    };
+    expect(demandOf([line])).toEqual([
+      {
+        itemId: 'battery',
+        quantity: 9,
+        needs: [need('batteries', 4), { ...need('batteries', 5), isRemovable: true }],
+      },
+    ]);
+  });
+});
+
+describe('quantities that make no sense', () => {
+  const battery = { itemId: 'battery', kind: accessoryKind.mandatory, quantityPerUnit: 1 };
+
+  it.each([Number.NaN, -1, 0, 0.5, 1.5, Number.POSITIVE_INFINITY])('refuses %d units', (units) => {
+    expect(() => demandOf([loose('lens', units)])).toThrow(RangeError);
+    expect(() => demandOf([{ id: 'kits', quantity: units, components: kit }])).toThrow(RangeError);
+    const components = [...kit, { itemId: 'light', quantityPerKit: units }];
+    expect(() => demandOf([{ id: 'kits', quantity: 1, components }])).toThrow(RangeError);
+    expect(() => availabilityOfKit(components, [], stocksOf({}), rental)).toThrow(/of light$/);
+    const byRule = [{ ...battery, quantityPerUnit: units, chosen: null }];
+    expect(() => demandOf([{ ...loose('camera', 1), accessories: byRule }])).toThrow(RangeError);
+    const rules = new Map([['camera', [{ itemId: 'battery', quantityPerUnit: units }]]]);
+    expect(() => missingAccessories(loose('camera', 1), rules)).toThrow(RangeError);
+  });
+
+  it.each([Number.NaN, -1, 1.5])('refuses a choice of %d accessories', (chosen) => {
+    const line = { ...loose('camera', 1), accessories: [{ ...battery, chosen }] };
+    expect(() => demandOf([line])).toThrow(RangeError);
+  });
+});
+
+describe('missingAccessories', () => {
+  const rules = new Map([
+    ['zoom', [{ itemId: 'support', quantityPerUnit: 1 }]],
+    [
+      'camera',
+      [
+        { itemId: 'battery', quantityPerUnit: 2 },
+        { itemId: 'support', quantityPerUnit: 1 },
+      ],
+    ],
+  ]);
+
+  it('lists what a component needs that was swapped in', () => {
+    const contents = [
+      { itemId: 'camera', quantityPerKit: 1 },
+      { itemId: 'battery', quantityPerKit: 2 },
+      { itemId: 'support', quantityPerKit: 1 },
+    ];
+    const before = { id: 'kits', quantity: 2, components: contents };
+    expect(missingAccessories(before, rules)).toEqual([]);
+    const swapped = { ...before, components: [...contents, { itemId: 'zoom', quantityPerKit: 1 }] };
+    expect(missingAccessories(swapped, rules)).toEqual([
+      { itemId: 'support', missing: 2, parentIds: ['camera', 'zoom'] },
+    ]);
+  });
+
+  it('looks at the rules of the rented model only, and not at those of its accessories', () => {
+    const chain = new Map([
+      ['camera', [{ itemId: 'battery', quantityPerUnit: 1 }]],
+      ['battery', [{ itemId: 'charger', quantityPerUnit: 1 }]],
+    ]);
+    const battery = { itemId: 'battery', kind: accessoryKind.mandatory, quantityPerUnit: 1 };
+    const line = { ...loose('camera', 1), accessories: [{ ...battery, chosen: null }] };
+    expect(missingAccessories(line, chain)).toEqual([]);
+  });
+
+  it('lists what a model needs that its line does not have', () => {
+    const line = (accessories: Extract<DemandLine, { itemId: string }>['accessories']) => ({
+      id: 'cameras',
+      quantity: 3,
+      itemId: 'camera',
+      accessories,
+    });
+    const battery = { itemId: 'battery', quantityPerUnit: 2, chosen: null };
+    const support = { itemId: 'support', kind: accessoryKind.mandatory, quantityPerUnit: 1 };
+    expect(missingAccessories(line([]), rules)).toEqual([
+      { itemId: 'battery', missing: 6, parentIds: ['camera'] },
+      { itemId: 'support', missing: 3, parentIds: ['camera'] },
+    ]);
+    const mandatory = { ...battery, kind: accessoryKind.mandatory };
+    expect(missingAccessories(line([mandatory, { ...support, chosen: null }]), rules)).toEqual([]);
+    // The line is from a time when the accessory was not mandatory, and somebody took fewer.
+    const fewer = { ...battery, kind: accessoryKind.default, chosen: 4 };
+    expect(missingAccessories(line([fewer, { ...support, chosen: 5 }]), rules)).toEqual([
+      { itemId: 'battery', missing: 2, parentIds: ['camera'] },
+    ]);
+  });
+
+  it('does not take the rented model for its own accessory, and needs nothing without a rule', () => {
+    const own = new Map([['light', [{ itemId: 'light', quantityPerUnit: 1 }]]]);
+    expect(missingAccessories(loose('light', 2), own)).toEqual([
+      { itemId: 'light', missing: 2, parentIds: ['light'] },
+    ]);
+    expect(missingAccessories(loose('tripod', 2), rules)).toEqual([]);
   });
 });
 
@@ -294,11 +427,18 @@ describe('against a slow count', () => {
       const table = lines.flatMap(layOut);
       const demand = Object.fromEntries(demandOf(lines).map((d) => [d.itemId, d]));
       for (const item of items) {
-        const lineIds = lines.filter((line) => layOut(line).includes(item)).map(({ id }) => id);
         const quantity = table.filter((unit) => unit === item).length;
         expect(demand[item], `run ${run}`).toEqual(
-          quantity > 0 ? { itemId: item, quantity, lineIds } : undefined,
+          quantity > 0 ? { itemId: item, quantity, needs: expect.anything() } : undefined,
         );
+        for (const line of lines) {
+          const units = layOut(line).filter((unit) => unit === item).length;
+          const needs = demand[item]?.needs.filter(({ lineId }) => lineId === line.id) ?? [];
+          expect(
+            needs.reduce((sum, some) => sum + some.quantity, 0),
+            `run ${run}`,
+          ).toBe(units);
+        }
       }
 
       const stock = items.map((item) => ({
