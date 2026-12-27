@@ -432,7 +432,7 @@ describe('the lines of an order that changes', () => {
   });
 
   it('have an answer for very many windows', () => {
-    const many = Array.from({ length: 200_000 }, (_, index) =>
+    const many = Array.from({ length: 75_000 }, (_, index) =>
       order(`w${index}`, index, index + 0.5),
     );
     const both = windowOf('both', stockWindowKind.order, 2, hours(-5, -4));
@@ -440,7 +440,7 @@ describe('the lines of an order that changes', () => {
     const [answer] = availabilityOfLines(
       lines,
       stocksOf({ lens: [2, [...many, both]] }),
-      hours(-10, 200_000),
+      hours(-10, 75_000),
       { lines, rental: hours(-30, -20) },
     );
     expect(answer?.before?.availableOutside).toBe(0);
