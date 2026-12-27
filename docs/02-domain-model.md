@@ -186,7 +186,7 @@ Rules:
 5. **Unavailable stock.** Quarantined, in-repair, lost and written-off assets are excluded. An asset with an overdue *mandatory* inspection cannot be allocated, prepped or checked out; an overdue *advisory* inspection only warns.
 6. **Kits.** A virtual kit's availability is the minimum over its components of `available ÷ quantity per kit`. A fixed kit is an asset in its own right, and its contents are not separately rentable while it is intact.
 7. **Accessories.** Mandatory accessories are reserved with their parent and cannot be reduced below the rule's quantity.
-8. **Overbooking policy.** Per tenant: *prevent* (the default) or *allow with warning*. A model may set a shortage limit, the quantity by which it may be overbooked, for items the house can always source.
+8. **Overbooking policy.** Per tenant: *prevent* (the default) or *allow with warning*. A model may set a shortage limit: it may be overbooked by at most that many units, under either policy †. It is meant for items the house can always source.
 9. **Shortage resolution**, offered in cost order: an alternative model, a transfer from another location, a sub-rental.
 10. **Locations.** Availability is shown per location and in total (how the total is counted is open †); an order draws from its pickup location unless a transfer is planned.
 11. **Granularity.** Periods are date-times in the tenant's time zone; pickup and return times follow location hours.
@@ -320,20 +320,42 @@ An order of 2 cameras. The rule of the accessory says 2 batteries for each camer
 
 As `overbooking.ts` in `packages/domain` decides it, for each line of an order. Each row is a test. *Short* counts everything the item lacks, with the order and with what was promised before it.
 
-| Policy of the tenant | Shortage limit of the model | Needed, and available | The line |
+| Policy of the tenant | May be overbooked by at most | Needed, and available | The line |
 |---|---|---|---|
 | Any | Any | 2, and 2 | Is confirmed |
-| Prevent | None | 3, and 2 | Is refused |
+| Prevent | No limit set | 3, and 2 | Is refused |
 | Prevent | 1 | 3, and 2 | Is confirmed with a shortage of 1, which staff must resolve |
 | Prevent | 1 | 4, and 2 | Is refused: 2 short |
 | Prevent | 1 | 1, and −1 | Is refused: 2 short, one of them from before |
-| Allow with warning | None | 6, and 2 | Is confirmed with a shortage of 4 |
+| Allow with warning | No limit set | 6, and 2 | Is confirmed with a shortage of 4 |
 | Allow with warning | 1 | 6, and 2 | Is refused †: 4 short |
-| Any | Any | 2, and 2, but only 1 asset is free all the time | Is confirmed, with a warning to staff |
+| Any | Any | 2, and 5, but one rental can keep only 1 all the time | Is confirmed, with a warning to staff that 1 is missing |
 
-A line that needs several models gets the worst answer of them: a kit whose camera is refused is refused, although its lenses may be short. A model that is short is a reason for every line that needs it.
+A line that needs several models gets the worst answer of them: a kit whose camera is refused is refused, although its lenses may be short. A model that is short is a reason for every line that needs it, so two lines that share the last unit are both refused †.
 
-**† Open until the owner confirms:** a shortage limit counts under both policies. It allows a tenant that prevents overbooking that many units of the model, and it stops a tenant that allows overbooking there.
+| Lines of the order | Available | Result † |
+|---|---|---|
+| 1 lens with 3 filters, a default or optional accessory | 1 lens, 1 filter | The lens is confirmed. The filters have a decision of their own, and are refused: 2 short |
+| The same, and the filters are mandatory | 1 lens, 1 filter | The line is refused |
+| 1 lens with a light as a default accessory, and a line of 1 light | 1 lens, 1 light | Both lines are confirmed, and the accessory is refused: it takes no unit from what a line cannot do without |
+
+A change of an order that is confirmed already is refused only where it makes a shortage larger than it was †. *Free* is without the order itself:
+
+| Before | After | Free | Result |
+|---|---|---|---|
+| 2 | 1 | 0 | Confirmed with a shortage of 1. It was 2 |
+| 1 | 2 | 0 | Refused: 2 short, and it was 1 |
+| Line A has 2 | A has 2, and a new line B has 1 | 2 | A is confirmed, because it needs no more than before. B is refused |
+| A has 2, B has 1 | A has 1, B has 2 | 0 | Both are confirmed with a shortage, which is as large as before |
+| A has 2, B has 1, on days with 3 free | The same on days with 1 free | 1 | Both are refused: 2 short, and nothing was before |
+
+**† Open until the owner confirms:**
+
+- A limit counts under both policies. A tenant that prevents overbooking allows that many units of the model. For a tenant that allows overbooking, a model with a limit is stricter than one without.
+- A change is refused only where it makes a shortage larger than it was before. A line that needs no more than before is never refused because of another line.
+- A default or optional accessory that is short does not refuse its line. Lines come first, and such accessories get what is left.
+- Two lines that share a short model are both refused. The code does not choose between them.
+- A quote without a hold can be accepted when the stock is gone. Recommended: under *prevent* no order is created, staff are told, and a new revision is offered.
 
 ### Rental periods: worked examples
 
