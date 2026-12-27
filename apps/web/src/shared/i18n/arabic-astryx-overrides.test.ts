@@ -11,7 +11,9 @@ it('has every message that the Arabic catalogue of Astryx lacks, and no other', 
 it.each(Object.entries(arabicAstryxOverrides))(
   '%s has the arguments of the English one',
   (key, text) => {
-    const argumentsOf = (message: string) => message.match(/\{\w+/g) ?? [];
+    // The name and the format. The braces after a plural category hold a text, not an argument.
+    const argumentsOf = (message: string) =>
+      message.match(/(?<!\b(?:zero|one|two|few|many|other) )\{\w+(?:, \w+)?/g) ?? [];
     const messages: Readonly<Record<string, { readonly defaultMessage: string }>> = english;
     expect(argumentsOf(text)).toEqual(argumentsOf(messages[key]?.defaultMessage ?? ''));
   },

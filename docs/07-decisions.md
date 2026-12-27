@@ -443,10 +443,15 @@ All dated 2026-12-25 and made before the M0 spikes. Newer decisions are in secti
 
 - The audits in M7 run on the upgraded version.
 - An upgrade is one PR for all `@astryxdesign/*` packages, with codemods (doc 04 section 1).
+- **0.7.36, at the start of M1.** No codemod applies, and the themes are the same apart from their version. Only 27 of the source files of `core` differ.
+  - None of the ways around Astryx in this project can go: the files they are about are the same, and the changes in `Pagination`, `SegmentedControl`, `NumberInput` and the headings of the navigation are about something else.
+  - `NumberInput` has a new prop, `changeAction`, whose type depends on `hasClear`. The number field of the forms does not offer it, because the form is the only place that a value goes to.
+  - The Arabic catalogue lacks 7 more messages, all for charts. They are with the 8 others in `shared/i18n/arabic-astryx-overrides.ts`. The test that compares their arguments with the English ones no longer takes the text of a plural for an argument, and compares the format too.
 
 **Evidence.**
 
 - Tech lead ruling on the review of PR #2, 2026-12-25. No spike covers an upgrade.
+- Comparison of the installed packages of 0.7.35 and 0.7.36, 2026-12-27.
 
 ### DEC-32 — Ports for out-of-scope integrations are written when needed
 
@@ -890,7 +895,7 @@ Zod did need a change. It tries `new Function()` as soon as an object schema is 
   - So the trail ends at 10 cursors. Node refuses a request with more than 16 kB of headers, and the address is in it up to three times. Beyond that the oldest are dropped: *Previous* still works for 10 pages and then leads to the first one. Nobody knows the number of the page then, so the list does not say how many rows there are any more.
   - An empty item in the trail, as in `?trail=,`, is no cursor and is left out. Before, each comma counted as a page.
 - **`nextCursor` alone decides whether there is a next page.** `total` is for the count and nothing else. A cursor stays at its row when rows in front of it come or go, so a page can start anywhere in the list. `DataTable` compares page, rows, `hasMore` and total, and shows "11–20 of 27" only when all of them can be true.
-  - This is a limit of Astryx's `Pagination` in 0.7.35: with `totalItems` it ignores `hasMore`, and without it, it shows no count. Its text for the range takes its numbers from the number of the page. A text of our own would need its catalogue of texts in the scripts of the page. So after such a change there is no count until the visitor goes to the first page.
+  - This is a limit of Astryx's `Pagination`, also in 0.7.36: with `totalItems` it ignores `hasMore`, and without it, it shows no count. Its text for the range takes its numbers from the number of the page. A text of our own would need its catalogue of texts in the scripts of the page. So after such a change there is no count until the visitor goes to the first page.
   - An empty page after the first one is no place to be. The list goes to the page before it, up to the first, and replaces the entry in the history.
   - Rejected: the number of the page alone, because no cursor follows from it. Rejected: a list that only grows, which cannot be linked to.
 - A cursor holds the list it belongs to, that is order, search and day, and gives `invalid_cursor` with any other. The list then offers the way to the first page.
