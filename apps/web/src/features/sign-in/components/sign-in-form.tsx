@@ -53,7 +53,7 @@ export function SignInForm({ locale, users, texts }: SignInFormProps) {
 
   const submit = async () => {
     const user = users.find(({ id }) => id === chosen);
-    if (isPending || !user) {
+    if (!user) {
       return;
     }
     setIsPending(true);
