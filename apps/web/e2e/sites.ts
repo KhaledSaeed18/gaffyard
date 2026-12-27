@@ -12,8 +12,12 @@ const english = {
   signIn: {
     title: 'Sign in',
     action: 'Sign in',
+    notice: 'This is a demo. There is no password, and nothing here is protected.',
     failed: 'You are not signed in',
+    failedDescription:
+      'Your browser does not store cookies for this site. Allow them, then try again.',
     signedOut: 'You are signed out',
+    signedOutDescription: 'Sign in again to go on with your work.',
   },
   areas: { account: 'Your account', ops: 'Operations', admin: 'Back office' },
   accountText: 'Your quotes, orders and invoices will be here.',
@@ -34,8 +38,12 @@ const arabic = {
   signIn: {
     title: 'تسجيل الدخول',
     action: 'تسجيل الدخول',
+    notice: 'هذا عرض تجريبي. لا توجد كلمة مرور، ولا شيء هنا محمي.',
     failed: 'لم يتم تسجيل دخولك',
+    failedDescription:
+      'متصفحك لا يحفظ ملفات تعريف الارتباط لهذا الموقع. اسمح بها ثم حاول مرة أخرى.',
     signedOut: 'تم تسجيل خروجك',
+    signedOutDescription: 'سجّل الدخول من جديد لمتابعة عملك.',
   },
   areas: { account: 'حسابك', ops: 'العمليات', admin: 'الإدارة' },
   accountText: 'ستجد هنا عروض الأسعار والطلبات والفواتير الخاصة بك.',
@@ -120,6 +128,25 @@ export function collectProblems(page: Page): string[] {
   page.on('pageerror', (error) => problems.push(String(error)));
   return problems;
 }
+
+/**
+ * The texts that end in "…" because their box is too narrow. Such a page does not scroll sideways, so its
+ * width says nothing about them.
+ */
+export const cutOffTexts = (page: Page) =>
+  page.locator('body *:visible').evaluateAll((elements) =>
+    elements
+      .filter((element) => {
+        const { overflowX, textOverflow } = getComputedStyle(element);
+        return (
+          (textOverflow === 'ellipsis' || overflowX === 'hidden' || overflowX === 'clip') &&
+          // A text for screen readers only has a box of one pixel.
+          element.clientWidth > 1 &&
+          element.scrollWidth > element.clientWidth
+        );
+      })
+      .map((element) => element.textContent),
+  );
 
 export async function expectHydrated(page: Page) {
   await expect(async () => {

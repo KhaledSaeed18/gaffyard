@@ -1,6 +1,7 @@
 import { Card } from '@astryxdesign/core/Card';
 import { Center } from '@astryxdesign/core/Center';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
+import { spacingVars } from '@astryxdesign/core/theme/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
 import type { ReactNode } from 'react';
 import { LinkOnDemand } from '@/shared/lib/link-on-demand';
@@ -12,7 +13,13 @@ import { ShellErrorTexts } from './shell-error-texts';
 import { TenantHeading } from './tenant-heading';
 
 const styles = stylex.create({
-  page: { minHeight: '100dvh' },
+  // Clear of the notch and the home indicator, as `AppShell` is. The larger of the two sides is for both.
+  page: {
+    minHeight: '100dvh',
+    paddingBlockStart: `max(${spacingVars['--spacing-4']}, env(safe-area-inset-top, 0px))`,
+    paddingBlockEnd: `max(${spacingVars['--spacing-4']}, env(safe-area-inset-bottom, 0px))`,
+    paddingInline: `max(${spacingVars['--spacing-4']}, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))`,
+  },
   main: { flexGrow: 1 },
 });
 
@@ -26,7 +33,7 @@ const styles = stylex.create({
 export async function AuthShell({ children }: { readonly children: ReactNode }) {
   const { tenant, locale } = await currentSite();
   return (
-    <VStack xstyle={styles.page} gap={6} padding={4}>
+    <VStack xstyle={styles.page} gap={6}>
       <HStack role="banner" hAlign="center">
         <TenantHeading
           as={LinkOnDemand}

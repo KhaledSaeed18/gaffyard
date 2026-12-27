@@ -21,6 +21,8 @@ export default async function SignedOutPage() {
       title={t('title')}
       description={t('description')}
       headingLevel={1}
+      // The actions are below each other. Next to each other, a phone would cut off the button.
+      isCompact
       actions={
         <>
           <Button label={t('signIn')} variant="primary" href={localePath(locale, routes.signIn)} />

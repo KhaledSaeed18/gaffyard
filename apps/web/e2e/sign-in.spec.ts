@@ -1,7 +1,7 @@
 import { demoUsers } from '@gaffyard/mock-api/demo-users';
 import { tenants } from '@gaffyard/mock-api/tenants';
 import { expect, test } from '@playwright/test';
-import { expectHydrated, sahra, signInPages, sites } from './sites';
+import { cutOffTexts, expectHydrated, sahra, signInPages, sites } from './sites';
 
 const usersOf = (slug: string) => {
   const tenant = tenants.find((known) => known.slug === slug);
@@ -10,7 +10,7 @@ const usersOf = (slug: string) => {
 const nameOf = (slug: string, role: string) =>
   usersOf(slug).find((user) => user.role === role)?.name ?? '';
 
-for (const { tenant, locale, signIn } of sites) {
+for (const { tenant, locale, signIn, goHome } of sites) {
   const home = `${tenant.origin}/${locale}`;
   const name = `${tenant.name} in ${locale}`;
   const { slug } = tenant;
@@ -57,7 +57,6 @@ for (const { tenant, locale, signIn } of sites) {
   });
 
   test(`${name}: the pages have a title and landmarks, and fit on a phone`, async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 640 });
     for (const path of signInPages) {
       await page.goto(`${home}/${path}`);
       await expectHydrated(page);
@@ -71,14 +70,64 @@ for (const { tenant, locale, signIn } of sites) {
       await expect(page.getByRole('contentinfo')).toHaveCount(1);
       const robots = page.locator('meta[name="robots"]');
       await expect(robots).toHaveAttribute('content', 'noindex, nofollow');
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow, path).toBe(0);
+      for (const width of [320, 360]) {
+        await page.setViewportSize({ width, height: 640 });
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, `${path} at ${width}`).toBe(0);
+        expect(await cutOffTexts(page), `${path} at ${width}`).toEqual([]);
+      }
     }
-    await page.getByRole('main').getByRole('link', { name: signIn.title }).click();
+  });
+
+  test(`${name}: the page after signing out says so, and does nothing`, async ({
+    page,
+    context,
+  }) => {
+    const [user] = usersOf(slug);
+    const value = `${user?.id}.${Math.floor(Date.now() / 1000) + 3600}`;
+    await context.addCookies([{ name: 'gy-demo-user', value, url: tenant.origin }]);
+    await page.goto(`${home}/signed-out`, { waitUntil: 'networkidle' });
+    await expectHydrated(page);
+    // Any link could open it, so it must not be what signs somebody out.
+    const cookies = await context.cookies(tenant.origin);
+    expect(cookies.find((cookie) => cookie.name === 'gy-demo-user')?.value).toBe(value);
+    const main = page.getByRole('main');
+    await expect(main).toContainText(signIn.signedOutDescription);
+    await main.getByRole('link', { name: goHome }).click();
+    await expect(page).toHaveURL(home);
+    await page.goBack();
+    await main.getByRole('link', { name: signIn.title }).click();
     await expect(page).toHaveURL(`${home}/sign-in`);
     await expect(page.locator('h1:visible')).toBeFocused();
+  });
+
+  test(`${name}: the pages keep clear of the notch and the home indicator`, async ({ page }) => {
+    const client = await page.context().newCDPSession(page);
+    const setInsets = (insets: Record<string, number>) =>
+      client.send('Emulation.setSafeAreaInsetsOverride', { insets });
+    const boxOf = async (role: 'banner' | 'contentinfo') => {
+      const box = await page.getByRole(role).boundingBox();
+      if (!box) {
+        throw new Error(`There is no ${role}`);
+      }
+      return { ...box, right: box.x + box.width, bottom: box.y + box.height };
+    };
+    for (const path of signInPages) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await setInsets({ top: 47, bottom: 34 });
+      await page.goto(`${home}/${path}`);
+      await expectHydrated(page);
+      expect((await boxOf('banner')).y, path).toBeGreaterThanOrEqual(47);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      expect((await boxOf('contentinfo')).bottom, path).toBeLessThanOrEqual(844 - 34);
+      await page.setViewportSize({ width: 844, height: 390 });
+      await setInsets({ left: 47, right: 47, bottom: 21 });
+      const footer = await boxOf('contentinfo');
+      expect(footer.x, path).toBeGreaterThanOrEqual(47);
+      expect(footer.right, path).toBeLessThanOrEqual(844 - 47);
+    }
   });
 
   test(`${name}: a browser that keeps no cookies gets a message`, async ({ page }) => {
@@ -90,6 +139,7 @@ for (const { tenant, locale, signIn } of sites) {
     await page.getByRole('button', { name: signIn.action }).click();
     const alert = page.getByRole('main').getByRole('alert');
     await expect(alert).toContainText(signIn.failed);
+    await expect(alert).toContainText(signIn.failedDescription);
     // Astryx puts the role on a part of the banner, and the focus is on the whole of it.
     await expect(page.locator(':focus').getByRole('alert')).toHaveCount(1);
     await expect(page).toHaveURL(`${home}/sign-in`);
@@ -103,6 +153,14 @@ test('a link that names another site in returnTo leads to the start page', async
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page, target).toHaveURL(`${sahra.origin}/en/admin`);
   }
+});
+
+test('a path that no server can read leads to the start page', async ({ page }) => {
+  await page.goto(`${sahra.origin}/en/sign-in?returnTo=${encodeURIComponent('/admin/%zz')}`);
+  await expectHydrated(page);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(`${sahra.origin}/en/admin`);
+  await expect(page.locator('h1:visible')).toHaveText('Back office');
 });
 
 test('the page that was asked for survives a change of the language', async ({ page }) => {
