@@ -316,6 +316,25 @@ An order of 2 cameras. The rule of the accessory says 2 batteries for each camer
 - What somebody chose of an accessory is a number for the whole line. It does not follow a later change of the line's quantity, except that a mandatory accessory never falls below its rule.
 - When a part of a fixed kit goes into repair or quarantine, or is overdue for its mandatory inspection, the whole kit is not for rent until the part is back or replaced, or the kit is taken apart.
 
+### Overbooking: worked examples
+
+As `overbooking.ts` in `packages/domain` decides it, for each line of an order. Each row is a test. *Short* counts everything the item lacks, with the order and with what was promised before it.
+
+| Policy of the tenant | Shortage limit of the model | Needed, and available | The line |
+|---|---|---|---|
+| Any | Any | 2, and 2 | Is confirmed |
+| Prevent | None | 3, and 2 | Is refused |
+| Prevent | 1 | 3, and 2 | Is confirmed with a shortage of 1, which staff must resolve |
+| Prevent | 1 | 4, and 2 | Is refused: 2 short |
+| Prevent | 1 | 1, and −1 | Is refused: 2 short, one of them from before |
+| Allow with warning | None | 6, and 2 | Is confirmed with a shortage of 4 |
+| Allow with warning | 1 | 6, and 2 | Is refused †: 4 short |
+| Any | Any | 2, and 2, but only 1 asset is free all the time | Is confirmed, with a warning to staff |
+
+A line that needs several models gets the worst answer of them: a kit whose camera is refused is refused, although its lenses may be short. A model that is short is a reason for every line that needs it.
+
+**† Open until the owner confirms:** a shortage limit counts under both policies. It allows a tenant that prevents overbooking that many units of the model, and it stops a tenant that allows overbooking there.
+
 ### Rental periods: worked examples
 
 What the rules above mean for days and times, as `rental-period.ts` and `zoned-time.ts` in `packages/domain` calculate it. Each row is a test. All times are those of the tenant's time zone (rule 11), whoever looks at them. The clocks in Los Angeles go forward on 8 March 2026 and back on 1 November 2026; in Dubai they never change.
