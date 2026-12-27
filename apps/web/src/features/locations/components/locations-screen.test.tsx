@@ -46,6 +46,13 @@ async function renderList({ search = '', permissions = demoPermissions, client }
   return { screen, names, count, urlOf: () => new URLSearchParams(query) };
 }
 
+/** React may need several frames for a change, and `requestAnimationFrame` is not stopped with the clock. */
+async function redrawn() {
+  for (let frame = 0; frame < 10; frame += 1) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+}
+
 type Row = Pick<Location, 'id' | 'version' | 'name'>;
 
 /** From the first page to the last, by name, with the cursor of the page after each. */
@@ -230,24 +237,24 @@ describe('the view of the list', () => {
         new URL(String(url), location.origin).searchParams.get('filter[search]'),
       );
     const search = screen.getByRole('searchbox', { name: 'Search by name or city' });
-    // The clock stands still, so a slow computer makes no pause between two letters.
+    await search.click();
+    // The clock stands still, so a slow computer makes no pause between two letters. Here, only what
+    // leaves the clock alone may be used: Vitest moves it on while `fill` or `click` is under way, and
+    // each time `expect.poll` tries again.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     onTestFinished(() => {
       vi.useRealTimers();
     });
-    const timers = vi.spyOn(window, 'setTimeout');
-    onTestFinished(() => timers.mockRestore());
-    const waits = () => timers.mock.calls.filter(([, delay]) => delay === 300).length;
-    for (const text of ['b', 'bu', 'bur']) {
-      const before = waits();
-      await search.fill(text);
-      // React has seen the letter and has started to wait again.
-      await expect.poll(waits).toBeGreaterThan(before);
+    for (const letter of 'bur') {
+      await userEvent.keyboard(letter);
+      await redrawn();
       await vi.advanceTimersByTimeAsync(299);
+      await redrawn();
       expect(searches()).toEqual([]);
     }
-    await vi.advanceTimersByTimeAsync(300);
-    await expect.poll(searches).toEqual(['bur']);
+    await vi.advanceTimersByTimeAsync(1);
+    await redrawn();
+    expect(searches()).toEqual(['bur']);
   });
 
   it('keeps the place in the search field while somebody types in the middle', async () => {
