@@ -182,6 +182,35 @@ Rules:
 10. **Locations.** Availability is shown in total and per location; an order draws from its pickup location unless a transfer is planned.
 11. **Granularity.** Periods are date-times in the tenant's time zone; pickup and return times follow location hours.
 
+### Rental periods: worked examples
+
+What the rules above mean for days and times, as `rental-period.ts` and `zoned-time.ts` in `packages/domain` calculate it. Each row is a test. All times are those of the tenant's time zone (rule 11), whoever looks at them. The clocks in Los Angeles go forward on 8 March 2026 and back on 1 November 2026; in Dubai they never change.
+
+**†** marks a reading that no rule here settles. The code follows the table until the owner has decided. What happens to a time that a change of the clock skips or repeats, and that a buffer is time that passes, are decisions of DEC-58.
+
+| Where | Pickup | Return | Passes | Calendar days it touches | Periods of 24 hours begun |
+|---|---|---|---|---|---|
+| Los Angeles, clocks go forward | Sat 7 Mar 10:00 | Mon 9 Mar 10:00 | 47 h | 3: 7, 8, 9 Mar | 2 |
+| Los Angeles, a day of 23 hours in it | Sat 7 Mar 23:30 | Mon 9 Mar 00:15 | 23 h 45 min | 3: 7, 8, 9 Mar | 1 |
+| Los Angeles, clocks go back | Sat 31 Oct 10:00 | Mon 2 Nov 10:00 | 49 h | 3: 31 Oct, 1, 2 Nov | 3 † |
+| Dubai, the same days | Sat 31 Oct 10:00 | Mon 2 Nov 10:00 | 48 h | 3: 31 Oct, 1, 2 Nov | 2 |
+| Los Angeles, over midnight | Fri 6 Mar 17:00 | Sat 7 Mar 09:00 | 16 h | 2: 6, 7 Mar | 1 |
+| Los Angeles, back at midnight | Fri 6 Mar 09:00 | Sat 7 Mar 00:00 | 15 h | 1: 6 Mar, because the end is not part of the period | 1 |
+| Dubai, a minute more than a day | Mon 2 Mar 09:00 | Tue 3 Mar 09:01 | 24 h 1 min | 2: 2, 3 Mar | 2 |
+| Dubai, over the end of the year | Thu 31 Dec 2026 12:00 | Sat 2 Jan 2027 12:00 | 48 h | 3: 31 Dec, 1, 2 Jan | 2 |
+| Dubai, no length | Mon 2 Mar 09:00 | Mon 2 Mar 09:00 | 0 h | none; not a valid period | 0 |
+
+| Moment | Result |
+|---|---|
+| Pickup at 08:00, open from 08:00 to 18:00 | Inside the opening hours. A millisecond earlier is outside |
+| Return at 18:00, open from 08:00 to 18:00 | Inside †. A millisecond later is outside |
+| Pickup on a Sunday on which the location is closed | "Closed that day", which is another reason than "outside opening hours" |
+| Fri 6 Mar 12:00 in Los Angeles, seen from Dubai, where it is Sat 7 Mar 00:00 | A Friday, with the opening hours of a Friday |
+| Los Angeles, 8 Mar 02:30, which no clock shows | 03:30: the time moves forward by the hour that is missing |
+| Los Angeles, 1 Nov 01:30, which the clock shows twice | The first of the two |
+| Return at 10:00, cut-off time 10:00 | Not after the cut-off time. A millisecond later is after it |
+| Pickup Sat 7 Mar 10:00, return 18:00 in Los Angeles, buffers of 90 minutes before and 24 hours after | Blocked from 08:30 to Sun 8 Mar 19:00: a buffer is time that passes, and that night has an hour less |
+
 ## 5. Pricing
 
 A price is computed from the rental period and the tenant's rules; inputs and outputs are stored on the line so a quote never changes silently.

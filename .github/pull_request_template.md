@@ -10,8 +10,8 @@
 
 Tick what holds. Where something does not apply, write "n/a" and why. The rules are in `docs/05-engineering-rules.md`.
 
-- [ ] `pnpm check` and `pnpm lighthouse` pass, and no check was weakened or suppressed
-- [ ] One concern, under 400 changed lines without generated files and snapshots, or the reason is stated
+- [ ] `pnpm check` and `pnpm lighthouse` pass, or for a change that DEC-57 covers its shorter set does, and no check was weakened or suppressed
+- [ ] One concern, under 400 changed lines without generated files and snapshots (in M1 also without the tests and seed data that DEC-57 names), or the reason is stated
 - [ ] `packages/domain`: every branch that changed has a unit test
 - [ ] New UI: the page starts from an Astryx template, or the reason is stated (U1)
 - [ ] New UI: component tests cover loading, empty, error, partial and success states

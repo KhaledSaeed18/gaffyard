@@ -1572,6 +1572,53 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
   The slice adds 3 to 8%. The portal has the least room: a slow computer of CI brings it to two thirds of the limit.
 
+### DEC-57 — Working rules for M1
+
+**Date.** 2026-12-27
+
+**Context.** M1 is contracts, business rules and handlers, with no screens. Much of such a change is tests and seed data: Locations has 384 lines of contract, rules and handler, and about 770 of tests and seed data. And each change of `packages/contracts` or `packages/domain` makes the build, the end-to-end tests and all pictures run again, although hardly anything on a screen can change: the texts of the catalogues, and the few rules that a page uses already.
+
+**Decision.** By the tech lead, for M1 only:
+
+- **The size target of rule G3 counts without tests and seed data** for the work on domain, contracts and mock API. 400 lines stay a target, and a pull request that is larger states its reason.
+- **The author of a pull request that changes only `packages/contracts`, `packages/domain`, `packages/mock-api` and message catalogues may run fewer gates locally** in place of the whole `pnpm check`:
+
+  ```
+  NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight pnpm exec turbo run typecheck lint suppressions repository depcruise knip plain-node
+  pnpm --filter @gaffyard/contracts --filter @gaffyard/domain --filter @gaffyard/mock-api test
+  pnpm --filter @gaffyard/web exec vitest run src/shared/i18n
+  ```
+
+  The last one is for a change of the message catalogues. Documentation may be in the same pull request.
+- **What this leaves out,** and CI runs: `build`, `budgets`, `doctor`, `integration`, `themes`, `test:e2e` with the pictures of the pages, `test:tooling`, `lint:fixtures`, `depcruise:fixtures`, the tests of `packages/ui` with the pictures of the components, and of `apps/web` the component tests in the browser and all unit tests but those of `shared/i18n`. The author does not run `pnpm lighthouse` either. CI runs that too.
+
+**Consequences.**
+
+- No check is removed. CI runs all of them and stays the gate, and a reviewer runs the whole `pnpm check`.
+- An author can learn from CI, and not before, that a change breaks one of these.
+- The tests must be started in each package, as above. With `vitest run --coverage --project unit:domain` from the root, Vitest 5.1.2 looks for the files to measure in the folder of the project and not in the root. The `include` of the root configuration then matches nothing, and the threshold passes on 0 of 0 files.
+
+**Evidence.** The commands above, run for the first pull request of M1. `pnpm check` and `ci.yml` are unchanged.
+
+### DEC-58 — Time zones in the domain package
+
+**Date.** 2026-12-27
+
+**Context.** Rules about rentals need the calendar and the clock of the tenant's time zone. Node.js 24 has no `Temporal`, and `packages/domain` may not have a dependency.
+
+**Decision.** By the tech lead:
+
+- **A module of our own on `Intl.DateTimeFormat`,** `packages/domain/src/zoned-time.ts`. It never uses the zone, the clock, the language or the calendar of the machine.
+- **A local time that a change of the clock skips moves forward by the length of the gap,** so 02:30 becomes 03:30. **Of a time that is there twice, the first one counts.** `Temporal` does the same by default (`compatible`), and so does iCalendar. A move to `Temporal` changes no result, and another calendar with the same rental shows the same time.
+- **A buffer is time that passes.** A buffer of 24 hours after 18:00 ends at 19:00 when the clocks go forward in that night, and at 17:00 when they go back.
+
+**Consequences.**
+
+- A pickup at a skipped time can be after a return at a later one: 02:30 becomes 03:30, and 03:00 stays 03:00. The period is then refused, because it does not end after its start.
+- **Known limit: the zones are as current as the ICU data of the program.** Node.js 24.15.0 has the zone data 2026a. A Mac with 2026f gives another hour for places whose rules have changed since, such as Vancouver, Edmonton, Winnipeg, Havana and Casablanca. On 27 December 2026, 18:00 UTC is 10:00 in Vancouver for Node.js and 11:00 for that Mac. So a server can disagree with a browser. Los Angeles and Dubai, where the demo tenants are, have the same time in both. Doc 06 has the follow-up.
+
+**Evidence.** `packages/domain/src/zoned-time.test.ts` and `rental-period.test.ts`, also run under several zones of the machine. For the limit: `process.versions.tz` and `Intl.DateTimeFormat` in Node.js 24.15.0, compared with `date` under the zone data 2026f of macOS.
+
 ## 6. Spike results (M0)
 
 Two spikes ran on 2026-12-25 on macOS with Node 24.15.0 and headless Chromium. The core spike was then verified by an independent re-run; where the report and the verification disagree, the verification is used.
