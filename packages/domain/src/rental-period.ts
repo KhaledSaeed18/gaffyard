@@ -110,5 +110,8 @@ export function blockedWindow(
   { start, end }: RentalPeriod,
   { beforeMinutes, afterMinutes }: Buffers,
 ): RentalPeriod {
+  if (![beforeMinutes, afterMinutes].every((minutes) => minutes >= 0 && Number.isFinite(minutes))) {
+    throw new RangeError('A buffer is a number of minutes');
+  }
   return { start: start - beforeMinutes * 60_000, end: end + afterMinutes * 60_000 };
 }

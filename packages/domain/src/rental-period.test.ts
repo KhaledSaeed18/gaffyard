@@ -257,4 +257,17 @@ describe('blockedWindow', () => {
     });
     expect(blockedWindow(period, { beforeMinutes: 0, afterMinutes: 0 })).toEqual(period);
   });
+
+  it.each([Number.NaN, -1, Number.POSITIVE_INFINITY])(
+    'refuses a buffer of %d minutes',
+    (minutes) => {
+      const period = { start: 0, end: 1 };
+      expect(() => blockedWindow(period, { beforeMinutes: minutes, afterMinutes: 0 })).toThrow(
+        RangeError,
+      );
+      expect(() => blockedWindow(period, { beforeMinutes: 0, afterMinutes: minutes })).toThrow(
+        RangeError,
+      );
+    },
+  );
 });

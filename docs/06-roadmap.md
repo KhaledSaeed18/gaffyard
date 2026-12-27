@@ -124,6 +124,8 @@ Exit criteria: 100 % branch coverage in `domain`; every handler response passes 
 Follow-ups of M1:
 
 - **Zone data on the server, before the first real tenant.** The zones in Node.js are as old as its ICU data, and a browser can have newer ones (DEC-58). An order in a zone whose rules have changed would then be an hour off between the two. Decide how the server stays current: a newer Node.js, or `NODE_ICU_DATA` with a full set of data.
+- **Records to windows, with the availability endpoints.** Doc 02 lists what a caller of the availability functions must ensure. One function in `packages/domain` turns orders, holds, assets, transfers and sub-rentals into units and windows, so that no handler does it by hand.
+- **Long periods, with the timeline.** To name the causes of each lowest part takes the number of parts times the number of windows. Asked about 5,000 bookings of one model at once, that follow each other without a gap, it took 60 to 90 ms, and 190 to 410 ms for 10,000. A few days take well under a millisecond. Measure again with the timeline's real periods before choosing another data structure.
 
 ## M2 — Walking skeleton (M)
 

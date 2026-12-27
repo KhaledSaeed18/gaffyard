@@ -162,27 +162,31 @@ Derived order fulfilment labels shown to users: *awaiting prep, prepping, ready,
 For a model, location and period, availability is computed, never stored:
 
 ```
-free(moment)      = stock in service at the location
+free(moment)      = units that belong to the location (not lost, sold or written off)
                   + units of transfers that have arrived, and of sub-rentals that are there
                   − reservations whose blocked window contains the moment
                   − units of transfers that have left
+                  − units that are not for rent at that moment: in quarantine or repair,
+                    with an overdue mandatory inspection †, or inside a fixed kit
 available(period) = the lowest free(moment) at any moment of the period
 ```
 
-The second line was decided by the owner on 2026-12-27. Before, every reservation that overlaps the period was subtracted, which reported shortages that do not exist: of two units, one booked on Monday and one on Friday, none seemed to be free from Monday to Friday, although one is free all week.
+The period is the blocked window of the new rental, so with its own buffers †. **†** marks what is open until the owner confirms it; the list is below the examples.
+
+The last line, `available(period) = …`, was decided by the owner on 2026-12-27. Before, every reservation that overlaps the period was subtracted, which reported shortages that do not exist: of two units, one booked on Monday and one on Friday, none seemed to be free from Monday to Friday, although one is free all week.
 
 Rules:
 
 1. **Blocked window.** A reservation blocks `[start − buffer before, end + buffer after)`. Buffers are set per model with a tenant default.
-2. **Quotes do not reserve.** A quote can carry an explicit hold with an expiry; held quantity counts as reserved until then. Demand from quotes without a hold is shown separately as "quoted".
+2. **Quotes do not reserve.** A quote can carry an explicit hold with an expiry; held quantity counts as reserved until then. Demand from quotes without a hold is shown separately as "quoted". A confirmed order that staff change is accepted again by the customer only when its total rises (decided by the owner on 2026-12-27). Until then the added lines hold stock like a quote with a hold, for a length that is open †.
 3. **Model first, asset late.** Orders reserve quantity of a model. A specific asset is tied only at allocation.
-4. **Reality overrides plan.** An early return frees stock when it is cleared. A late return extends the blocked window to "now plus buffer" and any reservation it now collides with appears as a shortage.
+4. **Reality overrides plan.** An early return frees stock when it is cleared. A late return extends the blocked window to "now plus buffer" and may then collide with other reservations. That is a shortage only when the number of free units falls below zero.
 5. **Unavailable stock.** Quarantined, in-repair, lost and written-off assets are excluded. An asset with an overdue *mandatory* inspection cannot be allocated, prepped or checked out; an overdue *advisory* inspection only warns.
 6. **Kits.** A virtual kit's availability is the minimum over its components of `available ÷ quantity per kit`. A fixed kit is an asset in its own right, and its contents are not separately rentable while it is intact.
 7. **Accessories.** Mandatory accessories are reserved with their parent and cannot be reduced below the rule's quantity.
 8. **Overbooking policy.** Per tenant: *prevent* (the default) or *allow with warning*. A model may set a shortage limit, the quantity by which it may be overbooked, for items the house can always source.
 9. **Shortage resolution**, offered in cost order: an alternative model, a transfer from another location, a sub-rental.
-10. **Locations.** Availability is shown in total and per location; an order draws from its pickup location unless a transfer is planned.
+10. **Locations.** Availability is shown per location and in total (how the total is counted is open †); an order draws from its pickup location unless a transfer is planned.
 11. **Granularity.** Periods are date-times in the tenant's time zone; pickup and return times follow location hours.
 
 ### Availability: worked examples
@@ -199,12 +203,14 @@ As `availability.ts` in `packages/domain` calculates it. Each row is a test. The
 | No unit; a transfer brings 2 on Wed 12:00 | All week | 0 | Until Wed 12:00, and no booking is the reason. From then on it is 2 |
 | 2 units; one leaves with a transfer, or goes into quarantine or repair, or its mandatory inspection is due †, on Wed 12:00 | All week | 1 | From Wed 12:00, because of that |
 | 1 unit, booked until Tue 17:00; a sub-rental covers this booking | All week | 1 | The whole time |
+| 2 units, one of them in quarantine | All week | 1 | The whole time, because of the quarantine |
+| 1 unit, booked all week; a sub-rental covers a second booking on Tue and Wed, whose buffers are 1 hour before and 4 after | All week | −1 † | In those buffers, if the sub-rental lasts only as long as the rental. It is 0 if it lasts as long as the rental with its buffers |
 | No unit; a sub-rental until Tue 17:00 | All week | 0 | From Tue 17:00 |
 | No unit | All week | 0 | The whole time, for no other reason |
 | 1 unit, booked Mon 13:00 to 17:00 | Mon 09:00 to 12:00 | 1 | Until 14:00 it is 0, from 13:00 on |
 | Los Angeles: 1 unit, back on Sat 7 Mar 18:00, buffer of 24 hours | From Sun 8 Mar 19:00 | 1 | From 18:59 it is 0: that night has an hour less |
 | 1 unit, promised 3 times | All week | −2 | Below zero is the size of the shortage |
-| 1 unit, a hold on it for Thu and Fri that expires on Wed 12:00 | Thu and Fri | 0, and 1 from Wed 12:00 on | Until it expires, a hold counts for its whole rental |
+| 1 unit, a hold on it for Thu and Fri that expires on Wed 12:00 | Thu and Fri | Asked before Wed 12:00: 0. Asked from then on: 1 | Until it expires, a hold counts for its whole rental |
 
 The number counts units and not certain ones. Which assets nobody has a claim on is a second answer:
 
@@ -213,14 +219,27 @@ The number counts units and not certain ones. Which assets nobody has a claim on
 | A is allocated to a booking on Mon, B to one on Fri | All week | 1 | None, until staff give both bookings the same asset † |
 | A is in quarantine until Wed 09:00, B from Thu 09:00 | All week | 1 † | None, and staff cannot change that |
 | A is in repair from Tue 09:00, and its mandatory inspection has been due since Mon 09:00 | All week | 1 | B. Two reasons, and still one unit less |
+| A is in quarantine and in repair, both until further notice | All week | 1 | B, for the same reason |
+| A came back damaged on Wed 10:00 and is in quarantine. The buffer of its booking runs until 14:00 | From Wed 10:00 | 1 | B. The caller leaves the booking out, whose buffer would take B as well and give 0 |
+
+**What the caller must ensure.** The functions see only the units and windows that they are given:
+
+- All of them are of one model at one location.
+- An order that is being changed is asked about without its own windows, and a quote that becomes an order without its hold.
+- A line of which some units are back is split. A unit that is cleared is left out, and not passed with a new end. A unit that goes into quarantine when it comes back is left out of its order from then on.
+- A return that is late has the end that is expected now.
+- Units without a name are passed for one reason at a time. Bulk units that have arrived are either in the stock or in the window of their transfer. For assets with a name, the code sees to both.
+- The sub-rental for a booking lasts as long as the booking with its buffers.
 
 **† Open until the owner confirms.** The rules above do not settle these. The code does what is written here, provisionally:
 
 - A new booking needs units for its own buffers too, and not only for the rental.
 - "Available" is the count. Staff get a warning when fewer assets are free all the time than were asked for.
 - A transfer counts from its planned dispatch and its planned arrival, which the real times replace. On the way the units count nowhere. The record of a transfer needs these two fields.
-- A quarantine and a repair last until the asset is cleared. An expected date may be shown and does not count.
-- An asset whose mandatory inspection is overdue does not count, from the day it is due until it has passed.
+- A quarantine and a repair last until the asset is cleared. An expected date may be shown and does not count. The end of a sub-rental does count: its units are gone from that moment on.
+- An asset whose mandatory inspection is overdue does not count, from the day it is due until it has passed. The alternative is to keep counting it and only warn.
+- A sub-rental has to cover the buffers of its booking too. The alternative is that the units of a supplier need no buffer.
+- There is no total over all locations yet. It can be the sum of the results of the locations, or a number labelled "with a transfer", which counts all units as if they were in one place.
 - Lines that staff added to a confirmed order hold stock for the tenant's default length of a hold.
 
 ### Rental periods: worked examples

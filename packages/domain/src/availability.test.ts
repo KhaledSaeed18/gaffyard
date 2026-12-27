@@ -1,13 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   availabilityFor,
+  type Reservation,
   reservedWindows,
   type StockWindow,
   stockSteps,
   stockWindowKind,
 } from './availability.ts';
 import type { Buffers, RentalPeriod } from './rental-period.ts';
-import { instantOf } from './zoned-time.ts';
+import { instantOf, minuteOf } from './zoned-time.ts';
 
 const kind = stockWindowKind;
 const hour = 3_600_000;
@@ -19,12 +20,8 @@ const days = { Mon: '02', Tue: '03', Wed: '04', Thu: '05', Fri: '06', Sat: '07',
 
 /** `Mon 09:00` in the zone. */
 function at(local: string, timeZone = 'Asia/Dubai'): number {
-  const [, name, hours, minutes] = /^(\w+) (\d+):(\d+)$/.exec(local) ?? [];
-  const date = Object.entries(days).find(([day]) => day === name)?.[1];
-  return instantOf(
-    { day: `2026-03-${date}`, minuteOfDay: Number(hours) * 60 + Number(minutes) },
-    timeZone,
-  );
+  const date = Object.entries(days).find(([day]) => local.startsWith(day))?.[1];
+  return instantOf({ day: `2026-03-${date}`, minuteOfDay: minuteOf(local.slice(4)) }, timeZone);
 }
 
 function from(start: string, end: string, timeZone?: string): RentalPeriod {
@@ -43,6 +40,11 @@ function windowOf(
 
 function order(id: string, period: RentalPeriod, more: Partial<StockWindow> = {}): StockWindow {
   return windowOf(id, kind.order, period, more);
+}
+
+/** A confirmed order for one unit, before its buffers. */
+function reservation(id: string, rental: RentalPeriod): Reservation {
+  return { id, kind: kind.order, quantity: 1, assetIds: [], rental };
 }
 
 /** The answer with the ids of the causes, which is all that the examples look at. */
@@ -101,7 +103,7 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
 
   it('keeps a unit for the buffer after a booking', () => {
     const windows = reservedWindows(
-      [{ ...order('last', from('Mon 09:00', 'Wed 10:00')), kind: kind.order, expiresAt: null }],
+      [reservation('last', from('Mon 09:00', 'Wed 10:00'))],
       fourHoursAfter,
       0,
     );
@@ -165,6 +167,37 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
     });
   });
 
+  it('covers a booking with a sub-rental that lasts as long as its buffers', () => {
+    const rental = from('Tue 09:00', 'Wed 17:00');
+    const buffers = { beforeMinutes: 60, afterMinutes: 240 };
+    const [covered] = reservedWindows([reservation('covered', rental)], buffers, 0);
+    const windows = [order('own', week), covered].filter((window) => window !== undefined);
+    const withSubRental = (period: RentalPeriod) =>
+      answerFor(1, [...windows, windowOf('supplier', kind.subRental, period)], week).available;
+    // For the rental alone, both buffers are short of a unit: a caller must not pass it like that.
+    expect(withSubRental(rental)).toBe(-1);
+    expect(withSubRental(from('Tue 08:00', 'Wed 21:00'))).toBe(0);
+  });
+
+  it('has one of two units when the other is in quarantine all the time', () => {
+    expect(answerFor(2, [windowOf('dropped', kind.quarantine, week)], week).available).toBe(1);
+  });
+
+  it('is one part when only what comes changes, and the causes stay', () => {
+    const windows = [
+      order('booked', week),
+      windowOf('first supplier', kind.subRental, from('Mon 09:00', 'Wed 09:00')),
+      windowOf('second supplier', kind.subRental, from('Wed 09:00', 'Fri 17:00')),
+    ];
+    expect(answerFor(0, windows, week)).toEqual({
+      available: 0,
+      lowest: [{ ...week, causes: ['booked'] }],
+    });
+    // Two parts with a better time between them stay two.
+    const better = windowOf('better', kind.subRental, from('Tue 09:00', 'Wed 09:00'));
+    expect(answerFor(1, [order('booked', week), better], week).lowest).toHaveLength(2);
+  });
+
   it('has nothing without stock, and no booking to blame', () => {
     expect(answerFor(0, [], week)).toEqual({ available: 0, lowest: [{ ...week, causes: [] }] });
   });
@@ -181,13 +214,7 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
   it('counts a buffer in hours that pass when the clocks change', () => {
     const losAngeles = 'America/Los_Angeles';
     const windows = reservedWindows(
-      [
-        {
-          ...order('saturday', from('Sat 10:00', 'Sat 18:00', losAngeles)),
-          kind: kind.order,
-          expiresAt: null,
-        },
-      ],
+      [reservation('saturday', from('Sat 10:00', 'Sat 18:00', losAngeles))],
       { beforeMinutes: 0, afterMinutes: 1440 },
       0,
     );
@@ -212,6 +239,24 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
     });
   });
 
+  it.each<[string, Partial<StockWindow>]>([
+    ['a start that is no number', { start: Number.NaN }],
+    ['an end that is no number', { end: Number.NaN }],
+    ['an end before its start', { end: at('Mon 09:00') - 1 }],
+    ['a quantity that is no number', { quantity: Number.NaN }],
+    ['a quantity below zero', { quantity: -1 }],
+    ['no quantity', { quantity: 0 }],
+    ['half a unit', { quantity: 1.5 }],
+    ['more names than units', { assetIds: ['a', 'b'] }],
+  ])('refuses a window with %s', (_case, wrong) => {
+    expect(() => answerFor(5, [order('wrong', week, wrong)], week)).toThrow(RangeError);
+    expect(() => assetsFor([], [order('wrong', week, wrong)], week)).toThrow(RangeError);
+  });
+
+  it.each([Number.NaN, -1, 1.5])('refuses a stock of %d units', (owned) => {
+    expect(() => answerFor(owned, [], week)).toThrow(RangeError);
+  });
+
   it.each([
     ['no length', from('Mon 09:00', 'Mon 09:00')],
     ['an end before its start', from('Tue 09:00', 'Mon 09:00')],
@@ -224,36 +269,42 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
 
 describe('reservedWindows', () => {
   const rental = from('Thu 09:00', 'Fri 17:00');
-  const reservations = [
-    { ...order('order', rental), kind: kind.order, expiresAt: null },
-    { ...order('hold', rental), kind: kind.quoteHold, expiresAt: at('Wed 12:00') },
-    { ...order('added', rental), kind: kind.pendingLines, expiresAt: at('Tue 12:00') },
-  ];
-  const idsAt = (now: number) =>
-    reservedWindows(reservations, noBuffers, now).map((window) => window.id);
+  const hold: Reservation = {
+    ...reservation('hold', rental),
+    kind: kind.quoteHold,
+    expiresAt: at('Wed 12:00'),
+  };
+  const added: Reservation = {
+    ...reservation('added', rental),
+    kind: kind.pendingLines,
+    expiresAt: at('Tue 12:00'),
+  };
 
   it('counts a hold for the whole rental until it expires, and then no more', () => {
+    const idsAt = (now: number) =>
+      reservedWindows([reservation('order', rental), hold, added], noBuffers, now).map(
+        ({ id }) => id,
+      );
     expect(idsAt(at('Mon 12:00'))).toEqual(['order', 'hold', 'added']);
     expect(idsAt(at('Wed 12:00') - 1)).toEqual(['order', 'hold']);
     expect(idsAt(at('Wed 12:00'))).toEqual(['order']);
+
+    const availableAt = (now: number) =>
+      answerFor(1, reservedWindows([hold], noBuffers, now), rental).available;
+    expect(availableAt(at('Wed 12:00') - 1)).toBe(0);
+    expect(availableAt(at('Wed 12:00'))).toBe(1);
+  });
+
+  it('counts a hold whose rental has begun', () => {
+    const begun: Reservation = { ...hold, rental: { start: 10, end: 100 }, expiresAt: 50 };
+    expect(reservedWindows([begun], noBuffers, 20)).toHaveLength(1);
+    expect(reservedWindows([begun], noBuffers, 50)).toEqual([]);
   });
 
   it('adds the buffers and keeps the rest', () => {
-    const windows = reservedWindows(
-      [
-        {
-          id: 'hold',
-          kind: kind.quoteHold,
-          quantity: 3,
-          assetIds: ['a'],
-          expiresAt: at('Wed 12:00'),
-          ...rental,
-        },
-      ],
-      { beforeMinutes: 60, afterMinutes: 120 },
-      at('Mon 09:00'),
-    );
-    expect(windows).toEqual([
+    const buffers = { beforeMinutes: 60, afterMinutes: 120 };
+    const now = at('Mon 09:00');
+    expect(reservedWindows([{ ...hold, quantity: 3, assetIds: ['a'] }], buffers, now)).toEqual([
       {
         id: 'hold',
         kind: 'quote_hold',
@@ -262,6 +313,23 @@ describe('reservedWindows', () => {
         ...from('Thu 08:00', 'Fri 19:00'),
       },
     ]);
+  });
+
+  it('refuses an expiry or a buffer that is no number', () => {
+    const buffers = { beforeMinutes: 0, afterMinutes: Number.NaN };
+    expect(() => reservedWindows([hold], buffers, 0)).toThrow(RangeError);
+    expect(() => reservedWindows([{ ...hold, expiresAt: Number.NaN }], noBuffers, 0)).toThrow(
+      RangeError,
+    );
+  });
+
+  it('takes no reservation for a window, and no hold without an expiry', () => {
+    expectTypeOf<Reservation>().not.toExtend<StockWindow>();
+    const base = { id: 'x', quantity: 1, assetIds: [], rental };
+    expectTypeOf({ ...base, kind: kind.order }).toExtend<Reservation>();
+    expectTypeOf({ ...base, kind: kind.quoteHold }).not.toExtend<Reservation>();
+    expectTypeOf({ ...base, kind: kind.pendingLines }).not.toExtend<Reservation>();
+    expectTypeOf({ ...base, kind: kind.order, expiresAt: 1 }).not.toExtend<Reservation>();
   });
 });
 
@@ -292,7 +360,12 @@ describe('assets of serialised stock', () => {
   it('has none when each asset is away for a part of the period, which nobody can arrange', () => {
     const windows = [
       windowOf('first', kind.quarantine, from('Mon 09:00', 'Wed 09:00'), { assetIds: ['a'] }),
-      windowOf('second', kind.quarantine, from('Thu 09:00', 'Fri 17:00'), { assetIds: ['b'] }),
+      windowOf(
+        'second',
+        kind.quarantine,
+        { start: at('Thu 09:00'), end: Number.POSITIVE_INFINITY },
+        { assetIds: ['b'] },
+      ),
     ];
     expect(assetsFor(['a', 'b'], windows, week)).toMatchObject({ available: 1, freeAssets: [] });
   });
@@ -328,6 +401,51 @@ describe('assets of serialised stock', () => {
         freeAssets: ['b'],
       },
     );
+  });
+
+  it('misses an asset once that has an open quarantine and an open repair', () => {
+    const open = { start: at('Mon 09:00'), end: Number.POSITIVE_INFINITY };
+    const windows = [
+      windowOf('fault', kind.quarantine, open, { assetIds: ['a'] }),
+      windowOf('ticket', kind.repair, open, { assetIds: ['a'] }),
+    ];
+    expect(assetsFor(['a', 'b'], windows, week)).toMatchObject({ available: 1, freeAssets: ['b'] });
+  });
+
+  it('has an asset once that has arrived and whose transfer is still passed', () => {
+    const windows = [
+      windowOf(
+        'arrived',
+        kind.transferIn,
+        { start: at('Mon 08:00'), end: Number.POSITIVE_INFINITY },
+        { assetIds: ['a'] },
+      ),
+      order('booked', from('Tue 09:00', 'Wed 09:00'), { assetIds: ['a'] }),
+    ];
+    expect(assetsFor(['a'], windows, week)).toMatchObject({ available: 0, freeAssets: [] });
+  });
+
+  it('counts a unit that came back damaged twice, unless the caller leaves it out of its order', () => {
+    const back = at('Wed 10:00');
+    const [booked] = reservedWindows(
+      [{ ...reservation('booked', { start: at('Mon 09:00'), end: back }), assetIds: ['a'] }],
+      fourHoursAfter,
+      0,
+    );
+    const damaged = windowOf(
+      'damaged',
+      kind.quarantine,
+      { start: back, end: Number.POSITIVE_INFINITY },
+      { assetIds: ['a'] },
+    );
+    const next = from('Wed 10:00', 'Fri 17:00');
+    // The buffer of the order asks for a unit, and `a` is none any more.
+    const both = [booked, damaged].filter((window) => window !== undefined);
+    expect(assetsFor(['a', 'b'], both, next).available).toBe(0);
+    expect(assetsFor(['a', 'b'], [damaged], next)).toMatchObject({
+      available: 1,
+      freeAssets: ['b'],
+    });
   });
 
   it('counts the assets with a name and the units without one', () => {
@@ -472,6 +590,12 @@ describe('against a slow count', () => {
       const answer = availabilityFor({ owned, windows }, rental, buffers);
       expect(answer.available, label).toBe(least);
       expect(answer.freeAssets?.toSorted() ?? null, label).toEqual(isBulk ? null : [...alwaysFree]);
+      for (const [index, part] of answer.lowest.entries()) {
+        const before = answer.lowest[index - 1];
+        if (before?.end === part.start) {
+          expect(before.causes, label).not.toEqual(part.causes);
+        }
+      }
       for (const { instant, free, causes } of hours) {
         const isIn = (part: RentalPeriod) => part.start <= instant && instant < part.end;
         expect(steps.filter(isIn), label).toMatchObject([{ free }]);

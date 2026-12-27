@@ -1,9 +1,20 @@
 import { type Buffers, blockedWindow, type RentalPeriod } from './rental-period.ts';
 
 /*
- * How many units of a model a location has free (doc 02, section 4). The caller chooses the model and the
- * location and passes only what belongs to them. With the windows of all locations, the same functions
- * give the total.
+ * How many units of a model a location has free (doc 02, section 4).
+ *
+ * What only the caller can know, and must ensure:
+ *
+ * - All units and windows are of one model at one location.
+ * - An order that is being changed is asked about without its own windows, and a quote that becomes an
+ *   order without its hold.
+ * - A line of which some units are back is split. A unit that is cleared is left out, and not passed with
+ *   a new end. A unit that goes into quarantine when it comes back is left out of its order from then on:
+ *   its buffer would take a second unit.
+ * - A return that is late has the end that is expected now, not the one that was agreed.
+ * - Units without a name are passed for one reason at a time, and bulk units that have arrived are either
+ *   in `owned` or in the window of their transfer.
+ * - The sub-rental for a booking lasts as long as the booking with its buffers.
  */
 
 /** What makes the number of free units change. A new kind needs a line in `effect` too. */
@@ -57,12 +68,14 @@ export interface StockWindow extends RentalPeriod {
   readonly assetIds: readonly string[];
 }
 
-/** A customer's claim on stock, before the buffers. */
-interface Reservation extends StockWindow {
-  readonly kind: 'order' | 'quote_hold' | 'pending_lines';
-  /** From then on it claims nothing. `null` for a confirmed order. */
-  readonly expiresAt: number | null;
-}
+/** A customer's claim on stock. It is no `StockWindow`: its buffers and its expiry still count. */
+export type Reservation = Pick<StockWindow, 'id' | 'quantity' | 'assetIds'> & {
+  readonly rental: RentalPeriod;
+} & (
+    | { readonly kind: 'order'; readonly expiresAt?: never }
+    /** From `expiresAt` on it claims nothing. */
+    | { readonly kind: 'quote_hold' | 'pending_lines'; readonly expiresAt: number }
+  );
 
 /** The windows that reservations block now: without the expired ones, and with the buffers of the model. */
 export function reservedWindows(
@@ -71,10 +84,18 @@ export function reservedWindows(
   now: number,
 ): StockWindow[] {
   return reservations
-    .filter(({ expiresAt }) => expiresAt === null || now < expiresAt)
-    .map(({ expiresAt: _expiresAt, ...reservation }) => ({
-      ...reservation,
-      ...blockedWindow(reservation, buffers),
+    .filter(({ expiresAt = Number.POSITIVE_INFINITY }) => {
+      if (Number.isNaN(expiresAt)) {
+        throw new RangeError('A hold expires at an instant');
+      }
+      return now < expiresAt;
+    })
+    .map(({ id, kind, quantity, assetIds, rental }) => ({
+      id,
+      kind,
+      quantity,
+      assetIds,
+      ...blockedWindow(rental, buffers),
     }));
 }
 
@@ -100,8 +121,12 @@ interface StockStep extends RentalPeriod {
 export function stockSteps({ owned, windows }: Stock, period: RentalPeriod): StockStep[] {
   refuseInvalid(period);
   const isBulk = typeof owned === 'number';
+  if (isBulk && !(Number.isInteger(owned) && owned >= 0)) {
+    throw new RangeError(`${owned} is not a number of units`);
+  }
   const units: UnitsForATime[] = [{ ...period, units: isBulk ? owned : 0 }];
   for (const window of windows) {
+    refuseInvalidWindow(window);
     const { start, end, kind, quantity, assetIds } = window;
     if (overlaps(window, period)) {
       // The named assets follow below, each one by itself.
@@ -222,21 +247,46 @@ export function availabilityFor(
   const period = blockedWindow(rental, buffers);
   const steps = stockSteps(stock, period);
   const available = steps.reduce((least, { free }) => Math.min(least, free), Infinity);
-  const taking = stock.windows.filter(
-    (window) => effect[window.kind] !== 'arrives' && overlaps(window, period),
-  );
+  const lowest = steps.filter(({ free }) => free === available);
   return {
     available,
-    lowest: steps
-      .filter(({ free }) => free === available)
-      .map(({ start, end }) => ({
-        start,
-        end,
-        causes: taking.filter((window) => overlaps(window, { start, end })),
-      })),
+    lowest: withCauses(
+      lowest,
+      stock.windows.filter((window) => overlaps(window, period)),
+    ),
     freeAssets:
       typeof stock.owned === 'number' ? null : freeAssets(stock.owned, stock.windows, period),
   };
+}
+
+/**
+ * Each step with everything that takes units away in it. Steps that follow each other with the same causes
+ * are one.
+ *
+ * The time grows with the number of steps times the number of windows in the period. That is nothing for
+ * a few days. For a period of 5,000 bookings that follow each other without a gap it is 60 to 90 ms, and
+ * for 10,000 it is 190 to 410 ms (doc 06, follow-ups of M1).
+ */
+function withCauses(
+  steps: readonly StockStep[],
+  windows: readonly StockWindow[],
+): Availability['lowest'] {
+  const taking = windows.filter(({ kind }) => effect[kind] !== 'arrives');
+  const parts: { start: number; end: number; causes: StockWindow[] }[] = [];
+  for (const { start, end } of steps) {
+    const causes = taking.filter((window) => overlaps(window, { start, end }));
+    const last = parts.at(-1);
+    if (last?.end === start && isSameList(last.causes, causes)) {
+      last.end = end;
+    } else {
+      parts.push({ start, end, causes });
+    }
+  }
+  return parts;
+}
+
+function isSameList(a: readonly StockWindow[], b: readonly StockWindow[]): boolean {
+  return a.length === b.length && a.every((window, index) => window === b[index]);
 }
 
 function freeAssets(
@@ -260,6 +310,16 @@ function freeAssets(
 function refuseInvalid({ start, end }: RentalPeriod): void {
   if (!(end > start)) {
     throw new RangeError('Availability needs a period that ends after its start');
+  }
+}
+
+/** Such a window would be passed over without a word, and the answer be too high. */
+function refuseInvalidWindow({ id, start, end, quantity, assetIds }: StockWindow): void {
+  if (!(end >= start)) {
+    throw new RangeError(`The window of ${id} ends before it starts`);
+  }
+  if (!Number.isInteger(quantity) || quantity < Math.max(1, assetIds.length)) {
+    throw new RangeError(`The window of ${id} has no valid number of units`);
   }
 }
 
