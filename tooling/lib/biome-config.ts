@@ -17,7 +17,7 @@ const agreedExceptions: readonly string[] = [
   'no-raw-html.grit: apps/web/src/**, packages/**',
   'no-raw-form.grit: apps/web/src/**, !apps/web/src/shared/form/form.tsx, packages/**',
   'no-cookie-store.grit: apps/web/src/**, packages/**',
-  'no-document-cookie.grit: apps/web/src/**, !apps/web/src/shared/theme/color-mode-cookie.ts, packages/**',
+  'no-document-cookie.grit: apps/web/src/**, !apps/web/src/shared/theme/color-mode-cookie.ts, !apps/web/src/shared/auth/mock/demo-user-cookie.ts, packages/**',
   'no-disabled-tests.grit: **/*.test.ts, **/*.test.tsx, apps/web/e2e/**',
   'linter.domains.next: recommended',
   'linter.domains.react: recommended',
@@ -37,7 +37,7 @@ const agreedExceptions: readonly string[] = [
   'overrides.4.includes: apps/web/src/shared/theme/inline-script.tsx',
   'overrides.4.linter.rules.correctness.noRestrictedElements: off',
   'overrides.4.linter.rules.security.noDangerouslySetInnerHtml: off',
-  'overrides.5.includes: apps/web/src/shared/theme/color-mode-cookie.ts',
+  'overrides.5.includes: apps/web/src/shared/theme/color-mode-cookie.ts, apps/web/src/shared/auth/mock/demo-user-cookie.ts',
   'overrides.5.linter.rules.suspicious.noDocumentCookie: off',
 ];
 

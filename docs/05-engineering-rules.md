@@ -208,7 +208,7 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | I4 | Partly | axe on the home page of every area and its 404 page and on the Locations pages, for both demo tenants, in each of their languages, in light and dark, and on each component of `packages/ui` |
 | I5 | Partly | End-to-end tests of the focus after a navigation, also from the drawer and the command palette. In the Locations slice also after a refused form, after a dialog and after another try, and its main journey with the keyboard. Announcements and other screens are left to review |
 | I6 | Review | — |
-| P1 | Partly | `pnpm lighthouse` on eight pages, with a slowed-down desktop browser; the numbers of CI count (DEC-56). Until 2027-03-31, three pages of the Locations may miss the limits for the blocking time and the performance score. A page whose title comes with its data is not one of them and would not pass. INP is not measured, nor is a real phone |
+| P1 | Partly | `pnpm lighthouse` on ten pages, with a slowed-down desktop browser; the numbers of CI count (DEC-56). Until 2027-03-31, three pages of the Locations may miss the limits for the blocking time and the performance score. A page whose title comes with its data is not one of them and would not pass. INP is not measured, nor is a real phone |
 | P4, P7 | Not yet | P7 at each milestone exit |
 | P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails, and so does a language of a page. Fonts are counted for pages with HTML. Scripts that load later are not counted, except in an end-to-end test of six pages (DEC-54). **Review only:** that a higher number comes with a decision record |
 | P3, P6 | Review | — |
@@ -284,5 +284,6 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 | `apps/web/src/app/[tenant]/[locale]/layout.tsx` | Stylesheet imports | Imports `globals.css` |
 | `apps/web/src/shared/theme/inline-script.tsx` | `dangerouslySetInnerHTML`, restricted elements | The one inline script (DEC-35) |
 | `apps/web/src/shared/theme/color-mode-cookie.ts` | `document.cookie` | Stores the colour mode (DEC-35) |
+| `apps/web/src/shared/auth/mock/demo-user-cookie.ts` | `document.cookie` | Stores the demo user until M8 (DEC-58) |
 | `apps/web/src/features/*/index.ts` | Barrel files | The public entry of a feature (A8) |
 | Everything outside `apps/web/src` and `packages/ui` | Elements, inline styles, style props, `fetch` and `Intl` as bare names | No UI there; `contracts` and `domain` have no `fetch` type |

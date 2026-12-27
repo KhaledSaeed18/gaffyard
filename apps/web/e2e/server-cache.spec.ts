@@ -143,6 +143,25 @@ test('requests for old stylesheet names store nothing', async ({ request }) => {
   expect(await traces()).toEqual(before);
 });
 
+/** Were one of them to read the session, it would belong to one visitor and be rendered for each (DEC-58). */
+test('a public page is prerendered, and the same with and without a session', async ({
+  request,
+}) => {
+  const session = `gy-demo-user=usr_any.${Math.floor(Date.now() / 1000) + 3600}`;
+  for (const url of ['/en', '/en/sign-in', '/en/signed-out']) {
+    const get = (headers = {}) => request.get(`${origin}${url}`, { headers });
+    const [plain, signedIn] = [await get(), await get({ cookie: session })];
+    for (const response of [plain, signedIn]) {
+      expect(response.status(), url).toBe(200);
+      expect(response.headers(), url).toMatchObject({
+        'cache-control': expect.stringContaining('s-maxage='),
+        'x-nextjs-cache': 'HIT',
+      });
+    }
+    expect(await signedIn.text(), url).toBe(await plain.text());
+  }
+});
+
 /** Whether a record exists is known to the browser only, so the server answers each id (DEC-46). */
 test('requests for made-up records store nothing', async ({ request }) => {
   const pages = [

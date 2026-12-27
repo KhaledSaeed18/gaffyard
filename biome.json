@@ -99,6 +99,7 @@
       "includes": [
         "apps/web/src/**",
         "!apps/web/src/shared/theme/color-mode-cookie.ts",
+        "!apps/web/src/shared/auth/mock/demo-user-cookie.ts",
         "packages/**"
       ]
     },
@@ -238,7 +239,7 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "cookieStore": "Only shared/theme/color-mode-cookie.ts writes a cookie (DEC-35).",
+                  "cookieStore": "Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts write a cookie (DEC-35, DEC-58).",
                   "fetch": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
                   "XMLHttpRequest": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
                   "Intl": "Format numbers, money and dates with the shared formatters (rule I2)."
@@ -258,7 +259,7 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "cookieStore": "Only shared/theme/color-mode-cookie.ts writes a cookie (DEC-35).",
+                  "cookieStore": "Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts write a cookie (DEC-35, DEC-58).",
                   "Intl": "Format numbers, money and dates with the shared formatters (rule I2)."
                 }
               }
@@ -276,7 +277,7 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "cookieStore": "Only shared/theme/color-mode-cookie.ts writes a cookie (DEC-35).",
+                  "cookieStore": "Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts write a cookie (DEC-35, DEC-58).",
                   "fetch": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
                   "XMLHttpRequest": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2)."
                 }
@@ -310,7 +311,10 @@
       }
     },
     {
-      "includes": ["apps/web/src/shared/theme/color-mode-cookie.ts"],
+      "includes": [
+        "apps/web/src/shared/theme/color-mode-cookie.ts",
+        "apps/web/src/shared/auth/mock/demo-user-cookie.ts"
+      ],
       "linter": {
         "rules": {
           "suspicious": {

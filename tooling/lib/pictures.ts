@@ -42,6 +42,7 @@ const agreedSettings: readonly string[] = [
   'picturePlatforms: linux, darwin',
   'pictureModes: light, dark',
   'picturePages.home: ',
+  'picturePages.sign-in: /sign-in',
   'picturePages.ops: /ops',
   'picturePages.locations: /admin/locations',
   'picturePages.new-location: /admin/locations/new',
@@ -65,7 +66,7 @@ const agreedSettings: readonly string[] = [
   'showcaseWidths.status-badge-showcase: 800',
   'showcaseLooks: northlight, sahra',
   // How many pictures the lists above make.
-  'pagePictures: 90',
+  'pagePictures: 108',
   'showcasePictures: 36',
 ];
 

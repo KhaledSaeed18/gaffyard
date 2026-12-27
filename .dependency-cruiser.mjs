@@ -113,13 +113,14 @@ export default {
     {
       name: 'mock-api-only-from-its-hosts',
       comment:
-        'The hosts of the mock API, the tests, and three files of the server: the two that need the demo tenants and the route below /api. Anything else would ship the seed or the store, and would have to change when the server comes (DEC-43).',
+        'The hosts of the mock API, the tests, and four files of the server: the two that need the demo tenants, the one with the demo users (DEC-58) and the route below /api. Anything else would ship the seed or the store, and would have to change when the server comes (DEC-43).',
       severity: 'error',
       from: {
         path: '^(apps|packages)/',
         pathNot: [
           '^packages/mock-api/',
           `${web}/shared/api/mock/`,
+          `${web}/shared/auth/mock/demo-users\\.server\\.ts$`,
           `${web}/env\\.schema\\.ts$`,
           `${web}/shared/tenant/tenants\\.server\\.ts$`,
           `${web}/app/api/\\[\\[\\.\\.\\.path\\]\\]/route\\.ts$`,
@@ -129,6 +130,21 @@ export default {
         ],
       },
       to: { path: '^packages/mock-api/' },
+    },
+    {
+      name: 'demo-session-only-from-auth',
+      comment:
+        'Only the sign-in service, the hosts of the mock API and the page for signing in know that the session is a mock (DEC-58). Anything else would have to change when the real service comes.',
+      severity: 'error',
+      from: {
+        path: `${web}/`,
+        pathNot: [
+          `${web}/shared/(?:auth|api/mock|testing)/`,
+          `${web}/app/\\[tenant\\]/\\[locale\\]/\\(auth\\)/sign-in/page\\.tsx?$`,
+          '\\.test\\.tsx?$',
+        ],
+      },
+      to: { path: `${web}/shared/auth/mock/` },
     },
     {
       name: 'contracts-allowed-imports',

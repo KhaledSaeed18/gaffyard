@@ -9,6 +9,12 @@ const english = {
   newTab: '(opens in new tab)',
   notFound: 'Page not found',
   goHome: 'Go to the start page',
+  signIn: {
+    title: 'Sign in',
+    action: 'Sign in',
+    failed: 'You are not signed in',
+    signedOut: 'You are signed out',
+  },
   areas: { account: 'Your account', ops: 'Operations', admin: 'Back office' },
   accountText: 'Your quotes, orders and invoices will be here.',
   signedOut: 'You are not signed in.',
@@ -25,6 +31,12 @@ const arabic = {
   newTab: '(يُفتح في علامة تبويب جديدة)',
   notFound: 'الصفحة غير موجودة',
   goHome: 'الانتقال إلى صفحة البداية',
+  signIn: {
+    title: 'تسجيل الدخول',
+    action: 'تسجيل الدخول',
+    failed: 'لم يتم تسجيل دخولك',
+    signedOut: 'تم تسجيل خروجك',
+  },
   areas: { account: 'حسابك', ops: 'العمليات', admin: 'الإدارة' },
   accountText: 'ستجد هنا عروض الأسعار والطلبات والفواتير الخاصة بك.',
   signedOut: 'لم تسجّل الدخول.',
@@ -86,6 +98,8 @@ export const sites = [
 ] as const;
 
 export const areas = ['account', 'ops', 'admin'] as const;
+/** The pages around signing in, which have a frame of their own. */
+export const signInPages = ['sign-in', 'signed-out'] as const;
 
 /** The text of a page without the invisible marks around an amount, and with plain spaces. */
 export const plainText = (text: string) =>

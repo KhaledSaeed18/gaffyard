@@ -50,10 +50,10 @@ Risks for the next PRs:
 - **PR 4, mock API:** the Route Handler host lets anyone write until it has a session, so no build with it may be public before (DEC-43).
 - **Every PR with a page:** add the page to `PagePath` and `routes` in `shared/lib/routes.ts`, to `navigation` in `shared/shell/areas.ts` with its text in both catalogues, and give its route a budget. The shell has the landmark `main` and the padding already. A page with a param that the build does not know needs `export const instant = false` (DEC-53).
 - **PR 6, mock sign-in (item 7)** waits for PR 4, because the users, their roles and the session are data of the mock API, and the API takes the tenant and the permissions from the session. Nothing of it is in PR 5: the side bar says that nobody is signed in, and there is no `AuthPort`, because no component needs one yet (DEC-32). The steps:
-  1. `contracts`: the schemas of the session and of the permission keys, and the endpoints to sign in, sign out and switch the account.
-  2. `mock-api`: seeded users for each role of both tenants, the session in the store, and `401` and `403` in the handlers. The service worker cannot see an `httpOnly` cookie, so the session needs another carrier in this phase; decide which one.
+  1. `contracts`: the kinds of user and their roles. There are no endpoints to sign in and out before M8, because the browser writes the mock session (DEC-58).
+  2. `mock-api`: seeded users for each role of both tenants, the session in the store, and `401` and `403` in the handlers. The service worker cannot see an `httpOnly` cookie, so the carrier is a cookie that the browser writes (DEC-58).
   3. `shared/auth`: `AuthPort`, its mock adapter, `can()` and `<Can>`.
-  4. The route group `(auth)` with a form in the shell of the storefront, and in the shells the name and the menu of the user in place of the sentence.
+  4. The route group `(auth)` with a form in a frame of its own, without the shell of the storefront (DEC-58), and in the shells the name and the menu of the user in place of the sentence.
   5. The navigation takes the permission of each item from `areas.ts`; the proxy redirects a visitor without a session. The API stays the authority.
 
   Before the first signed-in page is merged, **all** of these must hold:

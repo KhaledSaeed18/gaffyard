@@ -559,7 +559,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 - `dangerouslySetInnerHTML` is allowed in `shared/theme/inline-script.tsx` and nowhere else. It is the one inline script of the project. Its text is a constant in that file, without any data of a tenant or a visitor, and the component takes no props, so it cannot run other code.
 - The other usual ways to add a script or HTML are rejected by lint: the `script` element, `next/script`, an assignment to `innerHTML` or `outerHTML`, and `insertAdjacentHTML`. Doc 05 section 11 lists what stays possible.
-- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else, neither to write nor to read, and the browser's `cookieStore` is not allowed at all. A variable of that name is, because the docs of Next.js use it for the result of `cookies()`. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
+- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else (DEC-58 adds a second file), neither to write nor to read, and the browser's `cookieStore` is not allowed at all. A variable of that name is, because the docs of Next.js use it for the result of `cookies()`. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
 - The cookie `gy-mode` holds `light`, `dark` or `system`. "System" is stored too, because the default mode of a tenant can be another one. The demo tenant Sahra has the default mode dark, so that the tests cover this.
 - Where a browser refuses access to cookies, as in a sandboxed frame, the page shows the default mode and a choice lasts until the page is loaded again. There, every access to `document.cookie` throws, and an error in the root layout replaces the page with `global-error.tsx`. So the functions of that file and the inline script catch it.
 - The `color-scheme` of `<html>` is a StyleX rule with an attribute selector, given to the element with `{...stylex.props(…)}`, as `<body>` has its colours. Rule U5 forbids the props `className` and `style` that somebody writes, not StyleX.
@@ -1618,6 +1618,34 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 - **Known limit: the zones are as current as the ICU data of the program.** Node.js 24.15.0 has the zone data 2026a. A Mac with 2026f gives another hour for places whose rules have changed since, such as Vancouver, Edmonton, Winnipeg, Havana and Casablanca. On 27 December 2026, 18:00 UTC is 10:00 in Vancouver for Node.js and 11:00 for that Mac. So a server can disagree with a browser. Los Angeles and Dubai, where the demo tenants are, have the same time in both. Doc 06 has the follow-up.
 
 **Evidence.** `packages/domain/src/zoned-time.test.ts` and `rental-period.test.ts`, also run under several zones of the machine. For the limit: `process.versions.tz` and `Intl.DateTimeFormat` in Node.js 24.15.0, compared with `date` under the zone data 2026f of macOS.
+
+### DEC-58 — The mock session and the pages for signing in
+
+**Date.** 2026-12-27
+
+**Context.** Until M8 there is no server that could sign anybody in. The app still needs somebody who is signed in, with a role, to build the areas for. Four readers have to agree on who that is: the proxy, the server components, and the mock API in its two hosts. One of the hosts runs in the page, so an `HttpOnly` cookie is out of its reach.
+
+**Decision.**
+
+- **The carrier is a cookie that the browser writes,** `gy-demo-user`, with the id of a demo user and the second at which the session ends: `Path=/`, `SameSite=Lax`, `Secure` on https, for one host only and so for one tenant. **It protects nothing,** and the sign-in page says so: anyone can write another id into it, which is no more than the page offers. It has no name, role or permission in it; readers look those up. A value that is damaged, too old or of another tenant is no session, and no error.
+- **A session lasts eight hours and is not made longer by use.** The length is one constant, `sessionSeconds`. The end is in the value as well as in `Max-Age`, so that the reader checks it against a clock that a test can move.
+- `document.cookie` is allowed in a second file for this, `shared/auth/mock/demo-user-cookie.ts` (DEC-35 has the first). The adapter reads the cookie back after writing it, because a browser that refuses one does not say so.
+- **The demo users** are in `packages/mock-api`, one for each role of doc 02 section 7. `demoUsers` takes one tenant, as `createSeed` does, so a page names those of its own tenant only.
+- **`AuthPort` has `signIn` and `signOut`.** What a person signs in with is a type parameter, so M8 replaces the adapter and the form together. Only `shared/auth`, the hosts of the mock API and the sign-in page may import `shared/auth/mock`; dependency-cruiser checks it.
+- **Signing in ends with a new document,** not with a navigation of the router. Next.js keeps earlier pages with their state and what it has loaded ahead, and both can belong to the user before.
+- **The page that was asked for is in `returnTo`, without its locale,** so it survives a change of the language on the sign-in page. One function reads it, `addressAfterSignIn`. It lets through a path of this site, in this language, in an area of the chosen user. Anything else leads to the start page: `/account` for customers and `/admin` for staff.
+- **The pages have a frame of their own, `AuthShell`, from the template `login`, and not the shell of the storefront** as the roadmap planned. They need no navigation, and `AppShell` is the largest part of a page (DEC-52). They are prerendered, the same for everybody, and `noindex`.
+- **`/signed-out` says so and does nothing.** A page that signs out when it is opened could be opened by any link.
+- The template has no `<form>`, so Enter would not send it. Ours has the `Form` of `shared/form`.
+
+**Consequences.**
+
+- In this step nothing links to the pages, and no area asks for a session yet. The proxy, the mock API and the shells follow in the next pull requests.
+- The names of the demo users are in the HTML of a public page. They are invented.
+
+**Evidence.**
+
+- `apps/web/src/shared/auth/return-to.test.ts` (twenty links that try to lead elsewhere), `mock/demo-user.test.ts`, `mock/mock-auth.test.ts`, `packages/mock-api/src/demo-users.test.ts`, `apps/web/src/features/sign-in/components/sign-in-form.test.tsx`; `apps/web/e2e/sign-in.spec.ts` in the production build for each tenant and language; `server-cache.spec.ts` shows that the pages are the same with and without a session.
 
 ### DEC-60 — How a price is built
 

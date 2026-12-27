@@ -74,7 +74,7 @@ Every page starts from `astryx build "<what the page is for>"` and `astryx templ
 | `login-split` | Customer sign-in and sign-up |
 | `login-sso` | Staff sign-in for tenants with single sign-on |
 | `login-card` | Invite acceptance, password reset, re-authentication |
-| `login` | Platform console sign-in (deferred to M8 with that console) |
+| `login` | The demo's sign-in page and its frame (DEC-58); platform console sign-in (deferred to M8 with that console) |
 | `blank` | Base for fully custom screens (availability planner) |
 
 ### Storefront
@@ -146,7 +146,7 @@ Every page starts from `astryx build "<what the page is for>"` and `astryx templ
 | `canvas-editor` | Barcode label designer |
 | `documentation-technical`, `ide` | Public API docs and webhook playground, once a server exists |
 
-That maps 55 of 58 templates to a real screen: 54 in the client-first phase, and `login`, which is deferred to M8 with the platform console. The three stretch templates are not built unless the feature is justified.
+That maps 55 of 58 templates to a real screen: all of them in the client-first phase. `login` is also the template of the platform console, which is deferred to M8. The three stretch templates are not built unless the feature is justified.
 
 ## 6. Component highlights beyond the templates
 
