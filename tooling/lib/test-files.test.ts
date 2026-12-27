@@ -7,6 +7,7 @@ describe('testFileProblems', () => {
       'apps/web/e2e/home.spec.ts',
       'apps/web/src/env.test.ts',
       'apps/web/src/shared/shell/area-error.test.tsx',
+      'apps/web/src/features/locations/components/locations-screen.test.tsx',
       'packages/contracts/src/money.test.ts',
       'packages/domain/src/pricing/tax.test.ts',
       'packages/mock-api/src/tenants.test.ts',

@@ -5,15 +5,17 @@ import knip from '../../knip.json' with { type: 'json' };
 import manifest from '../../package.json' with { type: 'json' };
 import turbo from '../../turbo.json' with { type: 'json' };
 import {
+  agreedTextProblems,
   checkScriptProblems,
   knipKeyProblems,
   knipProblems,
+  lighthouseExceptionProblems,
   lighthouseProblems,
-  lighthouseTextProblems,
   nestedTurboProblems,
   turboProblems,
 } from './gate-settings.ts';
 import { lighthouseSettings } from './lighthouse.ts';
+import { liftedLimits, unmeasuredPages } from './lighthouse-exceptions.ts';
 
 const { check } = manifest.scripts;
 const problemsOf = (command: string) => checkScriptProblems({ scripts: { check: command } });
@@ -140,20 +142,56 @@ describe('lighthouseProblems', () => {
   });
 });
 
-describe('lighthouseTextProblems', () => {
+describe('lighthouseExceptionProblems', () => {
+  const changed = (from: string, to: string) => {
+    const text = JSON.stringify([liftedLimits, unmeasuredPages]);
+    expect(text).toContain(from);
+    const [lifted, unmeasured] = JSON.parse(text.replace(from, to));
+    return lighthouseExceptionProblems(lifted, unmeasured);
+  };
+
+  it('accepts the exceptions of the project', () => {
+    expect(lighthouseExceptionProblems(liftedLimits, unmeasuredPages)).toEqual([]);
+  });
+
+  it.each([
+    ['a page more', '"pages":[', '"pages":["northlight/en/ops",'],
+    ['another page', '"sahra/ar/admin/locations"', '"sahra/ar/account"'],
+    ['a page less', '"sahra/ar/admin/locations",', ''],
+    ['a limit more', '"lifts":[', '"lifts":["largest-contentful-paint",'],
+    ['a limit less', '"performance",', ''],
+    ['a later date', '"until":"2027-03-31"', '"until":"2027-06-30"'],
+    ['a page more that is not measured', '"page":"northlight', '"page":"sahra'],
+    ['a later date there', '(M8).","until":"2027-03-31"', '(M8).","until":"2027-06-30"'],
+  ])('notices %s', (_name, from, to) => {
+    expect(changed(from, to)).not.toEqual([]);
+  });
+
+  it('notices a second entry', () => {
+    const second = { pages: ['sahra/en'], lifts: [], reason: '', until: '2027-03-31' };
+    expect(lighthouseExceptionProblems([...liftedLimits, second], unmeasuredPages)).toEqual([
+      expect.stringContaining('lifted for sahra/en until 2027-03-31'),
+    ]);
+  });
+});
+
+describe('agreedTextProblems', () => {
   const read = (file: string) =>
     readFileSync(path.join(import.meta.dirname, '../..', file), 'utf8');
 
   it('accepts the files of the project', () => {
-    expect(lighthouseTextProblems(read)).toEqual([]);
+    expect(agreedTextProblems(read)).toEqual([]);
   });
 
   it.each([
     ['tooling/check-lighthouse.ts', '{ ...phone, port,', '{ ...phone, throttling: {}, port,'],
     ['package.json', 'turbo run lighthouse"', 'turbo run lint"'],
+    ['apps/web/next.config.ts', 'minChunkSize: 6000 }', 'minChunkSize: 5000 }'],
+    ['apps/web/next.config.ts', 'minChunkSize: 6000 }', 'minChunkSize: 10_000 }'],
+    ['apps/web/next.config.ts', 'minChunkSize: 6000 }', 'minChunkSize: 10000 }'],
   ])('notices in %s that "%s" became "%s"', (file, from, to) => {
     expect(read(file)).toContain(from);
     const changed = (name: string) => (name === file ? read(name).replace(from, to) : read(name));
-    expect(lighthouseTextProblems(changed)).toEqual([expect.stringContaining(`${file}: `)]);
+    expect(agreedTextProblems(changed)).toEqual([expect.stringContaining(`${file}: `)]);
   });
 });

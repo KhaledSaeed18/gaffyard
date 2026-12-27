@@ -8,7 +8,7 @@ import { type ColumnWidth, proportional, Table, useTableSortable } from '@astryx
 import { spacingVars } from '@astryxdesign/core/theme/tokens.stylex';
 import { VisuallyHidden } from '@astryxdesign/core/VisuallyHidden';
 import * as stylex from '@stylexjs/stylex';
-import type { ReactElement, ReactNode } from 'react';
+import { type ReactElement, type ReactNode, useDeferredValue } from 'react';
 import { ErrorState, type ErrorStateProps } from './ErrorState';
 import { useAnnouncedStatus } from './use-announced-status';
 import { useKeptFocus } from './use-kept-focus';
@@ -16,6 +16,9 @@ import { useKeptFocus } from './use-kept-focus';
 const styles = stylex.create({
   // The room of the progress bar is always there, so nothing moves when it comes and goes.
   frame: { paddingBlockStart: spacingVars['--spacing-2'], position: 'relative' },
+  // One pulse for each row is enough. One for each cell holds up a slow phone when they start and when the
+  // rows take their place (DEC-56).
+  still: { animationName: 'none' },
   refreshing: { insetBlockStart: 0, insetInline: 0, position: 'absolute' },
 });
 
@@ -66,8 +69,12 @@ export interface DataTableProps<Row, SortKey extends string = never> {
         /** Counted from 1. */
         readonly page: number;
         readonly pageSize: number;
+        /** Whether the server sent a cursor for the page after this one. */
         readonly hasMore: boolean;
-        /** Rows on all pages, when the server knows it. */
+        /**
+         * Rows on all pages, when the server knows it. For the text `11–20 of 27` only, which is left out
+         * when it cannot be true.
+         */
         readonly totalItems?: number | undefined;
         /** Gets the page before or the page after. Not called while rows load. */
         readonly onPageChange: (page: number) => void;
@@ -79,6 +86,25 @@ export interface DataTableProps<Row, SortKey extends string = never> {
 interface TableItem<Row> extends Record<string, unknown> {
   readonly id: string;
   readonly row?: Row;
+}
+
+type Paging = NonNullable<DataTableProps<never>['pagination']>;
+
+/**
+ * Whether the page number, the rows and the total can be true together. A cursor stays at its row when
+ * rows in front of it come or go, so the third page can start at row 17. Nobody knows where it is then:
+ * the cursor says whether there is a next page, and no text says which rows these are. Old rows belong
+ * to another page than the number, and nobody can press a button meanwhile.
+ */
+function isInPlace({ page, pageSize, hasMore, totalItems }: Paging, rows: number, isBusy: boolean) {
+  if (totalItems === undefined) {
+    return true;
+  }
+  const before = (page - 1) * pageSize;
+  if (isBusy) {
+    return before < totalItems;
+  }
+  return hasMore ? before + pageSize < totalItems : before + rows === totalItems;
 }
 
 /** About as wide as a longer word with the padding of a cell, so that words stay in one piece. */
@@ -103,7 +129,7 @@ function placeholders(count: number) {
 export function DataTable<Row, SortKey extends string = never>({
   label,
   columns,
-  rows,
+  rows: loadedRows,
   getRowId,
   loadingLabel,
   emptyState,
@@ -112,6 +138,10 @@ export function DataTable<Row, SortKey extends string = never>({
   sorting,
   pagination,
 }: DataTableProps<Row, SortKey>) {
+  // The first rows are many components at once. As a deferred value React draws them in small steps, and
+  // the page answers in between. Later rows take the place of others and come at once (DEC-56).
+  const hasRows = useDeferredValue(loadedRows !== undefined);
+  const rows = hasRows ? loadedRows : undefined;
   const isLoading = rows === undefined && !error;
   const isBusy = isLoading || isRefreshing;
   useAnnouncedStatus(isBusy ? loadingLabel : undefined);
@@ -128,7 +158,9 @@ export function DataTable<Row, SortKey extends string = never>({
   const items: TableItem<Row>[] = rows
     ? rows.map((row) => ({ id: getRowId(row), row }))
     : placeholders(pagination?.pageSize ?? defaultPlaceholders);
-  const totalItems = pagination?.totalItems;
+  // Never a count without the rows that it is about.
+  const isKnownPlace = pagination && rows ? isInPlace(pagination, rows.length, isBusy) : false;
+  const totalItems = isKnownPlace ? pagination?.totalItems : undefined;
   return (
     <VStack gap={3} role="group" aria-label={label} {...keptFocus}>
       {error ? <ErrorState {...error} /> : null}
@@ -148,19 +180,23 @@ export function DataTable<Row, SortKey extends string = never>({
             data={items}
             idKey="id"
             columns={columns.map(
-              ({ header, isHeaderHidden, sortKey, renderCell, width, align, key }) => ({
+              ({ header, isHeaderHidden, sortKey, renderCell, width, align, key }, index) => ({
                 key,
                 width: width ?? defaultWidth,
                 ...(align ? { align } : {}),
                 header: isHeaderHidden ? <VisuallyHidden>{header}</VisuallyHidden> : header,
                 sortable: sorting && sortKey ? { sortKey } : false,
                 renderCell: ({ row }) =>
-                  row === undefined ? <Skeleton height="1lh" /> : renderCell(row),
+                  row === undefined ? (
+                    <Skeleton height="1lh" xstyle={index > 0 && styles.still} />
+                  ) : (
+                    renderCell(row)
+                  ),
               }),
             )}
             emptyState={emptyState}
             {...(sorting ? { plugins: { sortable } } : {})}
-            {...(pagination
+            {...(pagination && isKnownPlace
               ? { rowIndexStart: (pagination.page - 1) * pagination.pageSize + 1 }
               : {})}
             {...(totalItems === undefined ? {} : { rowCount: totalItems })}
@@ -175,6 +211,7 @@ export function DataTable<Row, SortKey extends string = never>({
           pageSize={pagination.pageSize}
           onChange={pagination.onPageChange}
           isDisabled={isBusy}
+          // With a total, Astryx decides by it whether there is a next page. Both agree here.
           {...(totalItems === undefined ? { hasMore: pagination.hasMore } : { totalItems })}
         />
       ) : null}

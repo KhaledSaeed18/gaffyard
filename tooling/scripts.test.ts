@@ -96,7 +96,8 @@ describe('check-repository', () => {
   beforeEach(() => {
     copy('tooling/check-repository.ts', 'tooling/lib', 'tooling/visual');
     copy('tooling/check-lighthouse.ts', '.github/workflows/ci.yml');
-    copy('vitest.config.ts', 'apps/web/package.json', 'apps/web/playwright.config.ts');
+    copy('vitest.config.ts', 'apps/web/package.json', 'apps/web/next.config.ts');
+    copy('apps/web/playwright.config.ts');
     copy('packages/ui/package.json', 'packages/ui/vitest.config.ts');
     copy('biome.json', 'knip.json', 'package.json', 'pnpm-workspace.yaml', 'turbo.json');
     copy('apps/web/src/app/globals.css');
@@ -145,6 +146,24 @@ describe('check-repository', () => {
     write(file, text.replace(limit, "'largest-contentful-paint': 4000"));
     const { status, output } = run('check-repository.ts');
     expect(output).toContain(`${file}: `);
+    expect(status).toBe(1);
+  });
+
+  it('fails for a later date of an exception from the Lighthouse gate', () => {
+    const file = 'tooling/lib/lighthouse-exceptions.ts';
+    const text = readFileSync(path.join(root, file), 'utf8');
+    write(file, text.replace("until: '2027-03-31'", "until: '2027-06-30'"));
+    const { status, output } = run('check-repository.ts');
+    expect(output).toContain(`${file}: `);
+    expect(status).toBe(1);
+  });
+
+  it('fails for an exception whose page is no longer in the Lighthouse gate', () => {
+    const file = 'tooling/lib/lighthouse.ts';
+    const text = readFileSync(path.join(root, file), 'utf8');
+    write(file, text.replace("    'sahra/ar/admin/locations': 'private',\n", ''));
+    const { status, output } = run('check-repository.ts');
+    expect(output).toContain('sahra/ar/admin/locations: is not in the Lighthouse gate');
     expect(status).toBe(1);
   });
 });
@@ -221,11 +240,22 @@ describe('check-budgets', () => {
   const home = '/[tenant]/[locale]';
   const notFound = `${home}/[...path]`;
   const areas = ['account', 'ops', 'admin'].map((area) => `${home}/${area}`);
-  const pagesOfAreas = areas.flatMap((area) =>
-    ['en', 'ar'].map((lang) => ({ area, lang, page: area.replace(home, `/a/${lang}`) })),
+  const features = ['', '/new', '/[locationId]', '/[locationId]/edit'].map(
+    (end) => `${home}/admin/locations${end}`,
+  );
+  /** The build has no HTML for a page with an id. */
+  const withHtml = features.filter((route) => !route.includes('[locationId]'));
+  const pagesInShells = [...areas, ...withHtml].flatMap((route) =>
+    ['en', 'ar'].map((lang) => ({ route, lang, page: route.replace(home, `/a/${lang}`) })),
   );
   /** Every route that has a budget. */
-  const known = [home, notFound, ...areas, ...areas.map((area) => `${area}/[...path]`)];
+  const known = [
+    home,
+    notFound,
+    ...areas,
+    ...areas.map((area) => `${area}/[...path]`),
+    ...features,
+  ];
   known.push('/_not-found', '/_global-error');
 
   /** What the build writes about its pages, with the scripts and stylesheets that each one loads. */
@@ -260,7 +290,9 @@ describe('check-budgets', () => {
         routes: {
           '/a/en': { srcRoute: home },
           '/a/ar': { srcRoute: home },
-          ...Object.fromEntries(pagesOfAreas.map(({ page, area }) => [page, { srcRoute: area }])),
+          ...Object.fromEntries(
+            pagesInShells.map(({ page, route }) => [page, { srcRoute: route }]),
+          ),
           '/_not-found': { srcRoute: '/_not-found' },
           '/_global-error': { srcRoute: '/_global-error' },
         },
@@ -277,7 +309,7 @@ describe('check-budgets', () => {
     write('.next/static/a.css', withFont(random(1000)));
     write('.next/server/app/a/en.html', html('a'));
     write('.next/server/app/a/ar.html', html('a', 'ar'));
-    for (const { page, lang } of pagesOfAreas) {
+    for (const { page, lang } of pagesInShells) {
       write(`.next/server/app${page}.html`, html('a', lang));
     }
     write('.next/server/app/a/en/[...path].html', errorShell);
@@ -481,7 +513,7 @@ require('node:fs').cpSync('artifact', process.argv.at(-1), { recursive: true, ve
   it('replaces the pictures, each time it runs', () => {
     expect(download()).toMatchObject({
       status: 0,
-      output: expect.stringContaining('90 pictures copied'),
+      output: expect.stringContaining('126 pictures copied'),
     });
     expect(contentOf('gh-arguments').toString()).toBe('run download 42');
     expect(contentOf(first)).toEqual(png);
@@ -558,10 +590,16 @@ export const chromium = { launchPersistentContext: async (profile) => {
   const lighthouse = `const audits = { 'largest-contentful-paint': 0, 'total-blocking-time': 2,
   'cumulative-layout-shift': 0.03, 'mainthread-work-breakdown': 4, 'max-potential-fid': 5 };
 const good = new Proxy({}, { get: () => ({ score: 1 }) });
+const details = { type: 'table', items: [
+  { score: 0.02, node: { type: 'node', selector: 'main > h1', boundingRect: { top: 8 } },
+    subItems: { items: [{ cause: 'Web font loaded' }] } },
+  { score: 0.01 },
+] };
 export default async (url, { port }) => ({ lhr: {
   categories: good,
-  audits: Object.fromEntries(Object.entries({ ...audits, 'largest-contentful-paint': port - 4320 })
-    .map(([id, numericValue]) => [id, { id, numericValue, score: 1 }])),
+  audits: { 'layout-shifts': { id: 'layout-shifts', score: 1, details }, ...Object.fromEntries(
+    Object.entries({ ...audits, 'largest-contentful-paint': port - 4320 })
+      .map(([id, numericValue]) => [id, { id, numericValue, score: 1 }])) },
   environment: { benchmarkIndex: 6 },
   configSettings: { throttling: { cpuSlowdownMultiplier: 7 } },
 } });
@@ -569,28 +607,41 @@ export default async (url, { port }) => ({ lhr: {
   const machine = describeMachine(cpus());
   const pages = Object.entries(lighthouseSettings.pages);
   /** All that is printed for the machine and the pages before the one that is named, or for all. */
-  const printedBefore = (next?: string) => {
+  const printedBefore = (next?: string, slow: readonly string[] = [], excepted = slow) => {
     const done = pages.slice(0, next ? pages.findIndex(([page]) => page === next) : undefined);
     return [
       `host: ${machine.cpu}, ${machine.logicalProcessors} logical processors`,
-      ...done.flatMap(([page, kind]) => [
-        page,
-        ...Object.entries(lighthouseSettings.limits[kind].atLeast).map(
-          ([name, limit]) => `  ${name}: 1, 1, 1 (limit ${limit})`,
-        ),
-        '  largest-contentful-paint: 1, 1, 1 (limit 2500)',
-        '  total-blocking-time: 2, 2, 2 (limit 300)',
-        '  cumulative-layout-shift: 0.03, 0.03, 0.03 (limit 0.1)',
-        '  benchmark index of the host: 6, 6, 6',
-        '  processor slowdown: 7, 7, 7',
-        '  main-thread work: 4, 4, 4',
-        '  longest task: 5, 5, 5',
-        '  weak audits: none',
-        ...[1, 2, 3].map(
-          (number) =>
-            `lighthouse-run {"page":"${page}","run":${number},"cpu":"${machine.cpu}","logicalProcessors":${machine.logicalProcessors},"benchmarkIndex":6,"cpuSlowdown":7,"mainThreadWork":4,"longestTask":5,"performance":1,"accessibility":1,"best-practices":1,"seo":1,"largest-contentful-paint":1,"total-blocking-time":2,"cumulative-layout-shift":0.03}`,
-        ),
-      ]),
+      ...done.flatMap(([page, kind]) => {
+        const score = slow.includes(page) ? 0.82 : 1;
+        const blocking = slow.includes(page) ? 394 : 2;
+        return [
+          page,
+          ...Object.entries(lighthouseSettings.limits[kind].atLeast).map(([name, limit]) => {
+            const value = name === 'performance' ? score : 1;
+            return `  ${name}: ${value}, ${value}, ${value} (limit ${limit})`;
+          }),
+          '  largest-contentful-paint: 1, 1, 1 (limit 2500)',
+          `  total-blocking-time: ${blocking}, ${blocking}, ${blocking} (limit 300)`,
+          '  cumulative-layout-shift: 0.03, 0.03, 0.03 (limit 0.1)',
+          ...(excepted.includes(page)
+            ? [
+                '  excepted until 9999-12-31: performance is 0.82, expected at least 0.85',
+                '  excepted until 9999-12-31: total-blocking-time is 394, expected at most 300',
+              ]
+            : []),
+          '  benchmark index of the host: 6, 6, 6',
+          '  processor slowdown: 7, 7, 7',
+          '  main-thread work: 4, 4, 4',
+          '  longest task: 5, 5, 5',
+          '  weak audits: none',
+          '  moved: 0.0200 main > h1 {"top":8} Web font loaded',
+          '  moved: 0.0100 unknown',
+          ...[1, 2, 3].map(
+            (number) =>
+              `lighthouse-run {"page":"${page}","run":${number},"cpu":"${machine.cpu}","logicalProcessors":${machine.logicalProcessors},"benchmarkIndex":6,"cpuSlowdown":7,"mainThreadWork":4,"longestTask":5,"performance":${score},"accessibility":1,"best-practices":1,"seo":1,"largest-contentful-paint":1,"total-blocking-time":${blocking},"cumulative-layout-shift":0.03}`,
+          ),
+        ];
+      }),
       '',
     ].join('\n');
   };
@@ -627,6 +678,67 @@ export default async (url, { port }) => ({ lhr: {
     const { status, output } = check();
     expect(status).toBe(1);
     expect(output).toContain('sahra/ar: total-blocking-time is 301, expected at most 300\n');
+  });
+
+  describe('with the exception for the pages of the Locations', () => {
+    const slowPages = [
+      'northlight/en/admin/locations',
+      'sahra/ar/admin/locations',
+      'northlight/en/admin/locations/new',
+    ];
+    /** Values as on a slow computer of CI, on the pages whose address has `part` in it. */
+    const slowOn = (part: string) =>
+      installed(
+        'lighthouse',
+        `${lighthouse.replace('export default', 'const measured =')}
+const slow = new Proxy({}, { get: (_, name) => ({ score: name === 'performance' ? 0.82 : 1 }) });
+export default async (url, options) => {
+  const { lhr } = await measured(url, options);
+  if (!url.includes('${part}')) return { lhr };
+  lhr.audits['total-blocking-time'].numericValue = 394;
+  return { lhr: { ...lhr, categories: slow } };
+};
+`,
+      );
+    const lastDay = (day: string) => {
+      const file = 'tooling/lib/lighthouse-exceptions.ts';
+      const text = readFileSync(path.join(root, file), 'utf8');
+      expect(text).toContain("until: '2027-03-31'");
+      write(file, text.replaceAll("until: '2027-03-31'", `until: '${day}'`));
+    };
+
+    it('passes, and says what is over a limit and until when', () => {
+      lastDay('9999-12-31');
+      slowOn('/admin/locations');
+      expect(check()).toEqual({
+        status: 0,
+        output: `${printedBefore(undefined, slowPages)}Lighthouse: the medians of 3 runs are within the limits, but for 6 with an exception (see above)\n`,
+      });
+    });
+
+    it('fails after the last day', () => {
+      lastDay('2026-01-01');
+      slowOn('/admin/locations');
+      const { status, output } = check();
+      expect(status).toBe(1);
+      expect(output.startsWith(printedBefore(undefined, slowPages, []))).toBe(true);
+      for (const page of slowPages) {
+        expect(output).toContain(
+          `${page}: total-blocking-time is 394, expected at most 300 (its exception ended on 2026-01-01, DEC-56)\n`,
+        );
+      }
+    });
+
+    it('fails for another page with the same values', () => {
+      lastDay('9999-12-31');
+      slowOn('/ops');
+      const { status, output } = check();
+      expect(status).toBe(1);
+      expect(output).toContain(
+        'northlight/en/ops: total-blocking-time is 394, expected at most 300\n',
+      );
+      expect(output).not.toContain('excepted until');
+    });
   });
 
   it('has printed the machine and the pages before when a later page fails', () => {

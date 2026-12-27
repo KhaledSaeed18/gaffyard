@@ -43,7 +43,7 @@ Rules:
 | Product brand theme | `defineTheme({extends: neutralTheme, …})` in `src/themes/gaffyard/`, built with `pnpm themes:build`, registered with `astryx theme add`. The built files are committed, and `pnpm check` fails when they are out of date |
 | Tenant picks a look | The brand theme and six of the seven stock themes are presets; `shared/theme/preset-themes.ts` maps preset → theme on the server. The seventh, `gothic`, has no light version and cannot be chosen until the mode of a tenant can be fixed (DEC-36) |
 | Tenant brand colour | `themePalette({accent, recipe: 'astryx-oklch-v2'})` from `@astryxdesign/core/palette`, applied to the preset on the server and linked in `<head>` as a stylesheet with a hashed URL (DEC-36); until M8, an accent edited in the theme studio is applied at runtime after hydration instead (DEC-21); the recipe is pinned so shades stay stable across upgrades |
-| Light / dark / system | `<Theme mode>`; the choice is stored in a cookie, a pre-paint script sets the attributes of `<html>` from it, and the provider sets the real mode in `useLayoutEffect` (DEC-20, DEC-35). The switch is a `RadioList` |
+| Light / dark / system | `<Theme mode>`; the choice is stored in a cookie, a pre-paint script sets the attributes of `<html>` from it, and `Theme` stays on "system" and follows them; a layout effect puts them back after it (DEC-20, DEC-35). The switch is a `RadioList` |
 | Dark sidebar inside a light app, storefront vs console | Nested `<Theme>` providers |
 | Compact warehouse screens vs roomy storefront | Density as a theme change (`--spacing-*`, `--size-element-*`), never per-page overrides |
 | Restyling one kind of part (side nav item, form gap) | The theme's `components` section, never props or styles on one page |
@@ -56,7 +56,7 @@ Rules:
 - Two things do not follow the locale by themselves (DEC-28). The fonts of the presets have no Arabic letters, so the theme of a tenant gets the Arabic font Fustat in every font stack but that of code when the page is Arabic (DEC-41). Recharts does not mirror, so the chart wrapper owns right-to-left.
 - Product copy comes from the project's own catalogues through next-intl (doc 03); the two systems share one locale value. A server component reads the text with `getTranslations` and passes it to a client component as a prop (DEC-39).
 - The locale value for `Intl` names its digits, `ar-u-nu-latn` (DEC-40). Use `locales[locale].format`, never the bare locale.
-- The icon of an external link is not mirrored: in Arabic it stands on the left of the text and still points to the top right. A candidate for `astryx gap-report`.
+- The icon of an external link is not mirrored: in Arabic it stands on the left of the text and still points to the top right. A finding to validate (rule U10).
 - Astryx's components take no `lang` prop. Text in another language, such as the name of a language, goes into `<bdi lang>`.
 - Launch locales: English and Arabic. Arabic also does the work of a pseudo-locale for hard-coded strings: a test looks for Latin letters on Arabic pages. A pseudo-locale with longer texts, to find truncation, does not exist yet.
 
@@ -177,7 +177,7 @@ That maps 55 of 58 templates to a real screen: 54 in the client-first phase, and
 | Barcode / QR scanning | Browser camera APIs behind a project hook; UI in `BottomSheet` / `Dialog`. |
 | Signature capture | Small custom canvas component. |
 
-Each gap is also filed with `astryx gap-report` so it is on record upstream.
+Each gap is written down as a finding and reported to Astryx once it has been validated (rule U10).
 
 ## 7. The project's UI package as an Astryx integration
 

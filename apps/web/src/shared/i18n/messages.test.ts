@@ -25,12 +25,30 @@ const values = {
   days: 3,
   start: new Date('2027-01-03T21:30:00Z'),
   rate: () => 'AED 485.00',
+  name: 'Burbank',
+  day: 'Monday',
+  id: '01jfz8k3',
+  count: 3,
+  opens: '8:00 AM',
+  closes: '6:00 PM',
+  max: '99',
+  reason: 'Try again.',
+  timeZone: 'Asia/Dubai',
 };
 const otherValues = {
   tenant: 'Northlight',
   days: 14,
   start: new Date('2028-02-03T21:30:00Z'),
   rate: () => '$1.00',
+  name: 'Hollywood',
+  day: 'Sunday',
+  id: '02xyz',
+  count: 14,
+  opens: '9:00 AM',
+  closes: '5:00 PM',
+  max: '12',
+  reason: 'Ask a manager.',
+  timeZone: 'America/Los_Angeles',
 };
 
 /** The arguments that change the text of a message. Formatting it at all proves that it is valid ICU. */

@@ -116,3 +116,42 @@ export async function expectHydrated(page: Page) {
     expect(hydrated).toBe(true);
   }).toPass();
 }
+
+/**
+ * Holds back every script, so the page is what the static HTML and its inline script make of it. Then
+ * they arrive one after another, as on a slow network: React starts while some are still missing. A page
+ * with many scripts takes long then, so a test that needs only the start can leave out the gap.
+ */
+export async function holdBackScripts(page: Page, gapMs = 60) {
+  const { promise: scriptsAllowed, resolve: allowScripts } = Promise.withResolvers<void>();
+  let count = 0;
+  await page.route('**/*.js*', async (route) => {
+    count += 1;
+    const position = count;
+    await scriptsAllowed;
+    await new Promise((resolve) => setTimeout(resolve, position * gapMs));
+    await route.continue();
+  });
+  return allowScripts;
+}
+
+/**
+ * Serves the page as in a sandboxed frame, where every access to a cookie, to the storage or to a
+ * service worker throws. All of its files come from here, because Chromium lets such a page load nothing from the address of this computer.
+ */
+export async function refuseStorage(page: Page) {
+  await page.route('**/*', async (route, request) => {
+    // Node.js makes this request, and only the browser knows the hosts of the tenants.
+    const { host, pathname, search } = new URL(request.url());
+    const response = await route.fetch({
+      url: `http://localhost:3300${pathname}${search}`,
+      headers: { ...request.headers(), host },
+    });
+    const sandbox = { 'content-security-policy': 'sandbox allow-scripts' };
+    const isPage = request.resourceType() === 'document';
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), ...(isPage && sandbox) },
+    });
+  });
+}

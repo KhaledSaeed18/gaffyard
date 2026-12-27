@@ -8,18 +8,35 @@ const css = 70_000;
 const font = { en: 127_000, ar: 194_000 };
 const storefront: Budget = {
   byLanguage: {
-    en: { js: 341_000, css, font: font.en },
-    ar: { js: 354_000, css, font: font.ar },
+    en: { js: 357_000, css, font: font.en },
+    ar: { js: 372_000, css, font: font.ar },
   },
 };
 const workspace: Budget = {
   byLanguage: {
-    en: { js: 404_000, css, font: font.en },
-    ar: { js: 417_000, css, font: font.ar },
+    en: { js: 426_000, css, font: font.en },
+    ar: { js: 441_000, css, font: font.ar },
   },
 };
-const unknownInStorefront: Budget = { js: 340_000, css: 58_500, from: 'manifests' };
-const unknownInWorkspace: Budget = { js: 404_000, css: 58_500, from: 'manifests' };
+const unknownInStorefront: Budget = { js: 355_000, css: 58_500, from: 'manifests' };
+const unknownInWorkspace: Budget = { js: 426_000, css: 58_500, from: 'manifests' };
+
+// The pages of the Locations slice (DEC-45). The two with an id are rendered on request.
+const locationList: Budget = {
+  byLanguage: {
+    en: { js: 585_000, css, font: font.en },
+    ar: { js: 600_000, css, font: font.ar },
+  },
+};
+const newLocation: Budget = {
+  byLanguage: {
+    en: { js: 627_000, css, font: font.en },
+    ar: { js: 642_000, css, font: font.ar },
+  },
+};
+const locationDetail: Budget = { js: 521_000, css: 58_500, from: 'manifests' };
+const editLocation: Budget = { js: 633_000, css: 58_500, from: 'manifests' };
+
 /** By route. `check-budgets.ts` measures the build, and an end-to-end test what a browser loads. */
 export const budgets: Readonly<Record<string, Budget>> = {
   '/[tenant]/[locale]': storefront,
@@ -30,7 +47,11 @@ export const budgets: Readonly<Record<string, Budget>> = {
   '/[tenant]/[locale]/ops/[...path]': unknownInWorkspace,
   '/[tenant]/[locale]/admin': workspace,
   '/[tenant]/[locale]/admin/[...path]': unknownInWorkspace,
+  '/[tenant]/[locale]/admin/locations': locationList,
+  '/[tenant]/[locale]/admin/locations/new': newLocation,
+  '/[tenant]/[locale]/admin/locations/[locationId]': locationDetail,
+  '/[tenant]/[locale]/admin/locations/[locationId]/edit': editLocation,
   // The page of Next.js, with the scripts of `global-error.tsx`. The proxy lets nobody get to it.
-  '/_not-found': { js: 204_000, css: 0, font: 0 },
+  '/_not-found': { js: 218_000, css: 0, font: 0 },
   '/_global-error': 'error shell',
 };

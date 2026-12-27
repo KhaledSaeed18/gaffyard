@@ -4,7 +4,7 @@ import stylexPlugin from '@stylexjs/babel-plugin';
 import react from '@vitejs/plugin-react';
 import { playwright } from '@vitest/browser-playwright';
 import reactCompiler from 'babel-plugin-react-compiler';
-import { defineConfig, type Plugin } from 'vitest/config';
+import { defineConfig } from 'vitest/config';
 import { stylexBabelOptions } from '../../tooling/stylex/options.mjs';
 import { guardPictures } from '../../tooling/visual/guards.ts';
 import {
@@ -13,36 +13,19 @@ import {
   vitestComparison,
   vitestPictures,
 } from '../../tooling/visual/settings.ts';
-
-const packageRoot = import.meta.dirname;
-
-/**
- * Compiles as the app does: with the React Compiler, because a component that only works without it is
- * broken in the app, and with StyleX. `postcss.config.mjs` puts the CSS into `test/stylex.css`.
- */
-function compileAsApp(): Plugin {
-  return {
-    name: 'gaffyard:compile-as-app',
-    enforce: 'pre',
-    async transform(code, id) {
-      if (!/^\/(?:src|templates|test)\/.*\.tsx?$/.test(id.replace(packageRoot, ''))) {
-        return null;
-      }
-      const result = await transformAsync(code, {
-        filename: id,
-        babelrc: false,
-        configFile: false,
-        sourceMaps: true,
-        parserOpts: { plugins: ['typescript', 'jsx'] },
-        plugins: [reactCompiler, [stylexPlugin, stylexBabelOptions()]],
-      });
-      return result?.code ? { code: result.code, map: result.map ?? null } : null;
-    },
-  };
-}
+import { compileAsApp } from '../../tooling/vitest/compile-as-app.ts';
 
 export default defineConfig({
-  plugins: [compileAsApp(), react(), guardPictures()],
+  plugins: [
+    // `postcss.config.mjs` puts the CSS into `test/stylex.css`.
+    compileAsApp({
+      transform: transformAsync,
+      plugins: [reactCompiler, [stylexPlugin, stylexBabelOptions()]],
+      include: /\/packages\/ui\/(?:src|templates|test)\/.*\.tsx?$/,
+    }),
+    react(),
+    guardPictures(),
+  ],
   optimizeDeps: {
     // The compiler adds this import, so the search for dependencies in the source does not find it.
     include: ['react/compiler-runtime'],

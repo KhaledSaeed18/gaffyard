@@ -46,8 +46,10 @@ const pages = globSync('**/page.tsx', { cwd: app })
   .map((folders) => `/${folders.join('/')}`.replace(/\[[^\]]+\]/g, '[]'));
 
 it('has a page for every route, and a route for every page', () => {
-  const entries: readonly (string | ((parameter: string) => string))[] = Object.values(routes);
-  const known = entries.map((entry) => (typeof entry === 'string' ? entry : entry('[]')));
+  const known = Object.values(routes).map((entry) =>
+    // Whatever kind of id it takes, so a route of another feature needs no change here.
+    typeof entry === 'string' ? entry : String(Reflect.apply(entry, undefined, ['[]'])),
+  );
   expect(pages.toSorted()).toEqual(known.toSorted());
 });
 

@@ -11,7 +11,7 @@
       "project": ["*.{ts,mjs}", "tooling/**/*.{ts,mjs}", "!tooling/{lint,boundary}-fixtures/**"]
     },
     "apps/web": {
-      "entry": ["src/themes/gaffyard/gaffyardTheme{,.doc}.{ts,mjs}"]
+      "entry": ["src/themes/gaffyard/gaffyardTheme{,.doc}.{ts,mjs}", "public/mockServiceWorker.js"]
     },
     "packages/contracts": {
       "includeEntryExports": true

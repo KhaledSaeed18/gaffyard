@@ -7,7 +7,7 @@
 import { agreedListProblems } from './agreed-list.ts';
 
 const agreedExceptions: readonly string[] = [
-  'files.includes: **, !tooling/lint-fixtures, !tooling/boundary-fixtures, !apps/web/src/astryx-themes.ts, !apps/web/src/themes/gaffyard/gaffyard.*, !**/*.md, !pnpm-lock.yaml, !pnpm-workspace.yaml',
+  'files.includes: **, !tooling/lint-fixtures, !tooling/boundary-fixtures, !apps/web/src/astryx-themes.ts, !apps/web/src/themes/gaffyard/gaffyard.*, !apps/web/public/mockServiceWorker.js, !**/*.md, !pnpm-lock.yaml, !pnpm-workspace.yaml',
   'no-style-props.grit: apps/web/src/**, packages/ui/**',
   'no-css-import.grit: apps/web/src/**, !apps/web/src/app/\\[tenant\\]/\\[locale\\]/layout.tsx, packages/ui/src/**, packages/ui/templates/**',
   'no-global-fetch.grit: apps/web/src/**, !apps/web/src/shared/api/api-client.ts, packages/**',
@@ -15,6 +15,7 @@ const agreedExceptions: readonly string[] = [
   'no-locale-formatting.grit: apps/web/src/**, !apps/web/src/shared/i18n/**, packages/**',
   'no-hardcoded-copy.grit: apps/web/src/**/*.ts, apps/web/src/**/*.tsx, !apps/web/src/shared/i18n/messages/**, packages/ui/src/**/*.tsx, !**/*.test.ts, !**/*.test.tsx',
   'no-raw-html.grit: apps/web/src/**, packages/**',
+  'no-raw-form.grit: apps/web/src/**, !apps/web/src/shared/form/form.tsx, packages/**',
   'no-cookie-store.grit: apps/web/src/**, packages/**',
   'no-document-cookie.grit: apps/web/src/**, !apps/web/src/shared/theme/color-mode-cookie.ts, packages/**',
   'no-disabled-tests.grit: **/*.test.ts, **/*.test.tsx, apps/web/e2e/**',

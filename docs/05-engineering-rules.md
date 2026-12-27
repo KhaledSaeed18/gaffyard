@@ -44,7 +44,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 | U7 | Import from per-component entries (`@astryxdesign/core/Button`). NEVER from the package root. | lint restricted import |
 | U8 | Product components live in `packages/ui`, each with a `.doc.mjs` so the CLI documents it. A component used in two features moves there. | integration check |
 | U9 | Swizzling (ejecting) an Astryx component requires a decision record: why the theme and composition were not enough, and who owns the upgrade cost. | doc 07 |
-| U10 | A missing Astryx capability is reported with `astryx gap-report` before any workaround is built. | PR checklist |
+| U10 | A missing or faulty capability of Astryx, or of any other library, is written down as a finding before any workaround is built, and the workaround names it in a comment or a decision. A report to the library's maintainers is sent only after the finding has been validated and the owner has agreed. | PR checklist |
 | U11 | Every screen implements all five states: loading (`Skeleton`), empty (`EmptyState`), error (`Banner` or error boundary with retry), partial / stale, and success. | PR checklist, tests |
 | U12 | Every screen works at 360 px, 768 px and 1280 px wide, in light and dark mode, and in left-to-right and right-to-left. The responsive behaviour of each region is written as a comment contract next to the layout (Astryx's responsive guidance). | visual tests |
 | U13 | Icons come only from the theme's icon set through `Icon`. No inline SVG in feature code. | doctor gate |
@@ -74,6 +74,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 | F2 | Every input has a visible label and shows its error next to it. `TextInput` and most other Astryx inputs contain their own `Field`: they are bound through the project's form hook and use their own `label` and `status`, with no extra `Field`. `Field` is used only around controls that show no label and have no `status` of their own (in 0.7.35, for example, `SegmentedControl`, whose required `label` is only its `aria-label`, and `Calendar`; `Switch` and `CheckboxInput` have their own); check `astryx component <Name>` before wrapping. Field errors in a problem-details response are mapped onto the fields (DEC-25). | a11y tests |
 | F3 | Submit buttons show pending state and block double submission. Destructive actions confirm through `AlertDialog`. | tests |
 | F4 | Unsaved changes prompt before navigation on long forms and wizards. Wizard progress survives reload. | tests |
+| F5 | Every form is `RecordForm`, or `Form` below it, from `shared/form`. Both guarantee what a page cannot check by itself: nobody types into a form or sends it before React has started, a browser never writes a field into the URL, an answer opens no other page once the visitor has left or has asked for another page, and a form is sent once until its page is left (DEC-46). | GritQL plugin, tests |
 
 ## 6. Internationalisation and accessibility
 
@@ -91,7 +92,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 | # | Budget or rule | Enforced by |
 |---|---|---|
 | P1 | Storefront pages: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 on a mid-range phone profile. | `pnpm lighthouse` (DEC-56) |
-| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/lib/page-budgets.ts`, gzip: 70 kB CSS for every page; JavaScript 341 kB for the storefront, 354 kB in Arabic, and 404 kB for the other areas, 417 kB in Arabic (DEC-37, DEC-42, DEC-52). Fonts have a budget too: 127 kB, 194 kB in Arabic. The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate; that a higher number has a decision: review |
+| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/lib/page-budgets.ts`, gzip: 70 kB CSS for every page; JavaScript 357 kB for the storefront, 372 kB in Arabic, and 426 kB for the other areas, 441 kB in Arabic; the Locations pages have their own (DEC-37, DEC-42, DEC-45, DEC-52). Fonts have a budget too: 127 kB, 194 kB in Arabic. The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate; that a higher number has a decision: review |
 | P3 | Lists over 100 rows are virtualised or paginated. | review |
 | P4 | Heavy modules (charts, rich text editor, availability timeline, scanner) are loaded with dynamic import at the point of use. | bundle check |
 | P5 | Images go through the framework image component with explicit dimensions. | linter |
@@ -121,7 +122,7 @@ An end-to-end test NEVER waits for `networkidle` after a reload. Chromium answer
 
 `pnpm check` compares pages and components with the pictures in `apps/web/e2e/pictures` and `packages/ui/test/pictures`, one folder for each system (DEC-49).
 
-**To add a page or a component:** a line in `picturePages` or `showcaseWidths` in `tooling/visual/settings.ts`, and the same in the second list in `tooling/lib/pictures.ts`. `pnpm repository` says what is missing. The picture must be the same on every run, so give the page a fixed clock and a fixed seed.
+**To add a page or a component:** a line in `picturePages` or `showcaseWidths` in `tooling/visual/settings.ts`, and the same in the second list in `tooling/lib/pictures.ts`. `pnpm repository` says what is missing. The picture must be the same on every run. The suite stops the clock and waits until nothing has `aria-busy`, so a page that loads data shows that with `DataTable` or `LoadingState`, and its seed is fixed.
 
 **After a change that can be seen:**
 
@@ -154,16 +155,17 @@ Never raise a threshold to get a picture through (DEC-50). When a check fails, t
 
 ## 11. Mechanical enforcement and its limits
 
-What `pnpm check` and `pnpm lighthouse` enforce, as of M0 PR 5. CI requires both. "Partly" means that a tool catches the usual form and the rest is left to review.
+What `pnpm check` and `pnpm lighthouse` enforce, as of M0 PR 4 and PR 5 (DEC-43 to DEC-56). CI requires both. "Partly" means that a tool catches the usual form and the rest is left to review.
 
 These gates have a committed test of themselves, which fails when the gate stops working (DEC-33):
 
 - **Lint rules and boundary rules:** fixtures that must be rejected (`lint:fixtures`, `depcruise:fixtures`). The script behind `lint:fixtures` has a test too.
-- **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `outputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json`, all of `ci.yml` but its comments, and the pages, limits, network and processor of Lighthouse. A `package.json` with settings of knip is rejected, and so is a second `turbo.json` in a package.
+- **`knip.json`, the list of gates in `pnpm check`, and in `turbo.json` the `inputs`, `outputs`, `dependsOn` and environment variables of each task and the global settings:** compared with a fixed list, like the exceptions in `biome.json`, all of `ci.yml` but its comments, the pages, limits, network, processor and exceptions of Lighthouse, and the size of the chunks in `next.config.ts` (DEC-45). A `package.json` with settings of knip is rejected, and so is a second `turbo.json` in a package.
 - **The settings of the picture comparison and the list of the pictures:** compared with a fixed list too (DEC-50).
 - **Suppression check, repository check, plain-Node check, doctor gate, budgets and check of the generated themes:** tests that run each script in a small repository of its own, and unit tests of the modules in `tooling/lib` (`test:tooling`).
+- **The worker file of MSW and the setup of Zod:** a test that the served file is that of the installed version, and one that every module that takes code from Zod, in the packages and in the app, sets it up first (DEC-43). A schema that is created elsewhere before any contract is loaded is found only by the end-to-end tests of the policy.
 - **The list of files whose StyleX reaches the app CSS:** a test that UI test files are not on it (`test:tooling`).
-- **How the Lighthouse gate starts, reports and ends:** a test of the script with stand-ins for the server, the browser and Lighthouse (`test:tooling`).
+- **How the Lighthouse gate starts, reports and ends, and what its exceptions let through:** a test of the script with stand-ins for the server, the browser and Lighthouse, and unit tests (`test:tooling`).
 
 These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, the coverage threshold, the script behind `depcruise:fixtures`, and the tests themselves. They were proven by hand in PR #3. Neither has the guard of `env.server.ts`, which is Next.js's own check in the build.
 
@@ -194,19 +196,21 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | U14 | Partly | A GritQL plugin on imports |
 | U15 | Partly | Production style test: missing CSS, layer order, prefix. Not `debug` |
 | U16 | Yes | A GritQL plugin |
-| D1, D3 to D7, D9 | Review | Contract tests from M0 PR 4 for D6 |
+| D1, D3 to D5, D7, D9 | Review | — |
+| D6 | Partly | Contract tests of `mock-api`: validation, permissions, conflicts and errors of each endpoint. The router rejects an answer that does not fit its schema. That a rule is missing in the mock is left to review |
 | D2 | Partly | Biome and a GritQL plugin (`fetch`, `XMLHttpRequest`), dependency-cruiser (API client). A wrapper elsewhere in `shared/api` that calls the client may be imported by a component |
-| D8 | Partly | Types and `problemSchema` |
-| F1 to F4 | Review | — |
+| D8 | Partly | Types and `problemSchema`; types also demand a text for every error code in each catalogue |
+| F1 to F4 | Review | `RecordForm` has the pending state, the block of a second submission and the question about unsaved changes, with tests |
+| F5 | Yes | `no-raw-form` (GritQL): `<form>` and `createElement('form')` anywhere but in `shared/form/form.tsx`. `noRestrictedImports`: `next/form`, which renders a form that writes its fields into the URL. The tests of that file check the rest |
 | I1 | Partly | A GritQL plugin on text in JSX, and on props and object properties with a name such as `label`, `title` or `header`. Types and a unit test: the same messages and arguments in every catalogue, every form in each plural. dependency-cruiser and `server-only`: no catalogue in client code. An end-to-end test: no Latin letters on Arabic pages |
 | I2 | Partly | Biome and a GritQL plugin |
 | I3 | Partly | A GritQL plugin |
-| I4 | Partly | axe on the home page of every area and its 404 page, for both demo tenants, in each of their languages, in light and dark, and on each component of `packages/ui` |
-| I5 | Partly | End-to-end tests of the focus after a navigation, also from the drawer and the command palette; announcements are left to review |
+| I4 | Partly | axe on the home page of every area and its 404 page and on the Locations pages, for both demo tenants, in each of their languages, in light and dark, and on each component of `packages/ui` |
+| I5 | Partly | End-to-end tests of the focus after a navigation, also from the drawer and the command palette. In the Locations slice also after a refused form, after a dialog and after another try, and its main journey with the keyboard. Announcements and other screens are left to review |
 | I6 | Review | — |
-| P1 | Partly | `pnpm lighthouse` on five pages, with a slowed-down desktop browser; the numbers of CI count (DEC-56). INP is not measured, nor is a real phone |
+| P1 | Partly | `pnpm lighthouse` on eight pages, with a slowed-down desktop browser; the numbers of CI count (DEC-56). Until 2027-03-31, three pages of the Locations may miss the limits for the blocking time and the performance score. A page whose title comes with its data is not one of them and would not pass. INP is not measured, nor is a real phone |
 | P4, P7 | Not yet | P7 at each milestone exit |
-| P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails, and so does a language of a page. Fonts are counted for pages with HTML. Scripts that load later are not counted, except in an end-to-end test of five pages (DEC-54). **Review only:** that a higher number comes with a decision record |
+| P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails, and so does a language of a page. Fonts are counted for pages with HTML. Scripts that load later are not counted, except in an end-to-end test of six pages (DEC-54). **Review only:** that a higher number comes with a decision record |
 | P3, P6 | Review | — |
 | P5 | Partly | Biome rejects `<img>`; dimensions are left to review |
 | G1, G3, G4 | Review | — |
@@ -221,7 +225,7 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 
 Checked with `astryx component` and `astryx search` in 0.7.35. These stay allowed because Astryx has no component for them:
 
-- `form`: Astryx's own docs for `FormLayout` say to wrap it in a native `<form>`. `fieldset` and `legend` for a group of controls that is not one component.
+- `form`, in `shared/form/form.tsx` only (rule F5): Astryx's own docs for `FormLayout` say to wrap it in a native `<form>`. `fieldset` and `legend` for a group of controls that is not one component.
 - `article`, `address`, `search`, `hgroup`, `figure` and `figcaption`: Astryx renders no such element for general use.
 - `bdi`: text whose direction or language differs from the text around it. `Text` takes neither `lang` nor `dir`.
 - `em`, `i`, `u`, `mark`, `sub`, `sup`, `del`, `ins`, `abbr`, `cite`, `q`, `samp`, `var` and `output`: `Text` has a weight and a strikethrough, but none of these meanings.
@@ -233,14 +237,14 @@ Checked with `astryx component` and `astryx search` in 0.7.35. These stay allowe
 
 Confirmed in review and accepted for now. A reviewer looks for them:
 
-- **Elements and props:** a tag name in a variable, `createElement`, and `style` or `className` passed through a spread.
+- **Elements and props:** a tag name in a variable, `createElement` for anything but a form, and `style` or `className` passed through a spread.
 - **Style values:** a raw value in a local `const`, in `defineVars` or in `createTheme`; named colours, `color-mix()` and viewport units in `stylex.create`; the units `ch` and `in`; computed values such as `6 + 7`; computed style keys.
 - **Stylesheets:** `CSSStyleSheet.insertRule`, and `preinit` from `react-dom` with another stylesheet.
-- **Scripts and HTML:** `dangerouslySetInnerHTML` passed through a spread, `preinit` and `preload` from `react-dom` with a script, `import 'next/script.js'`, `document.createElement('script')`, `<iframe srcDoc>`, `new Function(…)`, `insertAdjacentHTML?.(…)`, ``el[`innerHTML`]``, and `Object.assign(element, { innerHTML })` or `Reflect.set`.
+- **Scripts and HTML:** `dangerouslySetInnerHTML` passed through a spread, `preinit` and `preload` from `react-dom` with a script, `import 'next/script.js'` (and `'next/form.js'` in the same way), `document.createElement('script')`, `<iframe srcDoc>`, `new Function(…)`, `insertAdjacentHTML?.(…)`, ``el[`innerHTML`]``, and `Object.assign(element, { innerHTML })` or `Reflect.set`.
 - **Cookies:** `Object.assign(document, { cookie })`, `Reflect.set(document, 'cookie', …)`, and `document` in a variable of another name. Biome does not reject `localStorage` and `sessionStorage`, which throw in the same way where a browser refuses them: a use of one needs a guard. For the `cookieStore`: `globalThis.window.cookieStore`, `window.window.cookieStore`, `parent.cookieStore`, `document.defaultView?.cookieStore`, and `const w = window; w.cookieStore`.
 - **Direction:** `no-physical-properties` does not see shorthands with four values (`padding`, `margin`, `inset`, `borderRadius`, `borderWidth`); quoted keys such as `'margin-left'`; `translateX`, `translate` and `transformOrigin`; `backgroundPosition` and `objectPosition`; `justifyContent: 'left'`; and `linear-gradient(to right, …)`.
-- **Copy:** a text in a variable, in an array, in a function's return value or in a property with another name, such as `const text = 'Save'`; `String('…')` and `['…'].join()`; the props `value` and `name`; the `.ts` files of `packages/ui`; `aria-label` passed through a spread; and an Arabic text in a component, which the search for Latin letters does not see either.
-- **Budgets:** `next/dynamic` with `ssr: false` and other scripts that load later, on a page that `first-load.spec.ts` does not open, and a number raised without a decision. Of fonts, only those for body text and headings count: not the code font, nor a font in the rules of a component or in `stylex.create`.
+- **Copy:** a text in a variable, in an array, in a function's return value or in a property with another name, such as `const text = 'Save'`; `String('…')` and `['…'].join()`; the props `value` and `name`; the `.ts` files of `packages/ui`; `aria-label` passed through a spread; and an Arabic text in a component, which the search for Latin letters does not see either. An Arabic text that was left in English is found only on a page and in a state that an end-to-end test opens in Arabic.
+- **Budgets:** the numbers in `tooling/lib/page-budgets.ts` are in no second list, unlike the settings of the pictures. One that is raised by 10% passes every gate, and only a reviewer sees that the decision record is missing. Also `next/dynamic` with `ssr: false` and other scripts that load later, such as the dialogs of the Locations slice and the mock API, on a page that `first-load.spec.ts` does not open. Of fonts, only those for body text and headings count: not the code font, nor a font in the rules of a component or in `stylex.create`.
 - **Data in the scripts:** `client-bundle.spec.ts` looks for the values of the seed and for samples of the catalogues, not for all of their texts.
 - **Gates:** the command of a gate in a `package.json`, such as `budgets` or `test:e2e`, can be changed to something that always passes. Only the list of gates in `pnpm check`, the command `pnpm lighthouse`, all of `ci.yml`, the settings of `turbo.json` named above, `test:e2e` of the app and `test` of `packages/ui` are fixed. A second workflow with a job named `Check` is not noticed.
 - **Pictures:**
@@ -252,6 +256,9 @@ Confirmed in review and accepted for now. A reviewer looks for them:
   - An old set for macOS (DEC-49).
 - **StyleX import:** `require`, and StyleX destructured or assigned to another name.
 - **Network:** `const g = globalThis; g.fetch(…)`, `Reflect.get(globalThis, 'fetch')`, `document.defaultView?.fetch`, `globalThis.window.fetch`, and `fetch` destructured in a parameter; `declare const fetch` in `domain`. `sendBeacon`, `EventSource` and `WebSocket` are not covered, because rule D2 names `fetch`; the first use of one needs a decision.
+- **Zod setup** (DEC-43): the test finds modules that import Zod. It does not see Zod loaded with a name in a variable, or a schema that is made from another one, such as `locationSchema.extend(…)`, in a module without that import; the first schema has set Zod up by then.
+- **Imports for a side effect** (DEC-45): the test reads `import '…'` with a path of the app. A module that is imported for a name that nobody uses, such as `import { x } from './setup'`, is dropped as well.
+- **Routes of the mock API** (DEC-43): types tie the handlers to their table. A table that is never passed to `createMockApi` answers `route_not_found`, and only a test of the feature sees that.
 - **Formatting:** `toLocaleDateString` that was destructured first, and `global.Intl`.
 - **Tests:** a skip from inside a test, such as `({ skip }) => skip()`, `const t = it.skip` or `describe.configure({ mode: 'skip' })`.
 - **Biome configuration:** a nested one that git ignores. It affects only the machine it is on, because it cannot reach CI.
@@ -265,6 +272,8 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 | Path | Left out of | Reason |
 |---|---|---|
 | `tooling/lint-fixtures`, `tooling/boundary-fixtures` | Biome, the root `tsconfig.json`, knip, the check of versions and of test files | Break the rules on purpose |
+| `apps/web/public/mockServiceWorker.js` | Biome; an entry for knip | A copy of the file in `msw`, compared with it by a test (DEC-43) |
+| `apps/web/src/shared/testing` | The boundary rule on development packages | Helpers of the tests; another rule keeps the app from importing them (DEC-47) |
 | `tooling/lint-fixtures` | Suppression check, stylesheet check | Breaks the rules on purpose |
 | `apps/web/src/astryx-themes.ts`, `apps/web/src/themes/gaffyard/gaffyard.*` | Biome, unused exports in knip; the CSS file also the stylesheet check | Generated, and compared with what the Astryx CLI generates |
 | `*.md`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` | Biome | Not formatted by it |

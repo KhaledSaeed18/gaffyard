@@ -2,6 +2,9 @@
   "name": "@gaffyard/web",
   "version": "0.0.0",
   "private": true,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "type": "module",
   "scripts": {
     "dev": "next dev --port 3300",
@@ -30,8 +33,12 @@
     "@gaffyard/mock-api": "workspace:*",
     "@gaffyard/ui": "workspace:*",
     "@stylexjs/stylex": "catalog:",
+    "@tanstack/react-form": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "msw": "catalog:",
     "next": "catalog:",
     "next-intl": "catalog:",
+    "nuqs": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "server-only": "catalog:",

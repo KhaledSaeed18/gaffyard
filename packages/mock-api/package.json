@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@gaffyard/contracts": "workspace:*",
+    "@gaffyard/domain": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

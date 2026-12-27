@@ -1,4 +1,5 @@
 import { AppShell } from '@astryxdesign/core/AppShell';
+import { LayerProvider } from '@astryxdesign/core/Layer';
 import { Layout, LayoutContent, LayoutHeader } from '@astryxdesign/core/Layout';
 import { SideNav, SideNavHeading, SideNavSection } from '@astryxdesign/core/SideNav';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
@@ -21,6 +22,8 @@ import { TenantHeading } from './tenant-heading';
 
 interface WorkspaceShellProps {
   readonly area: Exclude<Area, 'storefront'>;
+  /** Buttons for the whole area, below the navigation. */
+  readonly tools?: ReactNode;
   readonly children: ReactNode;
 }
 
@@ -31,8 +34,10 @@ interface WorkspaceShellProps {
  *
  * Widths (rule U12): from 768 px on, the side bar stands next to the page. Below, its content is in a
  * drawer, and a bar on top has the button that opens it. The page fills the window and scrolls by itself.
+ *
+ * `LayerProvider` is around all of it, so that a toast stays while the visitor goes on to another page.
  */
-export async function WorkspaceShell({ area, children }: WorkspaceShellProps) {
+export async function WorkspaceShell({ area, tools, children }: WorkspaceShellProps) {
   const { tenant, locale } = await currentSite();
   const t = await getTranslations('areas');
   const tShell = await getTranslations('shell');
@@ -42,65 +47,72 @@ export async function WorkspaceShell({ area, children }: WorkspaceShellProps) {
   const home = localePath(locale, navigation[area][0].page);
   const isPortal = area === 'account';
   return (
-    <AppShell
-      {...(isPortal ? { variant: 'surface' } : {})}
-      topNav={
-        isPortal && (
-          <TopNav
-            label={t('storefront.name')}
-            heading={
-              <TenantHeading
-                as={LinkOnDemand}
-                name={tenant.name}
-                href={localePath(locale, routes.home)}
+    <LayerProvider>
+      <AppShell
+        {...(isPortal ? { variant: 'surface' } : {})}
+        topNav={
+          isPortal && (
+            <TopNav
+              label={t('storefront.name')}
+              heading={
+                <TenantHeading
+                  as={LinkOnDemand}
+                  name={tenant.name}
+                  href={localePath(locale, routes.home)}
+                />
+              }
+            />
+          )
+        }
+        sideNav={
+          <SideNav
+            aria-label={name}
+            header={
+              <SideNavHeading
+                heading={name}
+                headingHref={home}
+                {...(isPortal ? {} : { subheading: tenant.name })}
               />
             }
-          />
-        )
-      }
-      sideNav={
-        <SideNav
-          aria-label={name}
+            footer={
+              <VStack gap={4}>
+                {tools}
+                <Text type="supporting">{tShell('signedOut')}</Text>
+                <Preferences orientation="vertical" />
+              </VStack>
+            }
+          >
+            <SideNavSection title={name} isHeaderHidden>
+              <SideNavLinks links={own} />
+            </SideNavSection>
+            <SideNavSection title={tShell('elsewhere')}>
+              <SideNavLinks links={links.filter(({ leavesArea }) => leavesArea)} />
+            </SideNavSection>
+          </SideNav>
+        }
+      >
+        <RouteFocus locale={locale} />
+        <Layout
+          height="fill"
           header={
-            <SideNavHeading
-              heading={name}
-              headingHref={home}
-              {...(isPortal ? {} : { subheading: tenant.name })}
-            />
+            <LayoutHeader hasDivider>
+              <HStack gap={4} vAlign="center" hAlign="between">
+                <AreaBreadcrumbs area={{ name, href: home }} links={own} />
+                <CommandMenu
+                  label={tShell('search')}
+                  emptyText={tShell('noResults')}
+                  links={links}
+                />
+              </HStack>
+            </LayoutHeader>
           }
-          footer={
-            <VStack gap={4}>
-              <Text type="supporting">{tShell('signedOut')}</Text>
-              <Preferences orientation="vertical" />
-            </VStack>
+          content={
+            <LayoutContent padding={6}>
+              <ShellErrorTexts area={area}>{children}</ShellErrorTexts>
+            </LayoutContent>
           }
-        >
-          <SideNavSection title={name} isHeaderHidden>
-            <SideNavLinks links={own} />
-          </SideNavSection>
-          <SideNavSection title={tShell('elsewhere')}>
-            <SideNavLinks links={links.filter(({ leavesArea }) => leavesArea)} />
-          </SideNavSection>
-        </SideNav>
-      }
-    >
-      <RouteFocus locale={locale} />
-      <Layout
-        height="fill"
-        header={
-          <LayoutHeader hasDivider>
-            <HStack gap={4} vAlign="center" hAlign="between">
-              <AreaBreadcrumbs area={{ name, href: home }} links={own} />
-              <CommandMenu label={tShell('search')} emptyText={tShell('noResults')} links={links} />
-            </HStack>
-          </LayoutHeader>
-        }
-        content={
-          <LayoutContent padding={6}>
-            <ShellErrorTexts area={area}>{children}</ShellErrorTexts>
-          </LayoutContent>
-        }
-      />
-    </AppShell>
+        />
+      </AppShell>
+    </LayerProvider>
   );
 }

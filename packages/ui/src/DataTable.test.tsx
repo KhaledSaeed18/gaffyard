@@ -1,7 +1,9 @@
+import { Button } from '@astryxdesign/core/Button';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { proportional } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { announcements, describeAccessibility, renderInTheme } from '../test/render';
@@ -75,6 +77,17 @@ function SortedTable({
   );
 }
 
+function LoadingTable() {
+  const [isLoaded, setIsLoaded] = useState(false);
+  const pagination = { page: 1, pageSize: 2, hasMore: true, totalItems: 5, onPageChange };
+  return (
+    <>
+      <Button label="Load" onClick={() => setIsLoaded(true)} />
+      <DataTable {...table} rows={isLoaded ? rows : undefined} pagination={pagination} />
+    </>
+  );
+}
+
 describe('DataTable', () => {
   // Wide enough for all columns.
   beforeEach(() => page.viewport(1024, 600));
@@ -106,6 +119,18 @@ describe('DataTable', () => {
       await expect.element(screen.getByText('Main warehouse')).toBeVisible();
       expect(header().getBoundingClientRect()).toEqual(before);
       expect(busy()).toBe('false');
+    });
+
+    it('draws the first rows without holding up the page, and the count with them', async () => {
+      await renderInTheme(<LoadingTable />);
+      // What React does at once ends here. The rows are not part of it.
+      const button = page.getByRole('button', { name: 'Load' }).element();
+      flushSync(() => button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+      const element = page.getByRole('table').element();
+      expect(element.getAttribute('aria-busy')).toBe('true');
+      expect(page.getByText(/ of 5$/).elements()).toEqual([]);
+      await expect.element(page.getByText('Main warehouse')).toBeVisible();
+      await expect.element(page.getByText('1–2 of 5')).toBeVisible();
     });
 
     it('keeps the old rows in place while other rows load', async () => {
@@ -179,6 +204,34 @@ describe('DataTable', () => {
       await expect.element(screen.getByRole('navigation')).toHaveTextContent('3–4 of 9');
       expect(screen.getByRole('table').element().getAttribute('aria-rowcount')).toBe('9');
       expect(screen.getByRole('row').nth(1).element().getAttribute('aria-rowindex')).toBe('3');
+    });
+
+    it.each([
+      ['rows in front of it are gone', { page: 2, hasMore: true, totalItems: 4 }, true],
+      ['rows in front of it are new', { page: 3, hasMore: false, totalItems: 9 }, false],
+      ['every row is gone', { page: 3, hasMore: false, totalItems: 3 }, false],
+    ])('goes by the cursor and names no place when %s', async (_, numbers, canGoOn) => {
+      const screen = await renderInTheme(
+        <DataTable {...table} pagination={{ ...pagination, ...numbers }} />,
+      );
+      await expect.element(button(screen, 'Go to previous page')).toBeVisible();
+      expect(screen.getByRole('navigation').element().textContent).toBe('');
+      expect(screen.getByRole('table').element().hasAttribute('aria-rowcount')).toBe(false);
+      expect(screen.getByRole('row').nth(1).element().hasAttribute('aria-rowindex')).toBe(false);
+      button(screen, 'Go to next page')
+        .element()
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(onPageChange.mock.calls).toEqual(canGoOn ? [[3]] : []);
+    });
+
+    it('keeps the count while the rows of another page are still there', async () => {
+      const last = { ...pagination, page: 5, hasMore: false, totalItems: 9 };
+      const screen = await renderInTheme(
+        <DataTable {...table} isRefreshing pagination={{ ...last, hasMore: true }} />,
+      );
+      await expect.element(screen.getByRole('navigation')).toHaveTextContent('9–9 of 9');
+      await screen.rerender(<DataTable {...table} rows={rows.slice(0, 1)} pagination={last} />);
+      await expect.element(screen.getByRole('navigation')).toHaveTextContent('9–9 of 9');
     });
 
     it.each([

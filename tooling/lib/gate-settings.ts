@@ -3,6 +3,7 @@
  * that ignores a file, reports nothing. They are listed here a second time (doc 05, section 11).
  */
 import { agreedListProblems, settingLines } from './agreed-list.ts';
+import type { liftedLimits, unmeasuredPages } from './lighthouse-exceptions.ts';
 
 const listedIn = 'tooling/lib/gate-settings.ts';
 
@@ -33,7 +34,7 @@ const agreedKnipSettings: readonly string[] = [
   'workspaces...entry: tooling/*.ts',
   'workspaces...ignore: tooling/lint-fixtures/**',
   'workspaces...project: *.{ts,mjs}, tooling/**/*.{ts,mjs}, !tooling/{lint,boundary}-fixtures/**',
-  'workspaces.apps/web.entry: src/themes/gaffyard/gaffyardTheme{,.doc}.{ts,mjs}',
+  'workspaces.apps/web.entry: src/themes/gaffyard/gaffyardTheme{,.doc}.{ts,mjs}, public/mockServiceWorker.js',
   'workspaces.packages/contracts.includeEntryExports: true',
   'workspaces.packages/domain.includeEntryExports: true',
   'workspaces.packages/mock-api.includeEntryExports: true',
@@ -43,7 +44,7 @@ const agreedKnipSettings: readonly string[] = [
 
 /** What `next.config.ts` and the app read. A build with another value is another build. */
 const deploymentVariables =
-  'NEXT_PUBLIC_SITE_URL, DEFAULT_TENANT, VERCEL_ENV, VERCEL_PROJECT_PRODUCTION_URL, VERCEL_BRANCH_URL, VERCEL_URL';
+  'NEXT_PUBLIC_SITE_URL, DEFAULT_TENANT, NEXT_PUBLIC_MOCK_API_HOST, VERCEL_ENV, VERCEL_PROJECT_PRODUCTION_URL, VERCEL_BRANCH_URL, VERCEL_URL';
 
 /**
  * Without one of these, Turborepo can take an old result from its cache, although a file or a variable
@@ -110,6 +111,22 @@ const agreedLighthouseSettings: readonly string[] = [
   'pages.sahra/ar: public',
   'pages.northlight/en/ops: private',
   'pages.sahra/ar/account: private',
+  'pages.northlight/en/admin/locations: private',
+  'pages.sahra/ar/admin/locations: private',
+  'pages.northlight/en/admin/locations/new: private',
+];
+
+/**
+ * The exceptions of `lighthouse-exceptions.ts` (DEC-56). The owner allowed the lifted limits on
+ * 2026-12-27, for these pages, these limits and this date. Another page, limit or date is a new decision
+ * of the owner. The dates of the pages that are not measured were chosen by the author, owner informed.
+ */
+const agreedLighthouseExceptions: readonly string[] = [
+  'lifted for northlight/en/admin/locations until 2027-03-31: performance, total-blocking-time',
+  'lifted for sahra/ar/admin/locations until 2027-03-31: performance, total-blocking-time',
+  'lifted for northlight/en/admin/locations/new until 2027-03-31: performance, total-blocking-time',
+  'not measured until 2027-03-31: northlight/en/admin/locations/*',
+  'not measured until 2027-03-31: northlight/en/admin/locations/*/edit',
 ];
 
 /** `pnpm check` runs every task, and only through `turbo run`, where one failure fails the command. */
@@ -151,8 +168,23 @@ export function lighthouseProblems(config: unknown): string[] {
   return agreedListProblems(file, settingLines(config), agreedLighthouseSettings, listedIn);
 }
 
+export function lighthouseExceptionProblems(
+  lifted: typeof liftedLimits,
+  unmeasured: typeof unmeasuredPages,
+): string[] {
+  const found = [
+    ...lifted.flatMap(({ pages, lifts, until }) =>
+      pages.map((page) => `lifted for ${page} until ${until}: ${lifts.join(', ')}`),
+    ),
+    ...unmeasured.map(({ page, until }) => `not measured until ${until}: ${page}`),
+  ];
+  const file = 'tooling/lib/lighthouse-exceptions.ts';
+  return agreedListProblems(file, found, agreedLighthouseExceptions, listedIn);
+}
+
 /**
- * Text without which Lighthouse would measure something else, or nothing.
+ * Text without which Lighthouse would measure something else, or nothing, and one setting of the build
+ * that a budget may not notice (DEC-45).
  */
 const agreedText: Readonly<Record<string, readonly string[]>> = {
   'tooling/check-lighthouse.ts': [
@@ -162,10 +194,11 @@ const agreedText: Readonly<Record<string, readonly string[]>> = {
   'package.json': [
     '"lighthouse": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight turbo run lighthouse",',
   ],
+  'apps/web/next.config.ts': ['turbopackChunking: { minChunkSize: 6000 },'],
   'apps/web/package.json': ['"lighthouse": "node ../../tooling/check-lighthouse.ts",'],
 };
 
-export function lighthouseTextProblems(read: (file: string) => string): string[] {
+export function agreedTextProblems(read: (file: string) => string): string[] {
   return Object.entries(agreedText).flatMap(([file, texts]) => {
     const content = read(file).replace(/^\s*\/\/.*\n/gm, '');
     return texts

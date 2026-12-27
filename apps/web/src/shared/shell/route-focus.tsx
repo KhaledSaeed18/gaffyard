@@ -1,7 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useLayoutEffect } from 'react';
+import { focusTitle } from '@/shared/lib/title-focus';
 import { usePagePath } from '@/shared/lib/use-page-path';
+import { pageShown } from '@/shared/lib/visitor-place';
 
 /**
  * The page that was shown last. Not in the component, because a change of the area or the language
@@ -16,12 +19,11 @@ let shown: string | undefined;
  */
 export function RouteFocus({ locale }: { readonly locale: string }) {
   const address = `${locale} ${usePagePath()}`;
+  const path = usePathname();
+  useLayoutEffect(() => pageShown(path), [path]);
   useEffect(() => {
-    // Next.js keeps earlier pages in the document, hidden, and their shells see the new address as well.
-    const main = [...document.querySelectorAll<HTMLElement>('[role="main"]')].find((element) =>
-      element.checkVisibility(),
-    );
-    if (!main || shown === address) {
+    // Next.js keeps earlier shells in the document, and they see the new address as well.
+    if (shown === address) {
       return;
     }
     const isFirstPage = shown === undefined;
@@ -29,18 +31,13 @@ export function RouteFocus({ locale }: { readonly locale: string }) {
     if (isFirstPage) {
       return;
     }
-    const focusHeading = () => {
-      const heading = main.querySelector('h1');
-      heading?.setAttribute('tabindex', '-1');
-      (heading ?? main).focus({ preventScroll: true });
-    };
     // Behind the drawer of the navigation nothing can take the focus. When it has closed, Astryx gives
     // the focus to the button that opened it, and the event comes after that.
     const drawer = document.querySelector('dialog:modal');
     if (drawer) {
-      drawer.addEventListener('close', () => shown === address && focusHeading(), { once: true });
+      drawer.addEventListener('close', () => shown === address && focusTitle(), { once: true });
     } else {
-      focusHeading();
+      focusTitle();
     }
   }, [address]);
   return null;

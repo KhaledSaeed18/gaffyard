@@ -16,7 +16,7 @@ Tick what holds. Where something does not apply, write "n/a" and why. The rules 
 - [ ] New UI: the page starts from an Astryx template, or the reason is stated (U1)
 - [ ] New UI: component tests cover loading, empty, error, partial and success states
 - [ ] New UI: works at 360, 768 and 1280 px, by keyboard, and has no accessibility violations
-- [ ] A missing Astryx capability was reported with `astryx gap-report` (U10)
+- [ ] A missing or faulty capability of Astryx or another library is written down as a finding, and its workaround names it (U10)
 - [ ] A changed journey has an end-to-end test in English and in Arabic
 - [ ] Visual snapshots were changed on purpose
 - [ ] Bundle and performance budgets hold

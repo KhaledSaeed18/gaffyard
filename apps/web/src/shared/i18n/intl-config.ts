@@ -11,6 +11,8 @@ const formats = {
   dateTime: {
     // Not `dateStyle`: messages have a format `long` of their own, and it is merged with this one.
     long: { year: 'numeric', month: 'long', day: 'numeric' },
+    /** A time of day, such as an opening time. */
+    clock: { hour: 'numeric', minute: '2-digit' },
   },
 } as const satisfies Formats;
 

@@ -1,10 +1,11 @@
+import './zod-setup.ts';
 import { z } from 'zod';
 
 const maxPageSize = 100;
 const defaultPageSize = 25;
 
 /** Opaque: a client only sends back what it received. */
-const cursorSchema = z.string().min(1);
+export const cursorSchema = z.string().min(1);
 
 /** Read from a query string: decimal digits only, so that `1e1`, `0x10` or a repeated parameter fail. */
 const limitSchema = z

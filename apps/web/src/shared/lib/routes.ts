@@ -1,4 +1,5 @@
 import type { Locale } from '@gaffyard/contracts/locale';
+import type { LocationId } from '@gaffyard/contracts/location';
 
 /**
  * The single source of internal paths, without their locale (rule A10, DEC-26). A test compares them
@@ -10,14 +11,27 @@ export const routes = {
   account: '/account',
   ops: '/ops',
   admin: '/admin',
-} as const satisfies Record<string, `/${string}` | ((parameter: string) => `/${string}`)>;
+  locations: '/admin/locations',
+  newLocation: '/admin/locations/new',
+  location: (id: LocationId) => `/admin/locations/${id}` as const,
+  editLocation: (id: LocationId) => `/admin/locations/${id}/edit` as const,
+} as const satisfies Record<string, `/${string}` | ((parameter: never) => `/${string}`)>;
 
-type PathOf<Entry> = Entry extends (parameter: string) => infer Path ? Path : Entry;
+type PathOf<Entry> = Entry extends (parameter: never) => infer Path ? Path : Entry;
 
 /** Every page of the app. It follows from `routes`, so no page can be added here alone. */
 export type PagePath = PathOf<(typeof routes)[keyof typeof routes]>;
 
-/** The public path of a page in one locale. It has no tenant, which is only in the host. */
+/**
+ * The public path of a page in one locale. It has no tenant, which is only in the host. The type of a
+ * page below the home page is one that `router.push` accepts. Next.js does not know `/en`, because it
+ * has the tenant in front of it.
+ */
+export function localePath<Page extends Exclude<PagePath, '/'>>(
+  locale: Locale,
+  page: Page,
+): `/${Locale}${Page}`;
+export function localePath(locale: Locale, page: PagePath): string;
 export function localePath(locale: Locale, page: PagePath): string {
   return addressIn(locale, page, '');
 }

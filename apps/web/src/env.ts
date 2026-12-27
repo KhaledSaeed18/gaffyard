@@ -1,3 +1,4 @@
+import '@gaffyard/contracts/zod-setup';
 import { z } from 'zod';
 
 const publicEnvSchema = z.object({

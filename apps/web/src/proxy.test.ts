@@ -85,7 +85,7 @@ describe('proxy', () => {
     ['/', true],
     ['/en', true],
     ['/en/orders', true],
-    ['/api', true],
+    ['/api', false],
     ['/apiary', true],
     ['/_nextbook', true],
     ['/favicon.icon', true],
@@ -98,6 +98,10 @@ describe('proxy', () => {
     ['/_next/data/x.json', true],
     ['/_next/x', true],
     ['/favicon.ico', false],
+    ['/mockServiceWorker.js', false],
+    ['/mockServiceWorker.js.map', true],
+    ['/mockServiceWorkerXjs', true],
+    ['/en/mockServiceWorker.js', true],
   ])('handles %s: %s', (url, expected) => {
     expect(unstable_doesMiddlewareMatch({ config, nextConfig, url })).toBe(expected);
   });

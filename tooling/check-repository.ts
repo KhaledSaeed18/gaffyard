@@ -1,22 +1,24 @@
 /**
  * Checks of the repository as a whole that no linter makes: exact versions everywhere (rule G6), one
  * stylesheet with a fixed content (rule U5), one configuration each of Biome and Turborepo, with the
- * agreed settings, the agreed gates in `pnpm check`, settings of knip, limits of Lighthouse and jobs of
- * CI, no test file that every runner passes over, and the agreed settings and complete pictures of the picture
- * comparison.
+ * agreed settings, the agreed gates in `pnpm check`, settings of knip, limits of Lighthouse with their
+ * exceptions and jobs of CI, no test file that every runner passes over, and the agreed settings and
+ * complete pictures of the picture comparison.
  */
 import { biomeConfigProblems } from './lib/biome-config.ts';
 import { workflowProblems } from './lib/ci-workflow.ts';
 import {
+  agreedTextProblems,
   checkScriptProblems,
   knipKeyProblems,
   knipProblems,
+  lighthouseExceptionProblems,
   lighthouseProblems,
-  lighthouseTextProblems,
   nestedTurboProblems,
   turboProblems,
 } from './lib/gate-settings.ts';
 import { lighthouseSettings } from './lib/lighthouse.ts';
+import { liftedLimitProblems, liftedLimits, unmeasuredPages } from './lib/lighthouse-exceptions.ts';
 import {
   pictureConfigProblems,
   pictureFileProblems,
@@ -48,7 +50,9 @@ const problems = [
   ...turboProblems(JSON.parse(readRepositoryFile('turbo.json'))),
   ...nestedTurboProblems(files),
   ...lighthouseProblems(lighthouseSettings),
-  ...lighthouseTextProblems(readRepositoryFile),
+  ...lighthouseExceptionProblems(liftedLimits, unmeasuredPages),
+  ...liftedLimitProblems(),
+  ...agreedTextProblems(readRepositoryFile),
   ...workflowProblems(readRepositoryFile),
   // A second configuration in a subfolder would replace the rules there.
   ...files

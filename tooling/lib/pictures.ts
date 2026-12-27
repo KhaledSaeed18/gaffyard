@@ -38,11 +38,13 @@ const agreedSettings: readonly string[] = [
   'vitestComparison.comparatorOptions.threshold: 0',
   'vitestComparison.comparatorOptions.includeAA: true',
   'vitestComparison.comparatorOptions.allowedMismatchedPixels: 0',
-  'pictureBrowserArguments: --disable-lcd-text',
+  'pictureBrowserArguments: --disable-lcd-text, --disable-partial-raster',
   'picturePlatforms: linux, darwin',
   'pictureModes: light, dark',
   'picturePages.home: ',
   'picturePages.ops: /ops',
+  'picturePages.locations: /admin/locations',
+  'picturePages.new-location: /admin/locations/new',
   'picturePages.not-found: /not-a-page',
   'pictureSites: northlight-en, sahra-en, sahra-ar',
   'pictureScreens.phone.width: 360',
@@ -63,7 +65,7 @@ const agreedSettings: readonly string[] = [
   'showcaseWidths.status-badge-showcase: 800',
   'showcaseLooks: northlight, sahra',
   // How many pictures the lists above make.
-  'pagePictures: 54',
+  'pagePictures: 90',
   'showcasePictures: 36',
 ];
 
@@ -117,6 +119,8 @@ const agreedText: Readonly<Record<string, readonly string[]>> = {
   'apps/web/e2e/visual.spec.ts': [
     'of pagePictures) {',
     'refuseUnaskedUpdate(testInfo.config.updateSnapshots);',
+    'await page.clock.setFixedTime(pictureTime);',
+    'await expect(page.locator(\'[aria-busy="true"]\')).toHaveCount(0);',
     'await expect(page).toHaveScreenshot(file, { fullPage: true });',
     'await page.screenshot(exactPicture);',
     "expect(isSame, 'the picture is the same byte by byte').toBe(true);",
@@ -141,7 +145,7 @@ const agreedText: Readonly<Record<string, readonly string[]>> = {
 const looserOption =
   /\b(?:threshold|maxDiffPixels|maxDiffPixelRatio|allowedMismatchedPixels|allowedMismatchedPixelRatio|includeAA|comparator|comparatorName|comparatorOptions|comparators|ignoreSnapshots|updateSnapshots(?!\);)|stylePath)\b|\b(?:mask|clip|update):|\bexpect:(?!\s*\{\s*toMatchScreenshot: \{\s*\.\.\.vitestComparison,)/g;
 const comparingFile =
-  /^(?:apps\/web\/e2e\/|packages\/ui\/(?:src|test)\/).*\.[cm]?[jt]sx?$|(?:^|\/)(?:playwright|vitest)\.config\.[cm]?[jt]s$/;
+  /^(?:apps\/web\/e2e\/|packages\/ui\/(?:src|test)\/).*\.[cm]?[jt]sx?$|(?:^|\/)(?:playwright|vitest(?:\.browser)?)\.config\.[cm]?[jt]s$/;
 
 /** Options of a configuration that leave tests out. The ones in use name the suites that run apart. */
 const filterOption =

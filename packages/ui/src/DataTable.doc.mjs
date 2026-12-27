@@ -41,7 +41,7 @@ export default {
         name: 'States',
         category: 'Semantics',
         description:
-          'Loading is announced politely, an error at once. While rows load, the table is marked as busy. With pages, each row knows its number in the whole list.',
+          'Loading is announced politely, an error at once. While rows load, the table is marked as busy. With pages, each row knows its number in the whole list, as long as that is certain.',
       },
       {
         name: 'Focus',
@@ -76,7 +76,7 @@ export default {
       type: 'readonly Row[] | undefined',
       required: true,
       description:
-        'One page of rows, sorted and filtered by the server. `undefined` until the first answer, which shows placeholders.',
+        'One page of rows, sorted and filtered by the server. `undefined` until the first answer, which shows placeholders. The first rows are drawn in small steps, so the page answers meanwhile.',
     },
     {
       name: 'getRowId',
@@ -119,7 +119,7 @@ export default {
       name: 'pagination',
       type: '{ page: number; pageSize: number; hasMore: boolean; totalItems?: number; onPageChange: (page: number) => void }',
       description:
-        'For cursor pagination: `onPageChange` gets the number of the page before or after the current one. The caller finds the cursor for it. The buttons do nothing while rows load. `hasMore` is false when the server sent no next cursor.',
+        'For cursor pagination: `onPageChange` gets the number of the page before or after the current one. The caller finds the cursor for it. The buttons do nothing while rows load. `hasMore` is false when the server sent no next cursor, and it alone decides whether there is a next page. `totalItems` is for the text `11–20 of 27`, which is left out when rows came or went and the numbers contradict each other.',
     },
   ],
 };
