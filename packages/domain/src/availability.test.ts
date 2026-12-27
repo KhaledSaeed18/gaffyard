@@ -142,6 +142,7 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
     ['a transfer that leaves', kind.transferOut],
     ['a quarantine that starts', kind.quarantine],
     ['a repair that starts', kind.repair],
+    ['an inspection that is overdue', kind.inspectionOverdue],
     ['a fixed kit that is put together', kind.inFixedKit],
   ])('loses the unit of %s in the period, until further notice', (_case, windowKind) => {
     const leaving = windowOf('leaving', windowKind, {
@@ -195,6 +196,44 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
     // Two parts with a better time between them stay two.
     const better = windowOf('better', kind.subRental, from('Tue 09:00', 'Wed 09:00'));
     expect(answerFor(1, [order('booked', week), better], week).lowest).toHaveLength(2);
+  });
+
+  it('says how many units one rental can keep all the time', () => {
+    const throughout = (owned: number, windows: readonly StockWindow[]) =>
+      availabilityFor({ owned, windows }, week, noBuffers);
+    const open = { end: Number.POSITIVE_INFINITY };
+    // One unit comes on Wednesday and another leaves on Thursday.
+    const swap = [
+      windowOf('comes', kind.transferIn, { start: at('Wed 09:00'), ...open }),
+      windowOf('goes', kind.transferOut, { start: at('Thu 09:00'), ...open }),
+    ];
+    expect(throughout(1, swap)).toMatchObject({
+      available: 1,
+      freeThroughout: 0,
+      freeAssets: null,
+    });
+    expect(throughout(0, swap)).toMatchObject({ available: 0, freeThroughout: 0 });
+    // Units of a supplier need no name, but have to be here all the time.
+    const supplier = windowOf('supplier', kind.subRental, week, { quantity: 2 });
+    expect(throughout(0, [supplier])).toMatchObject({
+      available: 2,
+      freeThroughout: 2,
+      freeAssets: null,
+    });
+    expect(assetsFor([], [supplier], week)).toMatchObject({
+      available: 2,
+      freeThroughout: 2,
+      freeAssets: [],
+    });
+    const late = { ...supplier, start: week.start + 1 };
+    expect(throughout(1, [late])).toMatchObject({ available: 1, freeThroughout: 1 });
+    const early = { ...supplier, end: week.end - 1 };
+    expect(throughout(1, [early])).toMatchObject({ available: 1, freeThroughout: 1 });
+    // Two bookings one after the other can share a unit, and two at once cannot.
+    const monday = order('monday', from('Mon 09:00', 'Tue 09:00'));
+    const tuesday = order('tuesday', from('Tue 09:00', 'Wed 09:00'));
+    expect(throughout(2, [monday, tuesday]).freeThroughout).toBe(1);
+    expect(throughout(2, [monday, { ...tuesday, start: monday.start }]).freeThroughout).toBe(0);
   });
 
   it('has nothing without stock, and no booking to blame', () => {
@@ -252,6 +291,12 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
     ['a name that is there twice', { quantity: 2, assetIds: ['a', 'a'] }],
     ['a transfer that ends', { kind: kind.transferOut }],
     ['a transfer that ends', { kind: kind.transferIn }],
+    ['an asset handed over twice', { assetIds: ['a'], handedOver: ['a', 'a'] }],
+    ['an asset handed over that it does not claim', { assetIds: ['a'], handedOver: ['b'] }],
+    [
+      'an asset handed over without a claim',
+      { kind: kind.repair, assetIds: ['a'], handedOver: ['a'] },
+    ],
   ])('refuses a window with %s', (_case, wrong) => {
     expect(() => answerFor(5, [order('wrong', week, wrong)], week)).toThrow(RangeError);
     expect(() => assetsFor([], [order('wrong', week, wrong)], week)).toThrow(RangeError);
@@ -314,6 +359,7 @@ describe('reservedWindows', () => {
         kind: 'quote_hold',
         quantity: 3,
         assetIds: ['a'],
+        handedOver: [],
         ...from('Thu 08:00', 'Fri 19:00'),
       },
     ]);
@@ -376,7 +422,11 @@ describe('assets of serialised stock', () => {
       order('monday', monday, { assetIds: ['a'] }),
       order('friday', friday, { assetIds: ['b'] }),
     ];
-    expect(assetsFor(['a', 'b'], windows, week)).toMatchObject({ available: 1, freeAssets: [] });
+    expect(assetsFor(['a', 'b'], windows, week)).toMatchObject({
+      available: 1,
+      freeThroughout: 1,
+      freeAssets: [],
+    });
     // With both bookings on one asset, the other is free: that is what staff can arrange.
     const moved = windows.map((window) => ({ ...window, assetIds: ['a'] }));
     expect(assetsFor(['a', 'b'], moved, week).freeAssets).toEqual(['b']);
@@ -389,6 +439,7 @@ describe('assets of serialised stock', () => {
     ];
     expect(assetsFor(['b'], windows, week)).toMatchObject({
       available: 1,
+      freeThroughout: 0,
       freeAssets: [],
     });
   });
@@ -491,8 +542,8 @@ describe('assets of serialised stock', () => {
     const visit = { ...nothing, id: 'visit', ...from('Mon 09:00', 'Fri 17:00') };
     const asked = from('Thu 09:00', 'Fri 17:00');
     const gone = { available: 0, freeAssets: [], lowest: [{ ...asked, causes: [leaves] }] };
-    expect(assetsFor(['a'], [leaves, nothing], asked)).toEqual(gone);
-    expect(assetsFor([], [visit, leaves, nothing], asked)).toEqual(gone);
+    expect(assetsFor(['a'], [leaves, nothing], asked)).toMatchObject(gone);
+    expect(assetsFor([], [visit, leaves, nothing], asked)).toMatchObject(gone);
   });
 
   it('blames only what took a unit away that was still here', () => {
@@ -630,19 +681,25 @@ describe('assets of serialised stock', () => {
       order('booked', week, { assetIds: ['a'] }),
       windowOf('broken', kind.repair, week, { assetIds: ['a'] }),
     ];
-    expect(assetsFor(['a', 'b'], windows, week)).toMatchObject({ available: 0, freeAssets: ['b'] });
+    expect(assetsFor(['a', 'b'], windows, week)).toMatchObject({
+      available: 0,
+      freeThroughout: 0,
+      freeAssets: ['b'],
+    });
   });
 
   it('misses an asset once that is not for rent for several reasons', () => {
     const until = { end: Number.POSITIVE_INFINITY };
     const named = { assetIds: ['a'] };
     const windows = [
-      windowOf('due', kind.quarantine, { start: at('Mon 09:00'), ...until }, named),
+      windowOf('due', kind.inspectionOverdue, { start: at('Mon 09:00'), ...until }, named),
       windowOf('broken', kind.repair, { start: at('Tue 09:00'), ...until }, named),
       windowOf('moved', kind.transferOut, { start: at('Wed 09:00'), ...until }, named),
     ];
     const answer = assetsFor(['a', 'b'], windows, week);
-    expect(answer).toMatchObject({ available: 1, freeAssets: ['b'] });
+    const one = { available: 1, freeThroughout: 1, freeAssets: ['b'] };
+    expect(answer).toMatchObject(one);
+    expect(assetsFor(['a', 'b'], windows.slice(0, 2), week)).toMatchObject(one);
     // Once it is at the other location, only the transfer is the reason that it is not here.
     expect(answer.lowest.map(({ causes }) => causes.map(({ id }) => id))).toEqual([
       ['due'],
@@ -688,6 +745,78 @@ describe('assets of serialised stock', () => {
     expect(causesOf([], [{ ...repair, quantity: 2 }])).toEqual([['repair']]);
   });
 
+  it('misses an asset once that falls due while a customer has it', () => {
+    const out = order('out', { start: 0, end: 10 }, { assetIds: ['a'], handedOver: ['a'] });
+    const due = windowOf(
+      'due',
+      kind.inspectionOverdue,
+      { start: 5, end: Number.POSITIVE_INFINITY },
+      { assetIds: ['a'] },
+    );
+    const asked = { start: 6, end: 9 };
+    const one = { available: 1, freeThroughout: 1, freeAssets: ['b'] };
+    expect(assetsFor(['a', 'b'], [out, due], asked)).toMatchObject(one);
+    // The same over the moment at which it falls due, and over the one at which the booking ends.
+    expect(assetsFor(['a', 'b'], [out, due], { start: 2, end: 9 })).toMatchObject(one);
+    expect(assetsFor(['a', 'b'], [out, due], { start: 6, end: 20 })).toMatchObject(one);
+    // When the customer has not got it yet, the booking needs another one in its place.
+    const reserved = { ...out, handedOver: [] };
+    expect(assetsFor(['a', 'b'], [reserved, due], asked).available).toBe(0);
+    // An asset of another location is none of this stock, and the customer has it.
+    expect(assetsFor(['b'], [out], asked)).toMatchObject(one);
+    // Nobody can tell units of bulk stock apart, whatever a window names.
+    expect(availabilityFor({ owned: 2, windows: [out, due] }, asked, noBuffers)).toMatchObject({
+      available: 0,
+      freeThroughout: 0,
+    });
+  });
+
+  it('needs another unit when a customer brings an asset back and still needs one', () => {
+    const rented = order('rented', { start: 0, end: 10 }, { assetIds: ['a'], handedOver: ['a'] });
+    const broken = windowOf(
+      'broken',
+      kind.quarantine,
+      { start: 3, end: Number.POSITIVE_INFINITY },
+      { assetIds: ['a'] },
+    );
+    const asked = { start: 4, end: 9 };
+    // `b` has to go to the customer in the place of `a`, so `a` is no longer handed over.
+    const replaced = { ...rented, handedOver: [] };
+    expect(assetsFor(['a', 'b'], [replaced, broken], asked)).toMatchObject({
+      available: 0,
+      freeThroughout: 0,
+      freeAssets: ['b'],
+    });
+    // As long as it is, the customer needs no other.
+    expect(assetsFor(['a', 'b'], [rented, broken], asked).available).toBe(1);
+  });
+
+  it('refuses an asset that two claims have at the same time', () => {
+    const first = order('first', { start: 0, end: 10 }, { assetIds: ['a'], handedOver: ['a'] });
+    const second = { ...first, id: 'second', start: 9, end: 20 };
+    const nothing = { ...first, id: 'nothing', start: 5, end: 5 };
+    const third = { ...first, id: 'third', start: 20, end: 30 };
+    const all = { start: 0, end: 40 };
+    for (const windows of [
+      [first, nothing, second, third],
+      [third, second, first],
+    ]) {
+      expect(() => assetsFor(['a'], windows, all)).toThrow(RangeError);
+      expect(() => assetsFor(['a'], windows, { start: 9, end: 10 })).toThrow(RangeError);
+      expect(() => stockSteps({ owned: ['a'], windows }, all)).toThrow(RangeError);
+      // Where only one of the two has it, the other one is no matter, and long after both neither is.
+      expect(assetsFor(['a'], windows, { start: 0, end: 9 }).available).toBe(0);
+      expect(assetsFor(['a'], windows, { start: 10, end: 40 }).available).toBe(0);
+      expect(assetsFor(['a'], windows, { start: 30, end: 40 }).available).toBe(1);
+    }
+    expect(assetsFor(['a'], [first, nothing], { start: 0, end: 20 }).available).toBe(0);
+    const later = { ...second, start: 10 };
+    expect(assetsFor(['a'], [later, first], { start: 0, end: 20 }).available).toBe(0);
+    // One of them may have it, and the other one be allocated to it.
+    const allocated = { ...second, handedOver: [] };
+    expect(assetsFor(['a'], [first, allocated], { start: 0, end: 20 }).available).toBe(-1);
+  });
+
   it('has an asset once that has arrived and whose transfer is still passed', () => {
     const windows = [
       windowOf(
@@ -701,7 +830,7 @@ describe('assets of serialised stock', () => {
     expect(assetsFor(['a'], windows, week)).toMatchObject({ available: 0, freeAssets: [] });
   });
 
-  it('counts a unit that came back damaged twice, unless the caller leaves it out of its order', () => {
+  it('misses an asset once that came back damaged, while the buffer of its booking runs', () => {
     const back = at('Wed 10:00');
     const booked: Reservation = {
       ...reservation('booked', { start: at('Mon 09:00'), end: back }),
@@ -713,13 +842,17 @@ describe('assets of serialised stock', () => {
       { start: back, end: Number.POSITIVE_INFINITY },
       { assetIds: ['a'] },
     );
-    const answerWith = (bookings: Reservation[]) => {
-      const windows = [...reservedWindows(bookings, fourHoursAfter, 0), damaged];
+    const answerWith = (booking: Reservation) => {
+      const windows = [...reservedWindows([booking], fourHoursAfter, 0), damaged];
       return assetsFor(['a', 'b'], windows, from('Wed 10:00', 'Fri 17:00'));
     };
-    // The buffer of the order asks for a unit, and `a` is none any more.
-    expect(answerWith([booked])).toMatchObject({ available: 0, freeAssets: ['b'] });
-    expect(answerWith([])).toMatchObject({ available: 1, freeAssets: ['b'] });
+    expect(answerWith({ ...booked, handedOver: ['a'] })).toMatchObject({
+      available: 1,
+      freeThroughout: 1,
+      freeAssets: ['b'],
+    });
+    // A booking that never got it needs another one.
+    expect(answerWith(booked)).toMatchObject({ available: 0, freeThroughout: 0 });
   });
 
   it('has an answer for very many assets and windows', () => {
