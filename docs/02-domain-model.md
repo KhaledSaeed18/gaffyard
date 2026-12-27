@@ -229,6 +229,16 @@ The last transfer of an asset before a moment says where it is, whatever the sto
 | It came with a transfer on Mon 09:00, and leaves with another on Wed 09:00 | From Wed 09:00 | 0 | The transfer that takes it away |
 | It belongs to a supplier and is here from Tue 09:00 to Thu 09:00. On Wed 09:00 a transfer takes it to another location | Wed 09:00 to Thu 09:00 | 0 | The transfer. From Thu 09:00 on it is 0 because the sub-rental is over |
 | The house has bought it from the supplier, whose sub-rental ended on Wed 09:00 | From Wed 09:00 | 1 | What belongs to the location stays |
+| A sub-rental of it ended on Tue 09:00, and a transfer brings it at that instant or later | From Thu 09:00 | 1 | A unit that arrives after its sub-rental is one that the house has bought |
+| A sub-rental of it ended on Tue 09:00, and a transfer out of here follows on Wed 09:00 | From Thu 09:00 | 0 | The sub-rental is over. The transfer took nothing away |
+
+A unit of a supplier that moves to a second location is a sub-rental there too. It is sub-rented from Tue 09:00 to Thu 09:00 and arrives on Wed 09:00:
+
+| What is passed for the second location | From Tue 09:00 | From Wed 09:00 | From Thu 09:00 |
+|---|---|---|---|
+| Only the transfer: wrong, it never goes back | 0 | 1 | 1 |
+| The transfer, and the sub-rental as recorded: wrong, it is there too early | 1 | 1 | 0 |
+| A sub-rental from its arrival to its end, and no transfer | 0 | 1 | 0 |
 
 **What the caller must ensure.** The functions see only the units and windows that they are given:
 
@@ -239,6 +249,7 @@ The last transfer of an asset before a moment says where it is, whatever the sto
 - A transfer has no end either. The way back is another transfer. Two transfers of one asset at the same instant are refused.
 - A return that is late has the end that is expected now.
 - Units without a name are passed for one reason at a time. Units that a transfer has brought or taken are either in the stock or in the window of the transfer, and the sub-rental of one that leaves early ends then. For assets with a name, the code sees to both.
+- A unit of a supplier that moves to another location is passed there as a sub-rental from its arrival to its end, and not as a transfer. One that would arrive at the end or later is not passed.
 - The sub-rental for a booking lasts as long as the booking with its buffers.
 
 **† Open until the owner confirms.** The rules above do not settle these. The code does what is written here, provisionally:

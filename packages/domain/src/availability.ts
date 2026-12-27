@@ -16,6 +16,9 @@ import { type Buffers, blockedWindow, type RentalPeriod } from './rental-period.
  * - Units without a name are passed for one reason at a time. Those that a transfer has brought or taken
  *   are either in `owned` or in the window of the transfer, and the sub-rental of one that leaves early
  *   ends then.
+ * - A unit of a supplier that moves to another location is passed there as a sub-rental from its arrival
+ *   to its end, and not as a transfer, which would bring it for good. One that would arrive at the end or
+ *   later is not passed.
  * - The sub-rental for a booking lasts as long as the booking with its buffers.
  */
 
@@ -259,8 +262,12 @@ interface Change {
   readonly takenBy: StockWindow | null;
 }
 
-/** The earliest first. At the same instant, a transfer comes after a sub-rental and decides. */
-function changesOf({ isOwned, moves, visits }: AssetRecord): Change[] {
+/**
+ * The earliest first. At the same instant, a transfer comes after a sub-rental and decides. So one that
+ * arrives when a sub-rental ends, or later, brings a unit that stays: the house has bought it.
+ */
+function changesOf({ isOwned, moves, visits: all }: AssetRecord): Change[] {
+  const visits = all.filter(({ start, end }) => start < end);
   const changes = visits.map(
     ({ start }): Change => ({ at: start, isHere: true, wasHere: isOwned, takenBy: null }),
   );
@@ -274,7 +281,15 @@ function changesOf({ isOwned, moves, visits }: AssetRecord): Change[] {
     const isHere = effect[move.kind] === 'arrives';
     changes.push({ at: move.start, isHere, wasHere: !isHere, takenBy: isHere ? null : move });
   }
-  return changes.sort((a, b) => a.at - b.at);
+  changes.sort((a, b) => a.at - b.at);
+  let isHere = changes[0]?.wasHere;
+  return changes.filter((change) => {
+    // A transfer cannot take what is gone already, so it is not the reason. The end of a sub-rental is
+    // one also for a unit that a transfer had taken before.
+    const isNews = isHere || change.takenBy === null;
+    isHere = change.isHere;
+    return isNews;
+  });
 }
 
 function partsOf(asset: AssetRecord, period: RentalPeriod): AssetPart[] {

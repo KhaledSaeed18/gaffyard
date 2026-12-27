@@ -55,8 +55,11 @@ function hoursBetween(next: Next, count: number, from: number, until: number): n
   return [...all].toSorted((a, b) => a - b);
 }
 
-/** An asset of the house that goes to another location and comes back, up to four times. */
-function houseStory(next: Next, asset: string): Story {
+/**
+ * An asset of the house that goes to another location and comes back, up to four times. With `isMessy`,
+ * some transfers are recorded again later, and a sub-rental of no length is among the records.
+ */
+function houseStory(next: Next, asset: string, isMessy: boolean): Story {
   const moves = hoursBetween(next, next(5), -30, 100);
   const story = emptyStory(asset, false);
   let isHere = next(2) === 0;
@@ -72,13 +75,29 @@ function houseStory(next: Next, asset: string): Story {
           assetIds: [asset],
         }),
       );
+    } else if (isMessy && story.windows.length > 0 && next(25) === 0) {
+      const again = isHere ? kind.transferIn : kind.transferOut;
+      story.windows.push(
+        windowOf(`${asset} again ${now}`, again, now, forever, { assetIds: [asset] }),
+      );
     }
     tell(story, now, isHere, takenBy);
+  }
+  if (isMessy) {
+    story.windows.push(emptyVisit(next, asset));
   }
   return { ...story, isOwned };
 }
 
-/** An asset of a supplier. It is here once or twice, and may be somewhere else for a part of that. */
+function emptyVisit(next: Next, asset: string): StockWindow {
+  const start = next(70) - 12;
+  return windowOf(`${asset} nothing`, kind.subRental, start, start, { assetIds: [asset] });
+}
+
+/**
+ * An asset of a supplier. It is here once or twice, and may be somewhere else for a part of that. A
+ * transfer may also take it away when its time is over already.
+ */
 function visitorStory(next: Next, asset: string): Story {
   const story = emptyStory(asset, false);
   const visits = hoursBetween(next, 1 + next(2), -20, 60).map((start, index) => ({
@@ -89,8 +108,9 @@ function visitorStory(next: Next, asset: string): Story {
   let away: { from: number; until: number } | null = null;
   const [first] = visits;
   if (first && next(2) === 0) {
-    const from = first.start + 1 + next(2);
-    away = { from, until: next(2) === 0 ? from + 1 : lastHour };
+    const isLate = next(3) === 0;
+    const from = isLate ? first.end + next(6) : first.start + 1 + next(2);
+    away = { from, until: isLate || next(2) === 0 ? lastHour : from + 1 };
   }
   let isHere = false;
   let takenBy = '';
@@ -123,6 +143,7 @@ function visitorStory(next: Next, asset: string): Story {
       );
     }
   }
+  story.windows.push(emptyVisit(next, asset));
   return story;
 }
 
@@ -221,8 +242,8 @@ describe('against what happens hour by hour', () => {
       const stories = isBulk
         ? []
         : [
-            houseStory(next, 'a'),
-            houseStory(next, 'b'),
+            houseStory(next, 'a', next(2) === 0),
+            houseStory(next, 'b', next(2) === 0),
             next(2) === 0 ? visitorStory(next, 'c') : boughtStory(next, 'c'),
           ];
       // `x` is an asset of which nothing is known but its name.
@@ -299,7 +320,7 @@ describe('against what happens hour by hour', () => {
     const next = generator(20_261_230);
     let compared = 0;
     for (let run = 0; run < 2_000; run += 1) {
-      const houses = [houseStory(next, 'a'), houseStory(next, 'b')];
+      const houses = [houseStory(next, 'a', false), houseStory(next, 'b', false)];
       const visitor = visitorStory(next, 'c');
       const { rental, buffers, asked } = randomRental(next);
       // Without a name, only the caller can know that two sub-rentals are of one unit, or that a unit
