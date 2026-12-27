@@ -1,5 +1,6 @@
 import type { Locale } from '@gaffyard/contracts/locale';
 import type { UserKind } from '@gaffyard/contracts/session';
+import { isDecodable } from '@/shared/lib/is-decodable';
 import { addressIn } from '@/shared/lib/routes';
 import { areaOf } from '@/shared/shell/areas';
 import { isAreaOf, startPages } from './page-access';
@@ -30,5 +31,6 @@ export function addressAfterSignIn(search: string, locale: Locale, kind: UserKin
   // The parser has resolved every `..` by now, also one that is written as `%2e%2e`.
   const isInSite = origin === anyOrigin && pathname.startsWith(`/${locale}/`);
   const page = pathname.slice(locale.length + 1);
-  return isInSite && isAreaOf(kind, areaOf(page)) ? `${pathname}${query}` : start;
+  const isAllowed = isInSite && isDecodable(pathname) && isAreaOf(kind, areaOf(page));
+  return isAllowed ? `${pathname}${query}` : start;
 }

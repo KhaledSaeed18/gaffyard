@@ -9,12 +9,23 @@ it('goes to the page that was asked for, with its query, in the language of the 
   expect(addressAfterSignIn(search, 'en', 'staff')).toBe('/en/admin/locations?q=a%26b&sort=-name');
   expect(addressAfterSignIn(search, 'ar', 'staff')).toBe('/ar/admin/locations?q=a%26b&sort=-name');
   expect(forStaff('/ops')).toBe('/en/ops');
+  expect(forStaff('/ops#today')).toBe('/en/ops');
   expect(addressAfterSignIn(asking('/account'), 'en', 'customer')).toBe('/en/account');
 });
 
 it('goes to the start page of the user when no page was asked for', () => {
   expect(addressAfterSignIn('', 'en', 'staff')).toBe('/en/admin');
   expect(addressAfterSignIn('', 'ar', 'customer')).toBe('/ar/account');
+});
+
+it('goes to the first page when there are two', () => {
+  const search = '?returnTo=/ops&returnTo=/admin/locations';
+  expect(addressAfterSignIn(search, 'en', 'staff')).toBe('/en/ops');
+});
+
+it('goes to the start page when the server could not read the path', () => {
+  expect(forStaff('/admin/%zz')).toBe('/en/admin');
+  expect(forStaff('/ops/%ff')).toBe('/en/admin');
 });
 
 it('goes to the start page when the page is in no area of the user', () => {
@@ -42,6 +53,7 @@ describe('a link that was made to lead somewhere else', () => {
     '/%2e%2e//evil.example/admin',
     '/admin/../../../evil.example/admin',
     '/../ar/admin',
+    '/../enx/admin',
     '/admin/../account',
     ' /admin',
     // The parser would make `/ops` of these. No link of ours has such characters.
