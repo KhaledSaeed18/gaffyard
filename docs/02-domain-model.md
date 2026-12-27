@@ -281,6 +281,38 @@ A unit of a supplier that moves to a second location is a sub-rental there too. 
 - There is no total over all locations yet. It can be the sum of the results of the locations, or a number labelled "with a transfer", which counts all units as if they were in one place.
 - Lines that staff added to a confirmed order hold stock for the tenant's default length of a hold.
 
+### Kits and accessories: worked examples
+
+As `demand.ts` in `packages/domain` calculates it. Each row is a test. The lines of an order are first added up for each model, and only then compared with the stock. Line by line, each could fit while all of them together do not.
+
+The house has 4 cameras and 7 lenses. The virtual kit is 1 camera and 3 lenses.
+
+| What happens | Result |
+|---|---|
+| How many kits? | 2: the lenses are the scarcest component, 7 ÷ 3 |
+| An order of 2 kits and 3 loose lenses | It needs 2 cameras and 9 lenses. The lenses are 2 short, although 6 and 3 would each fit |
+| How many kits beside 3 loose lenses in the same order? | 1: 4 lenses are left |
+| 1 of this kit, and 2 of another with 2 lights and 1 lens | 1 camera, 5 lenses, 4 lights |
+| Another lens is put into the kit in place of the 3 | The order needs that one, and none of the 3 |
+| 9 lenses, and 3 of the 4 cameras are booked for some hours of the rental | 1 kit: the camera is the scarcest, in those hours, because of that booking |
+| A lens needs 4 hours of cleaning after a rental, a camera none, and the next booking of both starts 2 hours after this one | No kit, because of the lens: each component has the buffer of its model |
+| 2 of 3 lenses are in a fixed kit | 1 lens can be rented alone. The fixed kit counts as one unit of its own |
+
+An order of 2 cameras. The rule of the accessory says 2 batteries for each camera †:
+
+| Accessory rule | Nobody chose | 1 asked for | Removed | More asked for |
+|---|---|---|---|---|
+| Mandatory | 4 | 4 | 4 | 6 asked for, 6 needed |
+| Default | 4 | 1 | none | |
+| Optional | none | 1 | none | 3 asked for, 3 needed |
+
+**† Open until the owner confirms:**
+
+- The quantity of an accessory rule is for each unit of the parent.
+- Accessories of an accessory are not added. The rules of the rented model count, and no others.
+- A virtual kit is taken as complete. If a component has a mandatory accessory that is not in the kit, nothing is added; the kit should not be saved like that.
+- When a part of a fixed kit goes into repair, the whole kit is not for rent until the part is back or replaced, or the kit is taken apart.
+
 ### Rental periods: worked examples
 
 What the rules above mean for days and times, as `rental-period.ts` and `zoned-time.ts` in `packages/domain` calculate it. Each row is a test. All times are those of the tenant's time zone (rule 11), whoever looks at them. The clocks in Los Angeles go forward on 8 March 2026 and back on 1 November 2026; in Dubai they never change.
