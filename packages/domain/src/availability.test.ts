@@ -662,6 +662,22 @@ describe('assets of serialised stock', () => {
     expect(answerWith([])).toMatchObject({ available: 1, freeAssets: ['b'] });
   });
 
+  it('has an answer for very many assets and windows', () => {
+    const owned = Array.from({ length: 2_000 }, (_, index) => `a${index}`);
+    const windows = owned.flatMap((assetId) =>
+      Array.from({ length: 50 }, (_, index) =>
+        windowOf(
+          `${assetId} ${index}`,
+          kind.repair,
+          { start: 10 * index, end: 10 * index + 5 },
+          { assetIds: [assetId] },
+        ),
+      ),
+    );
+    const steps = stockSteps({ owned, windows }, { start: 0, end: 500 });
+    expect(steps.map(({ free }) => free).slice(0, 3)).toEqual([0, 2_000, 0]);
+  });
+
   it('counts the assets with a name and the units without one', () => {
     const windows = [
       windowOf('supplier', kind.subRental, week, { quantity: 3, assetIds: ['theirs'] }),

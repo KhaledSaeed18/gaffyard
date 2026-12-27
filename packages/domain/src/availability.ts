@@ -143,7 +143,10 @@ function stepsOf(stock: Stock, assets: Assets, period: RentalPeriod): StockStep[
     const counted = effect[window.kind] === 'claims' ? window.quantity : nameless(window, stock);
     units.push({ start, end, units: comes(window) ? counted : -counted });
   }
-  units.push(...[...assets.values()].flat());
+  // One by one: as the arguments of one call, 100,000 of them would be too many.
+  for (const part of [...assets.values()].flat()) {
+    units.push(part);
+  }
   return addUp(
     units.filter((some) => overlaps(some, period)),
     period,
