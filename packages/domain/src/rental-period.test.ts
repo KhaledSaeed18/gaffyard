@@ -270,4 +270,14 @@ describe('blockedWindow', () => {
       );
     },
   );
+
+  it.each([
+    [3_600_000, 0],
+    [5, 5],
+    [Number.NaN, 0],
+    [0, Number.NaN],
+  ])('refuses a rental from %d to %d', (start, end) => {
+    const buffers = { beforeMinutes: 0, afterMinutes: 240 };
+    expect(() => blockedWindow({ start, end }, buffers)).toThrow(RangeError);
+  });
 });

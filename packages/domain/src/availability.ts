@@ -8,12 +8,14 @@ import { type Buffers, blockedWindow, type RentalPeriod } from './rental-period.
  * - All units and windows are of one model at one location.
  * - An order that is being changed is asked about without its own windows, and a quote that becomes an
  *   order without its hold.
- * - A line of which some units are back is split. A unit that is cleared is left out, and not passed with
- *   a new end. A unit that goes into quarantine when it comes back is left out of its order from then on:
- *   its buffer would take a second unit.
+ * - A line of which some units are back is split.
+ * - A quarantine and a repair are passed without an end. A unit that is cleared is left out.
  * - A return that is late has the end that is expected now, not the one that was agreed.
- * - Units without a name are passed for one reason at a time, and bulk units that have arrived are either
- *   in `owned` or in the window of their transfer.
+ * - A unit that goes into quarantine or repair when it comes back is left out of its order from then on:
+ *   the buffer of the order would take a second unit.
+ * - Units without a name are passed for one reason at a time. Those that a transfer has brought or taken
+ *   are either in `owned` or in the window of the transfer, and the sub-rental of one that leaves early
+ *   ends then.
  * - The sub-rental for a booking lasts as long as the booking with its buffers.
  */
 
@@ -23,33 +25,33 @@ export const stockWindowKind = {
   quoteHold: 'quote_hold',
   /** Lines that staff added to a confirmed order and that the customer has not accepted yet. */
   pendingLines: 'pending_lines',
-  /** From the dispatch on, planned or real, at the location that the units leave. */
+  /** From the dispatch on, planned or real, at the location that the units leave. It has no end. */
   transferOut: 'transfer_out',
-  /** From the arrival on, planned or real, where they go to. On the way they are nowhere. */
+  /** From the arrival on, planned or real, where they go to. It has no end. On the way they are nowhere. */
   transferIn: 'transfer_in',
   subRental: 'sub_rental',
   /** This and a repair have no end until the asset is cleared. An expected date does not count. */
   quarantine: 'quarantine',
   repair: 'repair',
-  /** From the day on which a mandatory inspection is due until the asset has passed it. */
-  inspectionOverdue: 'inspection_overdue',
   /** Contents of a fixed kit, for as long as it is intact. The kit has a stock of its own. */
   inFixedKit: 'in_fixed_kit',
 } as const;
 
 type StockWindowKind = (typeof stockWindowKind)[keyof typeof stockWindowKind];
 
-/** `claims`: a customer has a right to units. `idles`: units are at the location and not for rent. */
-const effect: Record<StockWindowKind, 'claims' | 'arrives' | 'leaves' | 'idles'> = {
+/**
+ * `claims`: a customer has a right to units. `idles`: units are at the location and not for rent.
+ * `visits`: units are here for the time of the window. `arrives` and `leaves` are for good.
+ */
+const effect: Record<StockWindowKind, 'claims' | 'arrives' | 'leaves' | 'visits' | 'idles'> = {
   order: 'claims',
   quote_hold: 'claims',
   pending_lines: 'claims',
   transfer_out: 'leaves',
   transfer_in: 'arrives',
-  sub_rental: 'arrives',
+  sub_rental: 'visits',
   quarantine: 'idles',
   repair: 'idles',
-  inspection_overdue: 'idles',
   in_fixed_kit: 'idles',
 };
 
@@ -83,6 +85,9 @@ export function reservedWindows(
   buffers: Buffers,
   now: number,
 ): StockWindow[] {
+  if (!Number.isFinite(now)) {
+    throw new RangeError('Now is an instant');
+  }
   return reservations
     .filter(({ expiresAt = Number.POSITIVE_INFINITY }) => {
       if (Number.isNaN(expiresAt)) {
@@ -102,7 +107,7 @@ export function reservedWindows(
 export interface Stock {
   /**
    * What the location has when no window says otherwise: the assets, or a number for bulk stock. Lost,
-   * sold and written-off units are not in it.
+   * sold and written-off units are not in it. Of an asset with a transfer, the transfers say where it is.
    */
   readonly owned: number | readonly string[];
   readonly windows: readonly StockWindow[];
@@ -118,32 +123,28 @@ interface StockStep extends RentalPeriod {
  * The free units over any stretch of time, for a timeline. A step ends wherever something may change.
  * For a new booking, use `availabilityFor`, which knows about its buffers.
  */
-export function stockSteps({ owned, windows }: Stock, period: RentalPeriod): StockStep[] {
+export function stockSteps(stock: Stock, period: RentalPeriod): StockStep[] {
   refuseInvalid(period);
-  const isBulk = typeof owned === 'number';
-  if (isBulk && !(Number.isInteger(owned) && owned >= 0)) {
-    throw new RangeError(`${owned} is not a number of units`);
-  }
-  const units: UnitsForATime[] = [{ ...period, units: isBulk ? owned : 0 }];
-  for (const window of windows) {
-    refuseInvalidWindow(window);
-    const { start, end, kind, quantity, assetIds } = window;
-    if (overlaps(window, period)) {
-      // The named assets follow below, each one by itself.
-      const counted = isBulk || effect[kind] === 'claims' ? quantity : quantity - assetIds.length;
-      units.push({ start, end, units: effect[kind] === 'arrives' ? counted : -counted });
-    }
-  }
-  if (!isBulk) {
-    for (const asset of assetWindows(owned, windows, period).values()) {
-      units.push(...assetSteps(asset, period));
-    }
-  }
-  return addUp(units, period);
+  return stepsOf(stock, assetsOf(stock, period), period);
 }
 
 interface UnitsForATime extends RentalPeriod {
   readonly units: number;
+}
+
+function stepsOf(stock: Stock, assets: Assets, period: RentalPeriod): StockStep[] {
+  const { owned, windows } = stock;
+  const units: UnitsForATime[] = [{ ...period, units: typeof owned === 'number' ? owned : 0 }];
+  for (const window of windows) {
+    const { start, end } = window;
+    const counted = effect[window.kind] === 'claims' ? window.quantity : nameless(window, stock);
+    units.push({ start, end, units: comes(window) ? counted : -counted });
+  }
+  units.push(...[...assets.values()].flat());
+  return addUp(
+    units.filter((some) => overlaps(some, period)),
+    period,
+  );
 }
 
 /** The sum of all units at each moment of the period. */
@@ -174,53 +175,127 @@ function addUp(all: readonly UnitsForATime[], period: RentalPeriod): StockStep[]
   return steps;
 }
 
-interface AssetWindows {
+function comes({ kind }: StockWindow): boolean {
+  return effect[kind] === 'arrives' || effect[kind] === 'visits';
+}
+
+/** The units of a window that have no name. For bulk stock that is all of them, whatever it names. */
+function nameless({ quantity, assetIds }: StockWindow, { owned }: Stock): number {
+  return typeof owned === 'number' ? quantity : quantity - assetIds.length;
+}
+
+/** What is known about one asset, at any time. */
+interface AssetRecord {
   readonly isOwned: boolean;
-  /** Without the claims of customers. */
-  readonly windows: StockWindow[];
+  readonly moves: StockWindow[];
+  readonly visits: StockWindow[];
+  readonly idles: StockWindow[];
 }
 
-/** For each asset that is or comes here, what happens to it in the period. */
-function assetWindows(
-  owned: readonly string[],
-  windows: readonly StockWindow[],
-  period: RentalPeriod,
-): Map<string, AssetWindows> {
-  const all = new Map<string, AssetWindows>();
-  for (const assetId of owned) {
-    all.set(assetId, { isOwned: true, windows: [] });
-  }
+/** A part of the period, with 1 when the asset is here and for rent, and 0 when not. */
+interface AssetPart extends UnitsForATime {
+  /** Why it is 0. Empty for an asset that has not come yet, or whose sub-rental is over. */
+  readonly takenBy: readonly StockWindow[];
+}
+
+type Assets = ReadonlyMap<string, readonly AssetPart[]>;
+
+/** All assets that a stock names. None for bulk stock. */
+function assetsOf({ owned, windows }: Stock, period: RentalPeriod): Assets {
   for (const window of windows) {
-    if (effect[window.kind] !== 'claims' && overlaps(window, period)) {
-      for (const assetId of window.assetIds) {
-        const known = all.get(assetId) ?? { isOwned: false, windows: [] };
-        known.windows.push(window);
-        all.set(assetId, known);
-      }
+    refuseInvalidWindow(window);
+  }
+  if (typeof owned === 'number') {
+    if (!(Number.isInteger(owned) && owned >= 0)) {
+      throw new RangeError(`${owned} is not a number of units`);
+    }
+    return new Map();
+  }
+  const newRecord = (isOwned: boolean) => ({ isOwned, moves: [], visits: [], idles: [] });
+  const records = new Map<string, AssetRecord>(owned.map((assetId) => [assetId, newRecord(true)]));
+  for (const window of windows) {
+    for (const assetId of window.assetIds) {
+      const record = records.get(assetId) ?? newRecord(false);
+      addTo(record, window);
+      records.set(assetId, record);
     }
   }
-  return all;
+  return new Map(
+    [...records].map(([assetId, record]) => {
+      const starts = record.moves.map(({ start }) => start);
+      if (new Set(starts).size < starts.length) {
+        throw new RangeError(`${assetId} has two transfers at the same instant`);
+      }
+      return [assetId, partsOf(record, period)];
+    }),
+  );
 }
 
-/** When one asset is here and for rent, as 1, and when not, as 0. */
-function assetSteps({ isOwned, windows }: AssetWindows, period: RentalPeriod): UnitsForATime[] {
-  const instants = new Set([period.start]);
-  for (const { start, end } of windows) {
-    for (const instant of [start, end]) {
-      if (instant > period.start && instant < period.end) {
-        instants.add(instant);
-      }
+function addTo({ moves, visits, idles }: AssetRecord, window: StockWindow): void {
+  switch (effect[window.kind]) {
+    case 'arrives':
+    case 'leaves':
+      moves.push(window);
+      break;
+    case 'visits':
+      visits.push(window);
+      break;
+    case 'idles':
+      idles.push(window);
+      break;
+    case 'claims':
+      // It says nothing about where the asset is.
+      break;
+  }
+}
+
+/** An instant at which an asset comes or goes. */
+interface Change {
+  readonly at: number;
+  readonly isHere: boolean;
+  /** Whether it was here until then, if nothing earlier is known. */
+  readonly wasHere: boolean;
+  /** The transfer that took it away. */
+  readonly takenBy: StockWindow | null;
+}
+
+/** The earliest first. At the same instant, a transfer comes after a sub-rental and decides. */
+function changesOf({ isOwned, moves, visits }: AssetRecord): Change[] {
+  const changes = visits.map(
+    ({ start }): Change => ({ at: start, isHere: true, wasHere: isOwned, takenBy: null }),
+  );
+  for (const { end } of visits) {
+    // What belongs to the location stays, for example because it has bought the unit.
+    if (!(isOwned || visits.some((other) => contains(other, end)))) {
+      changes.push({ at: end, isHere: false, wasHere: true, takenBy: null });
     }
   }
-  const starts = [...instants].sort((a, b) => a - b);
+  for (const move of moves) {
+    const isHere = effect[move.kind] === 'arrives';
+    changes.push({ at: move.start, isHere, wasHere: !isHere, takenBy: isHere ? null : move });
+  }
+  return changes.sort((a, b) => a.at - b.at);
+}
+
+function partsOf(asset: AssetRecord, period: RentalPeriod): AssetPart[] {
+  const changes = changesOf(asset);
+  const instants = [
+    ...changes.map(({ at }) => at),
+    ...asset.idles.flatMap((w) => [w.start, w.end]),
+  ];
+  const starts = [
+    ...new Set([period.start, ...instants.filter((i) => i > period.start && i < period.end)]),
+  ].sort((a, b) => a - b);
   return starts.map((start, index) => {
-    const now = windows.filter((window) => window.start <= start && start < window.end);
-    const count = (what: string) => now.filter(({ kind }) => effect[kind] === what).length;
-    const isHere = (isOwned ? 1 : 0) + count('arrives') > count('leaves');
+    const last = changes.findLast(({ at }) => at <= start);
+    const isHere = last?.isHere ?? changes[0]?.wasHere ?? asset.isOwned;
+    const idles = asset.idles.filter((window) => contains(window, start));
+    const taken = last?.takenBy ? [last.takenBy] : [];
     return {
       start,
       end: starts[index + 1] ?? period.end,
-      units: isHere && count('idles') === 0 ? 1 : 0,
+      units: isHere && idles.length === 0 ? 1 : 0,
+      takenBy: isHere ? idles : taken,
     };
   });
 }
@@ -243,38 +318,63 @@ export function availabilityFor(
   rental: RentalPeriod,
   buffers: Buffers,
 ): Availability {
-  refuseInvalid(rental);
   const period = blockedWindow(rental, buffers);
-  const steps = stockSteps(stock, period);
-  const available = steps.reduce((least, { free }) => Math.min(least, free), Infinity);
-  const lowest = steps.filter(({ free }) => free === available);
+  const assets = assetsOf(stock, period);
+  const steps = stepsOf(stock, assets, period);
+  const available = lowestOf(steps);
+  const windows = stock.windows.filter((window) => overlaps(window, period));
+  const taken = takenOf(assets);
+  const here = new Set(
+    [...assets].filter(([, parts]) => parts.every(({ units }) => units === 1)).map(([id]) => id),
+  );
   return {
     available,
     lowest: withCauses(
-      lowest,
-      stock.windows.filter((window) => overlaps(window, period)),
+      steps.filter(({ free }) => free === available),
+      windows.filter((window) => !comes(window)),
+      (window, instant) =>
+        effect[window.kind] === 'claims' ||
+        nameless(window, stock) > 0 ||
+        (taken.get(window) ?? []).some((part) => contains(part, instant)),
     ),
-    freeAssets:
-      typeof stock.owned === 'number' ? null : freeAssets(stock.owned, stock.windows, period),
+    freeAssets: typeof stock.owned === 'number' ? null : unclaimed(here, windows),
   };
+}
+
+function lowestOf(steps: readonly StockStep[]): number {
+  return steps.reduce((least, { free }) => Math.min(least, free), Number.POSITIVE_INFINITY);
+}
+
+/** For each window, when it takes away a unit that has a name. */
+function takenOf(assets: Assets): Map<StockWindow, AssetPart[]> {
+  const taken = new Map<StockWindow, AssetPart[]>();
+  for (const part of [...assets.values()].flat()) {
+    for (const window of part.takenBy) {
+      const parts = taken.get(window) ?? [];
+      parts.push(part);
+      taken.set(window, parts);
+    }
+  }
+  return taken;
 }
 
 /**
  * Each step with everything that takes units away in it. Steps that follow each other with the same causes
  * are one.
  *
- * The time grows with the number of steps times the number of windows in the period. That is nothing for
- * a few days. For a period of 5,000 bookings that follow each other without a gap it is 60 to 90 ms, and
- * for 10,000 it is 190 to 410 ms (doc 06, follow-ups of M1).
+ * The time grows with the number of steps times the number of windows. For a period of 5,000 bookings
+ * that follow each other without a gap it is about 50 ms, and for 10,000 about 200 to 240 ms. Many
+ * windows of one asset cost the same way: 5,000 repairs of it in the period take 130 to 150 ms (doc 06,
+ * follow-ups of M1).
  */
 function withCauses(
   steps: readonly StockStep[],
   windows: readonly StockWindow[],
+  takes: (window: StockWindow, instant: number) => boolean,
 ): Availability['lowest'] {
-  const taking = windows.filter(({ kind }) => effect[kind] !== 'arrives');
   const parts: { start: number; end: number; causes: StockWindow[] }[] = [];
   for (const { start, end } of steps) {
-    const causes = taking.filter((window) => overlaps(window, { start, end }));
+    const causes = windows.filter((window) => contains(window, start) && takes(window, start));
     const last = parts.at(-1);
     if (last?.end === start && isSameList(last.causes, causes)) {
       last.end = end;
@@ -289,22 +389,10 @@ function isSameList(a: readonly StockWindow[], b: readonly StockWindow[]): boole
   return a.length === b.length && a.every((window, index) => window === b[index]);
 }
 
-function freeAssets(
-  owned: readonly string[],
-  windows: readonly StockWindow[],
-  period: RentalPeriod,
-): string[] {
-  const claimed = new Set(
-    windows
-      .filter((window) => effect[window.kind] === 'claims' && overlaps(window, period))
-      .flatMap(({ assetIds }) => assetIds),
-  );
-  return [...assetWindows(owned, windows, period)]
-    .filter(
-      ([assetId, asset]) =>
-        !claimed.has(assetId) && assetSteps(asset, period).every(({ units }) => units === 1),
-    )
-    .map(([assetId]) => assetId);
+function unclaimed(here: ReadonlySet<string>, windows: readonly StockWindow[]): string[] {
+  const claims = windows.filter(({ kind }) => effect[kind] === 'claims');
+  const claimed = new Set(claims.flatMap(({ assetIds }) => assetIds));
+  return [...here].filter((assetId) => !claimed.has(assetId));
 }
 
 function refuseInvalid({ start, end }: RentalPeriod): void {
@@ -314,13 +402,27 @@ function refuseInvalid({ start, end }: RentalPeriod): void {
 }
 
 /** Such a window would be passed over without a word, and the answer be too high. */
-function refuseInvalidWindow({ id, start, end, quantity, assetIds }: StockWindow): void {
+function refuseInvalidWindow(window: StockWindow): void {
+  const { id, kind, start, end, quantity, assetIds } = window;
   if (!(end >= start)) {
     throw new RangeError(`The window of ${id} ends before it starts`);
+  }
+  if (
+    (effect[kind] === 'arrives' || effect[kind] === 'leaves') &&
+    end !== Number.POSITIVE_INFINITY
+  ) {
+    throw new RangeError(`The transfer ${id} has an end. The way back is another transfer`);
   }
   if (!Number.isInteger(quantity) || quantity < Math.max(1, assetIds.length)) {
     throw new RangeError(`The window of ${id} has no valid number of units`);
   }
+  if (new Set(assetIds).size < assetIds.length) {
+    throw new RangeError(`The window of ${id} names an asset twice`);
+  }
+}
+
+function contains({ start, end }: RentalPeriod, instant: number): boolean {
+  return start <= instant && instant < end;
 }
 
 /** Two that only touch do not overlap, and one of no length overlaps nothing. */

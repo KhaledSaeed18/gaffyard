@@ -167,7 +167,7 @@ free(moment)      = units that belong to the location (not lost, sold or written
                   − reservations whose blocked window contains the moment
                   − units of transfers that have left
                   − units that are not for rent at that moment: in quarantine or repair,
-                    with an overdue mandatory inspection †, or inside a fixed kit
+                    or inside a fixed kit
 available(period) = the lowest free(moment) at any moment of the period
 ```
 
@@ -201,7 +201,7 @@ As `availability.ts` in `packages/domain` calculates it. Each row is a test. The
 | 1 unit, booked from Wed 12:00, with the same buffer | Mon 09:00 to Wed 10:00 | 0 † | Wed 12:00 to 14:00: the new rental needs its own buffer until 14:00 |
 | 2 units; one booking until Wed 10:00, the next from Wed 10:00 | All week | 1 | The whole time, first because of one and then of the other |
 | No unit; a transfer brings 2 on Wed 12:00 | All week | 0 | Until Wed 12:00, and no booking is the reason. From then on it is 2 |
-| 2 units; one leaves with a transfer, or goes into quarantine or repair, or its mandatory inspection is due †, on Wed 12:00 | All week | 1 | From Wed 12:00, because of that |
+| 2 units; one leaves with a transfer, or goes into quarantine or repair, on Wed 12:00 | All week | 1 | From Wed 12:00, because of that |
 | 1 unit, booked until Tue 17:00; a sub-rental covers this booking | All week | 1 | The whole time |
 | 2 units, one of them in quarantine | All week | 1 | The whole time, because of the quarantine |
 | 1 unit, booked all week; a sub-rental covers a second booking on Tue and Wed, whose buffers are 1 hour before and 4 after | All week | −1 † | In those buffers, if the sub-rental lasts only as long as the rental. It is 0 if it lasts as long as the rental with its buffers |
@@ -216,28 +216,38 @@ The number counts units and not certain ones. Which assets nobody has a claim on
 
 | 2 assets, A and B | Asked for | Available | Assets free all the time |
 |---|---|---|---|
-| A is allocated to a booking on Mon, B to one on Fri | All week | 1 | None, until staff give both bookings the same asset † |
-| A is in quarantine until Wed 09:00, B from Thu 09:00 | All week | 1 † | None, and staff cannot change that |
-| A is in repair from Tue 09:00, and its mandatory inspection has been due since Mon 09:00 | All week | 1 | B. Two reasons, and still one unit less |
-| A is in quarantine and in repair, both until further notice | All week | 1 | B, for the same reason |
+| A is allocated to a booking on Mon, B to one on Fri | All week | 1 | None, until staff give both bookings the same asset |
+| A comes with a transfer on Wed 09:00, B leaves with one on Thu 09:00 | All week | 1 † | None, and staff cannot change that |
+| A is in quarantine and in repair, both until further notice | All week | 1 | B. Two reasons, and still one unit less |
+| A is in repair and allocated to a booking for all week | All week | 0 | B, and the booking needs it in the place of A † |
 | A came back damaged on Wed 10:00 and is in quarantine. The buffer of its booking runs until 14:00 | From Wed 10:00 | 1 | B. The caller leaves the booking out, whose buffer would take B as well and give 0 |
+
+The last transfer of an asset before a moment says where it is, whatever the stock of the location lists:
+
+| One asset | Asked for | Available | Why |
+|---|---|---|---|
+| It came with a transfer on Mon 09:00, and leaves with another on Wed 09:00 | From Wed 09:00 | 0 | The transfer that takes it away |
+| It belongs to a supplier and is here from Tue 09:00 to Thu 09:00. On Wed 09:00 a transfer takes it to another location | Wed 09:00 to Thu 09:00 | 0 | The transfer. From Thu 09:00 on it is 0 because the sub-rental is over |
+| The house has bought it from the supplier, whose sub-rental ended on Wed 09:00 | From Wed 09:00 | 1 | What belongs to the location stays |
 
 **What the caller must ensure.** The functions see only the units and windows that they are given:
 
 - All of them are of one model at one location.
 - An order that is being changed is asked about without its own windows, and a quote that becomes an order without its hold.
-- A line of which some units are back is split. A unit that is cleared is left out, and not passed with a new end. A unit that goes into quarantine when it comes back is left out of its order from then on.
+- A line of which some units are back is split.
+- A quarantine and a repair are passed without an end. A unit that is cleared is left out. A unit that goes into one when it comes back is left out of its order from then on.
+- A transfer has no end either. The way back is another transfer. Two transfers of one asset at the same instant are refused.
 - A return that is late has the end that is expected now.
-- Units without a name are passed for one reason at a time. Bulk units that have arrived are either in the stock or in the window of their transfer. For assets with a name, the code sees to both.
+- Units without a name are passed for one reason at a time. Units that a transfer has brought or taken are either in the stock or in the window of the transfer, and the sub-rental of one that leaves early ends then. For assets with a name, the code sees to both.
 - The sub-rental for a booking lasts as long as the booking with its buffers.
 
 **† Open until the owner confirms.** The rules above do not settle these. The code does what is written here, provisionally:
 
 - A new booking needs units for its own buffers too, and not only for the rental.
-- "Available" is the count. Staff get a warning when fewer assets are free all the time than were asked for.
+- "Available" is the count of units, whichever they are. One booking may have to change units on the way.
+- An order whose asset is not for rent any more needs another unit in its place.
 - A transfer counts from its planned dispatch and its planned arrival, which the real times replace. On the way the units count nowhere. The record of a transfer needs these two fields.
 - A quarantine and a repair last until the asset is cleared. An expected date may be shown and does not count. The end of a sub-rental does count: its units are gone from that moment on.
-- An asset whose mandatory inspection is overdue does not count, from the day it is due until it has passed. The alternative is to keep counting it and only warn.
 - A sub-rental has to cover the buffers of its booking too. The alternative is that the units of a supplier need no buffer.
 - There is no total over all locations yet. It can be the sum of the results of the locations, or a number labelled "with a transfer", which counts all units as if they were in one place.
 - Lines that staff added to a confirmed order hold stock for the tenant's default length of a hold.

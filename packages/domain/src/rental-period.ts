@@ -113,5 +113,9 @@ export function blockedWindow(
   if (![beforeMinutes, afterMinutes].every((minutes) => minutes >= 0 && Number.isFinite(minutes))) {
     throw new RangeError('A buffer is a number of minutes');
   }
+  // Its buffers could hide such a rental: 01:00 to 00:00 would block 01:00 to 04:00.
+  if (!(end > start)) {
+    throw new RangeError('A rental period ends after its start');
+  }
   return { start: start - beforeMinutes * 60_000, end: end + afterMinutes * 60_000 };
 }
