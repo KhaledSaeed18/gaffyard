@@ -162,6 +162,33 @@ function boughtStory(next: Next, asset: string): Story {
   return story;
 }
 
+/**
+ * An asset that the house rented here, gave back, bought and then had sent here from somewhere else. The
+ * stock may list it from the start. That says who owns it, and not where it is.
+ */
+function boughtElsewhereStory(next: Next, asset: string): Story {
+  const story = emptyStory(asset, next(3) > 0);
+  const assetIds = [asset];
+  const start = next(60) - 20;
+  const end = start + 1 + next(20);
+  const arrives = end + next(20);
+  const leaves = next(2) === 0 ? arrives + 1 + next(20) : lastHour;
+  story.windows.push(
+    windowOf(`${asset} visit`, kind.subRental, start, end, { assetIds }),
+    windowOf(`${asset} in`, kind.transferIn, arrives, forever, { assetIds }),
+  );
+  if (leaves < lastHour) {
+    story.windows.push(windowOf(`${asset} out`, kind.transferOut, leaves, forever, { assetIds }));
+  }
+  for (const now of everyHour) {
+    const isHere = (now >= start && now < end) || (now >= arrives && now < leaves);
+    tell(story, now, isHere, now >= leaves ? `${asset} out` : '');
+  }
+  return story;
+}
+
+const supplierStories = [visitorStory, boughtStory, boughtElsewhereStory];
+
 function emptyStory(asset: string, isOwned: boolean): Story {
   return { asset, isOwned, isHere: new Map(), takenBy: new Map(), windows: [] };
 }
@@ -247,7 +274,7 @@ describe('against what happens hour by hour', () => {
         : [
             houseStory(next, 'a', next(2) === 0),
             houseStory(next, 'b', next(2) === 0),
-            next(2) === 0 ? visitorStory(next, 'c') : boughtStory(next, 'c'),
+            supplierStories[next(3)]?.(next, 'c') ?? visitorStory(next, 'c'),
           ];
       // `x` is an asset of which nothing is known but its name.
       const windows = [

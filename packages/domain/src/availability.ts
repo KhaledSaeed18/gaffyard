@@ -271,12 +271,18 @@ interface Change {
  */
 function changesOf({ isOwned, moves, visits: all }: AssetRecord): Change[] {
   const visits = all.filter(({ start, end }) => start < end);
+  const inOrder = [...moves].sort((a, b) => a.start - b.start);
+  /** What the stock lists is here without its sub-rental, but not while a transfer is still to bring it. */
+  const staysAt = (instant: number) => {
+    const next = inOrder.find(({ start }) => start >= instant);
+    return isOwned && !(next && effect[next.kind] === 'arrives');
+  };
   const changes = visits.map(
-    ({ start }): Change => ({ at: start, isHere: true, wasHere: isOwned, takenBy: null }),
+    ({ start }): Change => ({ at: start, isHere: true, wasHere: staysAt(start), takenBy: null }),
   );
   for (const { end } of visits) {
     // What belongs to the location stays, for example because it has bought the unit.
-    if (!(isOwned || visits.some((other) => contains(other, end)))) {
+    if (!(staysAt(end) || visits.some((other) => contains(other, end)))) {
       changes.push({ at: end, isHere: false, wasHere: true, takenBy: null });
     }
   }
@@ -285,7 +291,8 @@ function changesOf({ isOwned, moves, visits: all }: AssetRecord): Change[] {
     changes.push({ at: move.start, isHere, wasHere: !isHere, takenBy: isHere ? null : move });
   }
   changes.sort((a, b) => a.at - b.at);
-  let isHere = changes[0]?.wasHere;
+  // Before a departure that comes first, it was here.
+  let isHere = true;
   return changes.filter((change) => {
     // A transfer cannot take what is gone already, so it is not the reason. The end of a sub-rental is
     // one also for a unit that a transfer had taken before.

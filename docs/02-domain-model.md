@@ -220,16 +220,18 @@ The number counts units and not certain ones. Which assets nobody has a claim on
 | A comes with a transfer on Wed 09:00, B leaves with one on Thu 09:00 | All week | 1 † | None, and staff cannot change that |
 | A is in quarantine and in repair, both until further notice | All week | 1 | B. Two reasons, and still one unit less |
 | A is in repair and allocated to a booking for all week | All week | 0 | B, and the booking needs it in the place of A † |
-| A came back damaged on Wed 10:00 and is in quarantine. The buffer of its booking runs until 14:00 | From Wed 10:00 | 1 | B. The caller leaves the booking out, whose buffer would take B as well and give 0 |
+| A came back damaged on Wed 10:00 and is in quarantine. The buffer of its booking runs until 14:00 | From Wed 10:00 | 1 | B. The caller leaves the booking out †, whose buffer would take B as well and give 0 |
 
-The last transfer of an asset before a moment says where it is, whatever the stock of the location lists:
+The transfers of an asset say where it is, whatever the stock of the location lists. The last one before a moment brought it or took it away. Before the first one, an asset that arrives was not here, and one that leaves was. There is one exception, for an asset with a sub-rental that has ended after its last transfer, or without one: here the stock counts. If the stock lists the asset, the house has bought it, and it stays. But if the next transfer brings it, it is somewhere else until then.
 
 | One asset | Asked for | Available | Why |
 |---|---|---|---|
 | It came with a transfer on Mon 09:00, and leaves with another on Wed 09:00 | From Wed 09:00 | 0 | The transfer that takes it away |
 | It belongs to a supplier and is here from Tue 09:00 to Thu 09:00. On Wed 09:00 a transfer takes it to another location | Wed 09:00 to Thu 09:00 | 0 | The transfer. From Thu 09:00 on it is 0 because the sub-rental is over |
 | The house has bought it from the supplier, whose sub-rental ended on Wed 09:00 | From Wed 09:00 | 1 | What belongs to the location stays |
-| A sub-rental of it ended on Tue 09:00, and a transfer brings it at that instant or later | From Thu 09:00 | 1 | A unit that arrives after its sub-rental is one that the house has bought |
+| It left with a transfer on Mon 09:00, and was here again as a sub-rental from Tue 09:00 to Wed 09:00. The stock lists it | From Wed 09:00 | 1 | The house has bought it during the second sub-rental. If the stock does not list it, it is 0 |
+| A sub-rental of it ended on Tue 09:00, and a transfer brings it at that instant or later | From Thu 09:00 | 1 † | A unit that arrives when its sub-rental ends, or after it, is one that the house has bought |
+| A sub-rental of it ended on Tue 09:00, and a transfer brings it on Wed 09:00 | Tue 09:00 to Wed 09:00 | 0 | It has not arrived yet, whether the stock lists it already or not |
 | A sub-rental of it ended on Tue 09:00, and a transfer out of here follows on Wed 09:00 | From Thu 09:00 | 0 | The sub-rental is over. The transfer took nothing away |
 
 A unit of a supplier that moves to a second location is a sub-rental there too. It is sub-rented from Tue 09:00 to Thu 09:00 and arrives on Wed 09:00:
@@ -257,6 +259,8 @@ A unit of a supplier that moves to a second location is a sub-rental there too. 
 - A new booking needs units for its own buffers too, and not only for the rental.
 - "Available" is the count of units, whichever they are. One booking may have to change units on the way.
 - An order whose asset is not for rent any more needs another unit in its place.
+- A unit that goes into quarantine when it comes back is left out of its order, so the buffer of that order lapses.
+- A unit that arrives with a transfer when its sub-rental ends, or after it, has been bought by the house.
 - A transfer counts from its planned dispatch and its planned arrival, which the real times replace. On the way the units count nowhere. The record of a transfer needs these two fields.
 - A quarantine and a repair last until the asset is cleared. An expected date may be shown and does not count. The end of a sub-rental does count: its units are gone from that moment on.
 - A sub-rental has to cover the buffers of its booking too. The alternative is that the units of a supplier need no buffer.

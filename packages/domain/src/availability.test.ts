@@ -527,9 +527,69 @@ describe('assets of serialised stock', () => {
         freeAssets: ['a'],
       });
     }
+    // Until it arrives, it is not here, whether the stock lists it already or not.
+    const comes = moveOf('comes', kind.transferIn, 'Wed 09:00', 'a');
+    const between = from('Tue 09:00', 'Wed 09:00');
+    for (const owned of [[], ['a']]) {
+      expect(assetsFor(owned, [visit, comes], between)).toMatchObject({
+        available: 0,
+        freeAssets: [],
+        lowest: [{ ...between, causes: [] }],
+      });
+      expect(assetsFor(owned, [visit, comes], asked).freeAssets).toEqual(['a']);
+    }
     // One that arrives earlier is still that of the supplier.
-    const comes = moveOf('comes', kind.transferIn, 'Mon 17:00', 'a');
-    expect(assetsFor([], [visit, comes], asked).available).toBe(0);
+    const early = moveOf('early', kind.transferIn, 'Mon 17:00', 'a');
+    expect(assetsFor([], [visit, early], asked).available).toBe(0);
+  });
+
+  it('is not here before the transfer that brings it, whatever its old sub-rental and the stock say', () => {
+    const availableAt = (owned: string[], windows: StockWindow[], period: RentalPeriod) => {
+      const { available, freeAssets } = assetsFor(owned, windows, period);
+      expect(freeAssets).toHaveLength(available);
+      return available;
+    };
+    const visit = windowOf('visit', kind.subRental, from('Tue 09:00', 'Wed 09:00'), {
+      assetIds: ['a'],
+    });
+    const comes = moveOf('comes', kind.transferIn, 'Thu 09:00', 'a');
+    const periods = [
+      from('Mon 09:00', 'Tue 09:00'),
+      from('Tue 09:00', 'Wed 09:00'),
+      from('Wed 09:00', 'Thu 09:00'),
+      from('Thu 09:00', 'Fri 09:00'),
+    ];
+    for (const owned of [[], ['a']]) {
+      const onEachDay = (windows: StockWindow[]) =>
+        periods.map((period) => availableAt(owned, windows, period));
+      expect(onEachDay([visit, comes])).toEqual([0, 1, 0, 1]);
+      expect(onEachDay([comes])).toEqual([0, 0, 0, 1]);
+      // The order of the records says nothing, and only the next transfer counts.
+      const leaves = moveOf('leaves', kind.transferOut, 'Fri 09:00', 'a');
+      expect(onEachDay([leaves, comes, visit])).toEqual([0, 1, 0, 1]);
+    }
+    // The next one takes it away, so it is here until then.
+    const leaves = moveOf('leaves', kind.transferOut, 'Thu 09:00', 'a');
+    const back = moveOf('back', kind.transferIn, 'Fri 09:00', 'a');
+    expect(periods.map((period) => availableAt(['a'], [back, leaves, visit], period))).toEqual([
+      1, 1, 1, 0,
+    ]);
+    // It arrives in the moment in which its sub-rental begins.
+    const atOnce = moveOf('at once', kind.transferIn, 'Tue 09:00', 'a');
+    expect(availableAt(['a'], [visit, atOnce], from('Mon 09:00', 'Tue 09:00'))).toBe(0);
+  });
+
+  it('stays after a sub-rental when the stock lists it, also when it had left before', () => {
+    const left = moveOf('left', kind.transferOut, 'Mon 09:00', 'a');
+    const again = windowOf('again', kind.subRental, from('Tue 09:00', 'Wed 09:00'), {
+      assetIds: ['a'],
+    });
+    const asked = from('Wed 09:00', 'Fri 17:00');
+    expect(assetsFor(['a'], [left, again], asked).freeAssets).toEqual(['a']);
+    expect(assetsFor([], [left, again], asked).freeAssets).toEqual([]);
+    // That a transfer once brought it says nothing about the time after the sub-rental.
+    const came = moveOf('came', kind.transferIn, 'Mon 08:00', 'a');
+    expect(assetsFor(['a'], [came, left, again], asked).freeAssets).toEqual(['a']);
   });
 
   it('has a unit of a supplier at a second location only from its arrival to its end', () => {
