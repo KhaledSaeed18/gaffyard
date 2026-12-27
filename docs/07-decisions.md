@@ -1572,6 +1572,33 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
   The slice adds 3 to 8%. The portal has the least room: a slow computer of CI brings it to two thirds of the limit.
 
+### DEC-57 — Working rules for M1
+
+**Date.** 2026-12-27
+
+**Context.** M1 is contracts, business rules and handlers, with no screens. Much of such a change is tests and seed data: Locations has 384 lines of contract, rules and handler, and about 770 of tests and seed data. And each change of `packages/contracts` or `packages/domain` makes the build, the end-to-end tests and all pictures run again, although nothing on a screen changes.
+
+**Decision.** By the tech lead, for M1 only:
+
+- **The size target of rule G3 counts without tests and seed data** for the work on domain, contracts and mock API. 400 lines stay a target, and a pull request that is larger states its reason.
+- **The author of a pull request that changes only `packages/contracts`, `packages/domain`, `packages/mock-api` and message catalogues may run fewer gates locally** in place of the whole `pnpm check`:
+
+  ```
+  NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight pnpm exec turbo run typecheck lint suppressions repository depcruise knip plain-node
+  pnpm --filter @gaffyard/contracts --filter @gaffyard/domain --filter @gaffyard/mock-api test
+  pnpm --filter @gaffyard/web exec vitest run src/shared/i18n
+  ```
+
+  The last one is for a change of the message catalogues. Documentation may be in the same pull request.
+
+**Consequences.**
+
+- No check is removed. CI runs all of them and stays the gate, and a reviewer runs the whole `pnpm check`.
+- An author can learn from CI, and not before, that a change breaks an end-to-end test or a budget.
+- The tests must be started in each package, as above. `vitest run --coverage --project unit:domain` from the root finds no file to measure and passes without the coverage gate (Vitest 5.1.2).
+
+**Evidence.** The commands above, run for the first pull request of M1. `pnpm check` and `ci.yml` are unchanged.
+
 ## 6. Spike results (M0)
 
 Two spikes ran on 2026-12-25 on macOS with Node 24.15.0 and headless Chromium. The core spike was then verified by an independent re-run; where the report and the verification disagree, the verification is used.

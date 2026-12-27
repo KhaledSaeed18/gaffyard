@@ -138,9 +138,9 @@ Never raise a threshold to get a picture through (DEC-50). When a check fails, t
 |---|---|
 | G1 | Trunk-based: short-lived branches, squash merge, `main` always deployable. |
 | G2 | Conventional Commits; the PR title is the squash commit message. |
-| G3 | One concern per PR, target under 400 changed lines excluding generated files and snapshots. |
+| G3 | One concern per PR, target under 400 changed lines excluding generated files and snapshots. For the domain, contract and mock work of M1, tests and seed data do not count either. A larger PR states its reason (DEC-57). |
 | G4 | Every PR fills the template: what and why, screenshots in both modes and both directions for UI, test evidence, the checklist from section 8. |
-| G5 | CI is the gate. No merge with a failing or skipped check; no disabling a rule inline (rule T9), and no skipped, focused or expected-to-fail test. |
+| G5 | CI is the gate, and it runs every check. For a PR that changes only `packages/contracts`, `packages/domain`, `packages/mock-api` and message catalogues, the author may run fewer of them locally in M1 (DEC-57). No merge with a failing or skipped check; no disabling a rule inline (rule T9), and no skipped, focused or expected-to-fail test. |
 | G6 | Dependencies are added deliberately: state why an existing dependency or Astryx itself does not cover the need. `@astryxdesign/*` versions move together, and every version is exact: `package.json` files contain only `catalog:` and `workspace:*`. |
 | G7 | Secrets never enter the repository or client bundles. Environment variables are validated at startup by a schema. |
 
