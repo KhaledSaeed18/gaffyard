@@ -3,5 +3,5 @@
 import { AreaError, type ErrorPageProps } from '@/shared/shell/area-error';
 
 export default function AuthError(props: ErrorPageProps) {
-  return <AreaError {...props} />;
+  return <AreaError {...props} isCompact />;
 }

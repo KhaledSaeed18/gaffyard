@@ -104,6 +104,8 @@ it('can be used again when the browser shows the page that it had kept', async (
   await button.click();
   await vi.waitFor(() => expect(window.location.hash).toBe('#next'));
   window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+  // React has had the time to show a change, if there was one.
+  await new Promise((resolve) => setTimeout(resolve, 200));
   await expect.element(button).toHaveAttribute('aria-busy', 'true');
   window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
   // Well before the ten seconds after which it can be used in any case.
