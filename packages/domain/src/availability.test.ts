@@ -360,6 +360,7 @@ describe('reservedWindows', () => {
         quantity: 3,
         assetIds: ['a'],
         handedOver: [],
+        isOut: false,
         ...from('Thu 08:00', 'Fri 19:00'),
       },
     ]);

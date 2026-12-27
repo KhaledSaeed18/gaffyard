@@ -10,7 +10,7 @@ import { type Buffers, blockedWindow, type RentalPeriod } from './rental-period.
  *   order without its hold.
  * - A line of which some units are back is split.
  * - A quarantine and a repair are passed without an end. A unit that is cleared is left out.
- * - A return that is late has the end that is expected now, not the one that was agreed.
+ * - An order whose units are with the customer is passed to `reservedWindows` as out, until they are back.
  * - Assets that a customer has got are in `handedOver` of their order, also when they are back at the end
  *   of the rental. One that came back and has to be replaced is taken out of it, and so is one that has
  *   gone out again, with another order or in another line of the same one.
@@ -82,10 +82,12 @@ export interface StockWindow extends RentalPeriod {
    * is not for rent any more, it is missing once. For any other, the claim needs a unit in its place.
    */
   readonly handedOver?: readonly string[];
+  /** Of an order: all of its units are with the customer now. A line that is partly out is split. */
+  readonly isOut?: boolean;
 }
 
 /** A customer's claim on stock. It is no `StockWindow`: its buffers and its expiry still count. */
-export type Reservation = Pick<StockWindow, 'id' | 'quantity' | 'assetIds' | 'handedOver'> & {
+export type Reservation = Omit<StockWindow, 'kind' | 'start' | 'end'> & {
   readonly rental: RentalPeriod;
 } & (
     | { readonly kind: 'order'; readonly expiresAt?: never }
@@ -109,14 +111,26 @@ export function reservedWindows(
       }
       return now < expiresAt;
     })
-    .map(({ id, kind, quantity, assetIds, handedOver = [], rental }) => ({
+    .map(({ id, kind, quantity, assetIds, handedOver = [], isOut = false, rental }) => ({
       id,
       kind,
       quantity,
       assetIds,
       handedOver,
-      ...blockedWindow(rental, buffers),
+      isOut,
+      ...(isOut ? blockedWhileOut(rental, buffers, now) : blockedWindow(rental, buffers)),
     }));
+}
+
+/** Until now plus the buffer, or later as agreed (doc 02, section 4, rule 4). */
+export function blockedWhileOut(
+  { start, end }: RentalPeriod,
+  buffers: Buffers,
+  now: number,
+): RentalPeriod {
+  const window = blockedWindow({ start, end: Math.max(end, now) }, buffers);
+  // What is out at this moment is not here at this moment, also without a buffer.
+  return { start: window.start, end: Math.max(window.end, now + 1) };
 }
 
 export interface Stock {
@@ -194,6 +208,10 @@ function addUp(all: readonly UnitsForATime[], period: RentalPeriod): StockStep[]
   }
   steps.push({ start, end: period.end, free });
   return steps;
+}
+
+export function isClaim({ kind }: StockWindow): boolean {
+  return effect[kind] === 'claims';
 }
 
 function comes({ kind }: StockWindow): boolean {
@@ -547,6 +565,6 @@ function isAt(instant: number): (period: RentalPeriod) => boolean {
 }
 
 /** Two that only touch do not overlap, and one of no length overlaps nothing. */
-function overlaps(a: RentalPeriod, b: RentalPeriod): boolean {
+export function overlaps(a: RentalPeriod, b: RentalPeriod): boolean {
   return a.start < a.end && a.start < b.end && b.start < a.end;
 }

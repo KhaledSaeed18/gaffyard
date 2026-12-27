@@ -262,7 +262,7 @@ A unit of a supplier that moves to a second location is a sub-rental there too. 
 - Assets that a customer has got are named as handed over, also when they are back at the end of the rental. The order needs no other in their place, so one that is not for rent any more is missing once. If an asset is not named, the code takes two units away: too few are offered, never too many.
 - An asset that came back and has to be replaced is no longer named as handed over. Neither is one that has gone out again, with another order or in another line of the same one, for example when a unit that came back early goes out as the replacement. Two orders or lines that have the same asset at once are refused, where both touch the period asked about.
 - A transfer has no end either. The way back is another transfer. Two transfers of one asset at the same instant are refused.
-- A return that is late has the end that is expected now.
+- An order whose units are with the customer is passed as out, until they are back. Only then does the code know that a return is late.
 - Units without a name are passed for one reason at a time. One that a customer has, or that came back damaged, is not passed as overdue or in quarantine while its order still counts it. Units that a transfer has brought or taken are either in the stock or in the window of the transfer, and the sub-rental of one that leaves early ends then. For assets with a name, the code sees to both.
 - A unit of a supplier that moves to another location is passed there as a sub-rental from its arrival to its end, and not as a transfer. One that would arrive at the end or later is not passed.
 - The stock lists a unit of a supplier only when the house owns it. One whose first hire is still to come is not listed. If it is listed, and a transfer takes it away during that hire, it counts as here before the hire too, and is offered although it has never been here.
@@ -369,6 +369,41 @@ Now the days change. The house has 1 lens. Others have booked it on days 1 and 2
 - A default or optional accessory that is short does not refuse its line. Lines come first, and such accessories get what is left.
 - Two lines that share a short model are both refused. The code does not choose between them.
 - A quote without a hold can be accepted when the stock is gone. Recommended: under *prevent* no order is created, staff are told, and a new revision is offered.
+
+### Late returns: worked examples
+
+As `late-return.ts` in `packages/domain` calculates it (rule 4). Each row is a test. While units are out, their order blocks them until now plus the buffer, or until the agreed end plus the buffer if that is later. An order for 1 unit is due back on Mon 10:00, and the buffer after a rental is 4 hours:
+
+| Now, and the unit is still out | Late | Blocked until |
+|---|---|---|
+| Mon 09:00 | No | Mon 14:00 |
+| Mon 10:00 | No †: it is late from the next moment on | Mon 14:00 |
+| Mon 15:00 | Yes | Mon 19:00 |
+| Mon 15:00, with no buffer | Yes | Just after Mon 15:00: what is out now is not here now |
+
+What a late unit collides with. The order is the same, and it is Mon 15:00 unless the row says otherwise:
+
+| Stock | Other bookings | Collides with |
+|---|---|---|
+| 1 unit | One from Mon 19:00 | Nothing: the unit can be back and ready by then |
+| 1 unit, and it is Mon 15:01 | One from Mon 19:00 | That booking, from 19:00, 1 short |
+| 1 unit, no buffer | One from Mon 15:00 | That booking, from 15:00, 1 short |
+| 2 units | One from Mon 18:00 | Nothing: the other unit is free |
+| 2 units | One from Mon 17:00, one from Mon 18:00 | Both, from 18:00, 1 short. The code does not choose between them † |
+| 1 unit | One from Mon 17:00, one from Mon 18:00 | Both, the first from 17:00. At the worst moment 2 are short |
+| 3 units; 3 were rented and 1 is back and ready | One for 2 units from Mon 18:00 | That booking, 1 short |
+| 1 unit, and it is Wed 15:00 | One on Tue, one from Tue 09:00 to Thu 17:00 | The second one, from now on: its customer is waiting. What is over is not listed |
+| 1 unit, and it is Mon 12:30 | One from Mon 08:00 to 09:30, which never got the unit | Nothing: both were promised the unit, and that is no matter of a late return |
+| Assets A and B, A is late | One from Mon 18:00 that is allocated to A | No shortage, but that booking needs another asset |
+| Assets A and B, A is late, and its mandatory inspection became overdue on Mon 12:00 | One from Mon 18:00 | Nothing: A is missing once, and B is free |
+
+**† Open until the owner confirms:**
+
+- A return at the agreed time is not late.
+- The rule says "now plus buffer". So a time that the customer promises on the phone changes nothing. The alternative is to block the units until the promised time plus the buffer, when that is later.
+- A hold and lines that the customer has not accepted yet are listed like orders.
+- When several bookings share the shortage, all of them are listed. Staff decide who gets the units.
+- An order that is out counts until its units are back, also when that takes weeks. When a unit counts as lost is a separate question (doc 02, section 6).
 
 ### Rental periods: worked examples
 
