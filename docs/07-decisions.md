@@ -559,7 +559,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 - `dangerouslySetInnerHTML` is allowed in `shared/theme/inline-script.tsx` and nowhere else. It is the one inline script of the project. Its text is a constant in that file, without any data of a tenant or a visitor, and the component takes no props, so it cannot run other code.
 - The other usual ways to add a script or HTML are rejected by lint: the `script` element, `next/script`, an assignment to `innerHTML` or `outerHTML`, and `insertAdjacentHTML`. Doc 05 section 11 lists what stays possible.
-- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else (DEC-58 adds a second file), neither to write nor to read, and the browser's `cookieStore` is not allowed at all. A variable of that name is, because the docs of Next.js use it for the result of `cookies()`. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
+- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else (DEC-59 adds a second file), neither to write nor to read, and the browser's `cookieStore` is not allowed at all. A variable of that name is, because the docs of Next.js use it for the result of `cookies()`. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
 - The cookie `gy-mode` holds `light`, `dark` or `system`. "System" is stored too, because the default mode of a tenant can be another one. The demo tenant Sahra has the default mode dark, so that the tests cover this.
 - Where a browser refuses access to cookies, as in a sandboxed frame, the page shows the default mode and a choice lasts until the page is loaded again. There, every access to `document.cookie` throws, and an error in the root layout replaces the page with `global-error.tsx`. So the functions of that file and the inline script catch it.
 - The `color-scheme` of `<html>` is a StyleX rule with an attribute selector, given to the element with `{...stylex.props(…)}`, as `<body>` has its colours. Rule U5 forbids the props `className` and `style` that somebody writes, not StyleX.
@@ -1619,7 +1619,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
 **Evidence.** `packages/domain/src/zoned-time.test.ts` and `rental-period.test.ts`, also run under several zones of the machine. For the limit: `process.versions.tz` and `Intl.DateTimeFormat` in Node.js 24.15.0, compared with `date` under the zone data 2026f of macOS.
 
-### DEC-58 — The mock session and the pages for signing in
+### DEC-59 — The mock session and the pages for signing in
 
 **Date.** 2026-12-27
 

@@ -1,4 +1,4 @@
-// DEC-35, DEC-58. `noDocumentCookie` covers only an assignment. Reading throws where the browser refuses cookies,
+// DEC-35, DEC-59. `noDocumentCookie` covers only an assignment. Reading throws where the browser refuses cookies,
 // as in a sandboxed frame, and an error above the pages takes all of them down.
 engine biome(1.0)
 language js(typescript, jsx)
@@ -14,5 +14,5 @@ or {
   }
 } where {
   $document <: r"^(?:(?:globalThis|window|self)\.)?document$",
-  register_diagnostic(span=$name, message="[no-document-cookie] Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts read and write a cookie, because the browser may refuse it (DEC-35, DEC-58).", severity="error")
+  register_diagnostic(span=$name, message="[no-document-cookie] Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts read and write a cookie, because the browser may refuse it (DEC-35, DEC-59).", severity="error")
 }

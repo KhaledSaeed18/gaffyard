@@ -18,7 +18,7 @@ const workspace: Budget = {
     ar: { js: 441_000, css, font: font.ar },
   },
 };
-// The pages around signing in have a frame without a navigation (DEC-58).
+// The pages around signing in have a frame without a navigation (DEC-59).
 const signIn: Budget = {
   byLanguage: {
     en: { js: 319_000, css, font: font.en },

@@ -1,7 +1,7 @@
 import { demoSession, demoUserCookie, readDemoUser, sessionSeconds } from './demo-user';
 
 /*
- * The second file that may use `document.cookie` (DEC-58). The cookie is not `HttpOnly`, because the mock
+ * The second file that may use `document.cookie` (DEC-59). The cookie is not `HttpOnly`, because the mock
  * API runs in the page and has to read it there. Where cookies are not available, as in a sandboxed
  * frame, `document.cookie` throws.
  */

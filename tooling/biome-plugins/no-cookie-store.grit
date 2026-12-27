@@ -15,5 +15,5 @@ or {
   }
 } where {
   $global <: r"^(?:globalThis|window|self)$",
-  register_diagnostic(span=$name, message="[no-cookie-store] Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts write a cookie (DEC-35, DEC-58).", severity="error")
+  register_diagnostic(span=$name, message="[no-cookie-store] Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts write a cookie (DEC-35, DEC-59).", severity="error")
 }

@@ -143,7 +143,7 @@ test('requests for old stylesheet names store nothing', async ({ request }) => {
   expect(await traces()).toEqual(before);
 });
 
-/** Were one of them to read the session, it would belong to one visitor and be rendered for each (DEC-58). */
+/** Were one of them to read the session, it would belong to one visitor and be rendered for each (DEC-59). */
 test('a public page is prerendered, and the same with and without a session', async ({
   request,
 }) => {

@@ -284,6 +284,6 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 | `apps/web/src/app/[tenant]/[locale]/layout.tsx` | Stylesheet imports | Imports `globals.css` |
 | `apps/web/src/shared/theme/inline-script.tsx` | `dangerouslySetInnerHTML`, restricted elements | The one inline script (DEC-35) |
 | `apps/web/src/shared/theme/color-mode-cookie.ts` | `document.cookie` | Stores the colour mode (DEC-35) |
-| `apps/web/src/shared/auth/mock/demo-user-cookie.ts` | `document.cookie` | Stores the demo user until M8 (DEC-58) |
+| `apps/web/src/shared/auth/mock/demo-user-cookie.ts` | `document.cookie` | Stores the demo user until M8 (DEC-59) |
 | `apps/web/src/features/*/index.ts` | Barrel files | The public entry of a feature (A8) |
 | Everything outside `apps/web/src` and `packages/ui` | Elements, inline styles, style props, `fetch` and `Intl` as bare names | No UI there; `contracts` and `domain` have no `fetch` type |

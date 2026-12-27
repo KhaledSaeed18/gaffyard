@@ -74,7 +74,7 @@ Every page starts from `astryx build "<what the page is for>"` and `astryx templ
 | `login-split` | Customer sign-in and sign-up |
 | `login-sso` | Staff sign-in for tenants with single sign-on |
 | `login-card` | Invite acceptance, password reset, re-authentication |
-| `login` | The demo's sign-in page and its frame (DEC-58); platform console sign-in (deferred to M8 with that console) |
+| `login` | The demo's sign-in page and its frame (DEC-59); platform console sign-in (deferred to M8 with that console) |
 | `blank` | Base for fully custom screens (availability planner) |
 
 ### Storefront

@@ -239,7 +239,7 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "cookieStore": "Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts write a cookie (DEC-35, DEC-58).",
+                  "cookieStore": "Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts write a cookie (DEC-35, DEC-59).",
                   "fetch": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
                   "XMLHttpRequest": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
                   "Intl": "Format numbers, money and dates with the shared formatters (rule I2)."
@@ -259,7 +259,7 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "cookieStore": "Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts write a cookie (DEC-35, DEC-58).",
+                  "cookieStore": "Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts write a cookie (DEC-35, DEC-59).",
                   "Intl": "Format numbers, money and dates with the shared formatters (rule I2)."
                 }
               }
@@ -277,7 +277,7 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "cookieStore": "Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts write a cookie (DEC-35, DEC-58).",
+                  "cookieStore": "Only shared/theme/color-mode-cookie.ts and shared/auth/mock/demo-user-cookie.ts write a cookie (DEC-35, DEC-59).",
                   "fetch": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2).",
                   "XMLHttpRequest": "Only the API client calls the network. Use a query or mutation in features/*/api (rule D2)."
                 }
