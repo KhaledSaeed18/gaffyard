@@ -663,9 +663,9 @@ describe('assets of serialised stock', () => {
   });
 
   it('has an answer for very many assets and windows', () => {
-    const owned = Array.from({ length: 2_000 }, (_, index) => `a${index}`);
+    const owned = Array.from({ length: 5_000 }, (_, index) => `a${index}`);
     const windows = owned.flatMap((assetId) =>
-      Array.from({ length: 50 }, (_, index) =>
+      Array.from({ length: 15 }, (_, index) =>
         windowOf(
           `${assetId} ${index}`,
           kind.repair,
@@ -674,8 +674,8 @@ describe('assets of serialised stock', () => {
         ),
       ),
     );
-    const steps = stockSteps({ owned, windows }, { start: 0, end: 500 });
-    expect(steps.map(({ free }) => free).slice(0, 3)).toEqual([0, 2_000, 0]);
+    const steps = stockSteps({ owned, windows }, { start: 0, end: 150 });
+    expect(steps.map(({ free }) => free).slice(0, 3)).toEqual([0, 5_000, 0]);
   });
 
   it('counts the assets with a name and the units without one', () => {

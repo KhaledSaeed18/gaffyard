@@ -233,10 +233,13 @@ function sum(windows: readonly StockWindow[], units: (window: StockWindow) => nu
 }
 
 describe('against what happens hour by hour', () => {
-  it('gives the same number, moments, causes and assets in 2,000 cases', () => {
-    const next = generator(20_261_227);
+  // Four times 500 cases, because a slow machine needs seconds for 2,000.
+  const seeds = [20_261_227, 20_261_228, 20_261_229, 20_261_231];
+
+  it.each(seeds)('tells the same story as 500 cases from %d', (seed) => {
+    const next = generator(seed);
     let withSeveralMoves = 0;
-    for (let run = 0; run < 2_000; run += 1) {
+    for (let run = 0; run < 500; run += 1) {
       const isBulk = run % 4 === 0;
       const bulk = isBulk ? next(6) : 0;
       const stories = isBulk
@@ -293,27 +296,36 @@ describe('against what happens hour by hour', () => {
       const label = `run ${run}`;
       const answer = availabilityFor({ owned, windows }, rental, buffers);
       const steps = stockSteps({ owned, windows }, period);
-      expect(answer.available, label).toBe(least);
-      expect(answer.freeAssets?.toSorted() ?? null, label).toEqual(
-        isBulk ? null : unclaimed.map(({ asset }) => asset),
-      );
       for (const [index, part] of answer.lowest.entries()) {
         const before = answer.lowest[index - 1];
         if (before?.end === part.start) {
           expect(before.causes, label).not.toEqual(part.causes);
         }
       }
-      for (const { now, free, causes } of hours) {
-        const isNow = (part: RentalPeriod) => covers(part, now);
-        expect(steps.filter(isNow), label).toMatchObject([{ free }]);
-        expect(
-          answer.lowest.filter(isNow).map((part) => part.causes.map(({ id }) => id)),
-          label,
-        ).toEqual(free === least ? [causes] : []);
-      }
+      // All hours in one comparison: one for each hour takes most of the time of the test.
+      const given = {
+        available: answer.available,
+        freeAssets: answer.freeAssets?.toSorted() ?? null,
+        hours: asked.map((now) => ({
+          now,
+          free: steps.filter((step) => covers(step, now)).map(({ free }) => free),
+          causes: answer.lowest
+            .filter((part) => covers(part, now))
+            .map((part) => part.causes.map(({ id }) => id)),
+        })),
+      };
+      expect(given, label).toEqual({
+        available: least,
+        freeAssets: isBulk ? null : unclaimed.map(({ asset }) => asset),
+        hours: hours.map(({ now, free, causes }) => ({
+          now,
+          free: [free],
+          causes: free === least ? [causes] : [],
+        })),
+      });
       withSeveralMoves += stories.some((story) => story.windows.length > 2) ? 1 : 0;
     }
-    expect(withSeveralMoves).toBeGreaterThan(500);
+    expect(withSeveralMoves).toBeGreaterThan(125);
   });
 
   it('gives the same number for the same units without their names, in 2,000 cases', () => {
