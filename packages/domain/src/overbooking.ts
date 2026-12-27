@@ -55,13 +55,8 @@ interface LineDecision extends Decision {
 
 interface OrderToDecide {
   readonly lines: readonly Pick<DemandLine, 'id'>[];
-  /** Those of `availabilityOfLines` for all lines together. */
+  /** Those of `availabilityOfLines` for all lines together, and for a change with the order before it. */
   readonly answers: readonly ItemAnswer[];
-  /**
-   * The same for the order as it was before a change: its lines and its rental then, and the stock of
-   * now without the order. Empty for a new order.
-   */
-  readonly answersBefore: readonly ItemAnswer[];
   readonly policy: OverbookingPolicy;
   /**
    * By how many units an item may be overbooked at most, under either policy. An item without a limit
@@ -74,14 +69,12 @@ interface OrderToDecide {
 export function decideLines({
   lines,
   answers,
-  answersBefore,
   policy,
   shortageLimits,
 }: OrderToDecide): LineDecision[] {
   const items = answers.map(
     (answer): ItemToDecide => ({
       answer,
-      before: answersBefore.find(({ itemId }) => itemId === answer.itemId),
       limit: limitOf(answer.itemId, policy, shortageLimits),
     }),
   );
@@ -112,7 +105,6 @@ function limitOf(
 
 interface ItemToDecide {
   readonly answer: ItemAnswer;
-  readonly before: ItemAnswer | undefined;
   readonly limit: number;
 }
 
@@ -129,25 +121,17 @@ function decisionsFor(
 function decideItem(
   lineId: string,
   isRemovable: boolean,
-  { answer, before, limit }: ItemToDecide,
+  { answer, limit }: ItemToDecide,
 ): Decision {
-  const { itemId, availability } = answer;
-  // An accessory that can go never takes a unit from what a line cannot do without.
-  const needs = answer.needs.filter((need) => isRemovable || !need.isRemovable);
-  // What others in the order now need more is no matter of a line that needs no more than before.
-  const grows = unitsFor(lineId, isRemovable, answer) > unitsFor(lineId, isRemovable, before);
-  const quantity = needs
-    .map((need) =>
-      grows
-        ? need.quantity
-        : Math.min(need.quantity, unitsFor(need.lineId, need.isRemovable, before)),
-    )
-    .reduce((sum, units) => sum + units, 0);
-
+  const { itemId, availability, before } = answer;
+  const quantity = unitsToCount(lineId, isRemovable, answer);
   const missing = quantity - availability.available;
   if (missing > 0) {
-    const missingBefore = before ? before.quantity - before.availability.available : 0;
-    return missing > Math.max(limit, missingBefore)
+    // Where the order was short before, it may stay as short as it was. Anywhere else, and with more
+    // units than before, the change is like a new order.
+    const isAsBefore = before !== null && quantity <= before.quantity;
+    const free = isAsBefore ? before.availableOutside : availability.available;
+    return quantity - free > limit
       ? {
           decision: stockDecision.refuse,
           reasons: [{ code: stockReason.overbookingNotAllowed, itemId, missing }],
@@ -168,8 +152,29 @@ function decideItem(
   };
 }
 
-function unitsFor(lineId: string, isRemovable: boolean, answer: ItemAnswer | undefined): number {
-  const need = answer?.needs.find((n) => n.lineId === lineId && n.isRemovable === isRemovable);
+/** How many units of an item the order needs, as far as the decision about a line, or its accessory, goes. */
+function unitsToCount(lineId: string, isRemovable: boolean, answer: ItemAnswer): number {
+  const { needs, before } = answer;
+  // What others now need more is no matter of a line that needs no more than before.
+  const grows = unitsFor(lineId, isRemovable, answer) > unitsFor(lineId, isRemovable, before);
+  return needs
+    .filter((need) => isRemovable || !need.isRemovable)
+    .map((need) => {
+      // An accessory that can go never takes a unit from what a line cannot do without.
+      const countsInFull = grows || (isRemovable && !need.isRemovable);
+      return countsInFull
+        ? need.quantity
+        : Math.min(need.quantity, unitsFor(need.lineId, need.isRemovable, before));
+    })
+    .reduce((sum, units) => sum + units, 0);
+}
+
+function unitsFor(
+  lineId: string,
+  isRemovable: boolean,
+  demand: Pick<ItemAnswer, 'needs'> | null,
+): number {
+  const need = demand?.needs.find((n) => n.lineId === lineId && n.isRemovable === isRemovable);
   return need?.quantity ?? 0;
 }
 

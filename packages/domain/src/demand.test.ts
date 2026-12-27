@@ -387,6 +387,60 @@ it('refuses two lines with the same id', () => {
   const stocks = stocksOf({ lens: [1], camera: [1] });
   expect(() => availabilityOfLines(lines, stocks, rental)).toThrow(RangeError);
   expect(() => availabilityOfKit(kit, lines, stocks, rental)).toThrow(RangeError);
+  const before = { lines, rental };
+  expect(() => availabilityOfLines([loose('lens', 1)], stocks, rental, before)).toThrow(RangeError);
+});
+
+describe('the lines of an order that changes', () => {
+  const order = (id: string, start: number, end: number) =>
+    windowOf(id, stockWindowKind.order, 1, hours(start, end));
+  const windows = [order('early', 0, 10), order('late', 30, 40), order('last', 32, 34)];
+  const buffers = { beforeMinutes: 60, afterMinutes: 120 };
+  const stocks = stocksOf({ lens: [2, windows, buffers], camera: [1] });
+  /** What is free at the moments that are new to the order. */
+  const outside = (before: RentalPeriod, now: RentalPeriod) =>
+    availabilityOfLines([loose('lens', 1)], stocks, now, {
+      lines: [loose('lens', 3), loose('tripod', 1)],
+      rental: before,
+    })[0]?.before?.availableOutside;
+
+  it('have what they needed before beside what they need now', () => {
+    const lines = [loose('lens', 1), loose('camera', 1)];
+    const before = { lines: [loose('lens', 3)], rental: hours(12, 20) };
+    expect(availabilityOfLines(lines, stocks, hours(12, 20), before)).toMatchObject([
+      {
+        itemId: 'lens',
+        quantity: 1,
+        before: { quantity: 3, needs: [need('loose lens', 3)], availableOutside: Infinity },
+      },
+      { itemId: 'camera', before: null },
+    ]);
+    expect(availabilityOfLines(lines, stocks, hours(12, 20))).toMatchObject([
+      { before: null },
+      { before: null },
+    ]);
+  });
+
+  it('know the lowest number free at the moments that are new, with the buffers', () => {
+    expect(outside(hours(12, 20), hours(13, 19))).toBe(Number.POSITIVE_INFINITY);
+    // After it: the buffer of two hours ends at 30, when the next booking starts, or an hour later.
+    expect(outside(hours(12, 20), hours(12, 28))).toBe(2);
+    expect(outside(hours(12, 20), hours(12, 29))).toBe(1);
+    expect(outside(hours(12, 20), hours(12, 33))).toBe(0);
+    // Before it: the buffer of an hour starts at 10, when the last booking ends, or an hour earlier.
+    expect(outside(hours(12, 20), hours(11, 20))).toBe(2);
+    expect(outside(hours(12, 20), hours(10, 20))).toBe(1);
+    // On both sides, and somewhere else.
+    expect(outside(hours(12, 20), hours(5, 33))).toBe(0);
+    expect(outside(hours(12, 20), hours(33, 35))).toBe(0);
+    expect(outside(hours(33, 35), hours(12, 20))).toBe(2);
+    expect(outside(hours(33, 35), hours(5, 20))).toBe(1);
+    // What lies between the two is no matter.
+    expect(outside(hours(12, 20), hours(43, 45))).toBe(2);
+    expect(outside(hours(43, 45), hours(12, 20))).toBe(2);
+    // What was short before says nothing: the busy hours are those of the order as it was.
+    expect(outside(hours(31, 36), hours(25, 36))).toBe(2);
+  });
 });
 
 describe('against a slow count', () => {

@@ -331,7 +331,7 @@ As `overbooking.ts` in `packages/domain` decides it, for each line of an order. 
 | Allow with warning | 1 | 6, and 2 | Is refused †: 4 short |
 | Any | Any | 2, and 5, but one rental can keep only 1 all the time | Is confirmed, with a warning to staff that 1 is missing |
 
-A line that needs several models gets the worst answer of them: a kit whose camera is refused is refused, although its lenses may be short. A model that is short is a reason for every line that needs it, so two lines that share the last unit are both refused †.
+A line that needs several models gets the worst answer of them †: a kit whose camera is refused is refused, although its lenses may be short. A model that is short is a reason for every line that needs it, so two lines that share the last unit are both refused †.
 
 | Lines of the order | Available | Result † |
 |---|---|---|
@@ -339,20 +339,33 @@ A line that needs several models gets the worst answer of them: a kit whose came
 | The same, and the filters are mandatory | 1 lens, 1 filter | The line is refused |
 | 1 lens with a light as a default accessory, and a line of 1 light | 1 lens, 1 light | Both lines are confirmed, and the accessory is refused: it takes no unit from what a line cannot do without |
 
-A change of an order that is confirmed already is refused only where it makes a shortage larger than it was †. *Free* is without the order itself:
+A change of an order that is confirmed already may leave a shortage as large as it was, at the moments that the order blocked before †. With more units of a model than before, and at every other moment, it is decided like a new order. *Free* is without the order itself:
 
-| Before | After | Free | Result |
+| Before | After, on the same days | Free | Result |
 |---|---|---|---|
 | 2 | 1 | 0 | Confirmed with a shortage of 1. It was 2 |
 | 1 | 2 | 0 | Refused: 2 short, and it was 1 |
 | Line A has 2 | A has 2, and a new line B has 1 | 2 | A is confirmed, because it needs no more than before. B is refused |
 | A has 2, B has 1 | A has 1, B has 2 | 0 | Both are confirmed with a shortage, which is as large as before |
-| A has 2, B has 1, on days with 3 free | The same on days with 1 free | 1 | Both are refused: 2 short, and nothing was before |
+| A has 1 camera with a lens as a default accessory, B has 1 lens | The same, and B has 2 lenses | 2 lenses | Both lines are confirmed. The accessory of A is refused, 1 short: what lines cannot do without counts in full |
+| 1 camera with 3 lenses as an optional accessory | 3 lenses, with 1 more as an optional accessory | 3 lenses | The line is confirmed. The accessory is refused, 1 short |
+
+Now the days change. The house has 1 lens. Others have booked it on days 1 and 2, and on days 6 to 10. The tenant prevents overbooking:
+
+| Before | After | Result |
+|---|---|---|
+| 1 lens on days 1 to 4, short on days 1 and 2 | Days 1 to 3 | Confirmed with the shortage that it had |
+| The same | Days 1 to 5 | Confirmed with the shortage that it had: day 5 is free |
+| The same | Extended to days 1 to 10 | Refused: it would be short on days 6 to 10 too |
+| The same | Moved to days 6 to 9 | Refused: these days are full, and the old shortage was on others |
+| 1 lens on days 3 to 5, which are free | Moved to days 6 to 8 | Refused |
 
 **† Open until the owner confirms:**
 
 - A limit counts under both policies. A tenant that prevents overbooking allows that many units of the model. For a tenant that allows overbooking, a model with a limit is stricter than one without.
-- A change is refused only where it makes a shortage larger than it was before. A line that needs no more than before is never refused because of another line.
+- A change may keep a shortage that the order had, as large as it was and at the moments that the order blocked before. For every other moment the policy applies as for a new order.
+- What a line cannot do without is never refused because of another line, as long as it needs no more than before and the days stay the same. A default or optional accessory has no such right: it can lose its unit to a line that now needs more.
+- A line that needs several models gets the worst answer of them.
 - A default or optional accessory that is short does not refuse its line. Lines come first, and such accessories get what is left.
 - Two lines that share a short model are both refused. The code does not choose between them.
 - A quote without a hold can be accepted when the stock is gone. Recommended: under *prevent* no order is created, staff are told, and a new revision is offered.

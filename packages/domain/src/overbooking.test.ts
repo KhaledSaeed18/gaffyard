@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type StockWindow, stockSteps, stockWindowKind } from './availability.ts';
+import { type StockWindow, stockWindowKind } from './availability.ts';
 import {
   accessoryKind,
   availabilityOfLines,
@@ -14,7 +14,7 @@ import {
   stockReason,
   stockWarning,
 } from './overbooking.ts';
-import { blockedWindow, type RentalPeriod } from './rental-period.ts';
+import type { RentalPeriod } from './rental-period.ts';
 
 const { prevent, allowWithWarning } = overbookingPolicy;
 const { confirm, confirmWithShortage, refuse } = stockDecision;
@@ -34,36 +34,51 @@ function withAccessory(kind: 'mandatory' | 'default' | 'optional', itemId: strin
   };
 }
 
+type FreeUnits = Record<string, number | [available: number, throughout: number]>;
+
+/** An order as it was: its lines, and how many units are free at the moments that it did not block. */
+interface Before {
+  readonly lines: readonly DemandLine[];
+  readonly outside: Record<string, number>;
+}
+
 /** What lines need, and what there is: how many units, and how many of them for all the time. */
 function answersFor(
   lines: readonly DemandLine[],
-  free: Record<string, number | [available: number, throughout: number]>,
+  free: FreeUnits,
+  before: Before = { lines: [], outside: {} },
 ): ItemAnswer[] {
+  const demandBefore = demandOf(before.lines);
   return demandOf(lines).map((demand) => {
     const units = free[demand.itemId] ?? 0;
     const [available, freeThroughout] = typeof units === 'number' ? [units, units] : units;
-    return { ...demand, availability: { available, freeThroughout, lowest: [], freeAssets: null } };
+    const known = demandBefore.find(({ itemId }) => itemId === demand.itemId);
+    const availableOutside = before.outside[demand.itemId] ?? Number.POSITIVE_INFINITY;
+    return {
+      ...demand,
+      availability: { available, freeThroughout, lowest: [], freeAssets: null },
+      before: known ? { ...known, availableOutside } : null,
+    };
   });
 }
 
 /** Decides an order, or the change of one, with limits by item. */
 function decide(
   lines: readonly DemandLine[],
-  free: Parameters<typeof answersFor>[1],
+  free: FreeUnits,
   {
     policy = prevent,
     limits = {},
-    answersBefore = [],
+    before,
   }: {
     policy?: Parameters<typeof decideLines>[0]['policy'];
     limits?: Record<string, number>;
-    answersBefore?: ItemAnswer[];
+    before?: Before;
   } = {},
 ) {
   return decideLines({
     lines,
-    answers: answersFor(lines, free),
-    answersBefore,
+    answers: answersFor(lines, free, before),
     policy,
     shortageLimits: new Map(Object.entries(limits)),
   });
@@ -155,9 +170,9 @@ describe('decideLines (the worked examples of doc 02)', () => {
     ];
     for (const some of [answers, answers.toReversed()]) {
       const shortageLimits = new Map([['lens', 2]]);
-      expect(
-        decideLines({ lines, answers: some, answersBefore: [], policy: prevent, shortageLimits }),
-      ).toMatchObject(expected);
+      expect(decideLines({ lines, answers: some, policy: prevent, shortageLimits })).toMatchObject(
+        expected,
+      );
     }
   });
 
@@ -207,7 +222,6 @@ describe('decideLines (the worked examples of doc 02)', () => {
       const [line] = decideLines({
         lines,
         answers: availabilityOfLines(lines, stocks, rental),
-        answersBefore: [],
         policy: prevent,
         shortageLimits: new Map(),
       });
@@ -226,6 +240,13 @@ describe('decideLines (the worked examples of doc 02)', () => {
     expect(warningsFor(['a', 'c'], change.slice(0, 2), 1)).toEqual([]);
     const bulk = change.map((window) => ({ ...window, assetIds: [] }));
     expect(warningsFor(1, bulk.slice(0, 2), 1)).toEqual([1]);
+    // Another booking is covered by a unit of a supplier, and the unit of the house could stay (doc 06).
+    const covered = { start: 3, end: 5 };
+    const pair = [
+      { ...windowOf('covered', stockWindowKind.order, 0), ...covered },
+      { ...windowOf('its unit', stockWindowKind.subRental, 0), ...covered },
+    ];
+    expect(warningsFor(1, pair, 1)).toEqual([1]);
   });
 
   it.each([Number.NaN, -1, 0.5, Number.POSITIVE_INFINITY])('refuses a limit of %d', (limit) => {
@@ -237,7 +258,7 @@ describe('decideLines (the worked examples of doc 02)', () => {
     const lines = [loose('line', 'lens', 2)];
     // As code without types can call it.
     const answers = answersFor(lines, { lens: 1 });
-    const order = { lines, answers, answersBefore: [], shortageLimits: new Map() };
+    const order = { lines, answers, shortageLimits: new Map() };
     for (const policy of ['allow', undefined]) {
       expect(Reflect.apply(decideLines, null, [{ ...order, policy }])).toMatchObject([
         { decision: refuse },
@@ -249,9 +270,9 @@ describe('decideLines (the worked examples of doc 02)', () => {
     const answers = answersFor([loose('line', 'lens', 1)], { lens: 1 });
     const lines = [loose('other', 'lens', 1)];
     const shortageLimits = new Map<string, number>();
-    expect(() =>
-      decideLines({ lines, answers, answersBefore: [], policy: prevent, shortageLimits }),
-    ).toThrow(RangeError);
+    expect(() => decideLines({ lines, answers, policy: prevent, shortageLimits })).toThrow(
+      RangeError,
+    );
   });
 });
 
@@ -288,20 +309,43 @@ describe('accessories (the worked examples of doc 02)', () => {
       { lineId: 'line', decision: confirm, accessories: [{ decision: refuse }] },
     ]);
   });
+
+  it('that can go are left out of the warning about the line', () => {
+    const line = withAccessory('optional', 'lens', 1);
+    expect(decide([line], { lens: [5, 1] })).toEqual([
+      {
+        lineId: 'line',
+        decision: confirm,
+        reasons: [],
+        warnings: [],
+        accessories: [
+          {
+            itemId: 'lens',
+            decision: confirm,
+            reasons: [],
+            warnings: [{ code: tooFewUnitsThroughout, itemId: 'lens', missing: 1 }],
+          },
+        ],
+      },
+    ]);
+  });
 });
 
 describe('the change of an order (the worked examples of doc 02)', () => {
-  /** An order for lenses changes. By line, how many it had and has, and how many are free without it. */
+  /**
+   * An order for lenses changes. By line, how many it had and has. Then how many are free without it, and
+   * how many at the moments that are new to it.
+   */
   function change(
     before: Record<string, number>,
     now: Record<string, number>,
     free: number,
-    freeBefore = free,
+    outside = Number.POSITIVE_INFINITY,
   ) {
     const linesOf = (units: Record<string, number>) =>
       Object.entries(units).map(([id, quantity]) => loose(id, 'lens', quantity));
-    const answersBefore = answersFor(linesOf(before), { lens: freeBefore });
-    return decide(linesOf(now), { lens: free }, { answersBefore }).map((line) => [
+    const order = { lines: linesOf(before), outside: { lens: outside } };
+    return decide(linesOf(now), { lens: free }, { before: order }).map((line) => [
       line.lineId,
       line.decision,
       line.reasons.map(({ missing }) => missing),
@@ -339,20 +383,101 @@ describe('the change of an order (the worked examples of doc 02)', () => {
     ]);
   });
 
+  it('can take the unit of an accessory that can go', () => {
+    const spare = { itemId: 'lens', kind: accessoryKind.default, quantityPerUnit: 1, chosen: null };
+    const a = { ...loose('a', 'camera', 1), accessories: [spare] };
+    const before = { lines: [a, loose('b', 'lens', 1)], outside: {} };
+    const free = { camera: 1, lens: 2 };
+    expect(decide([a, loose('b', 'lens', 2)], free, { before })).toMatchObject([
+      {
+        lineId: 'a',
+        decision: confirm,
+        accessories: [{ decision: refuse, reasons: [{ missing: 1 }] }],
+      },
+      { lineId: 'b', decision: confirm },
+    ]);
+    // Another accessory that can go takes none from it.
+    const other = { ...spare, chosen: 2 };
+    const b = { ...loose('b', 'camera', 1), accessories: [spare] };
+    const more = { ...b, accessories: [other] };
+    expect(
+      decide([a, more], { camera: 2, lens: 2 }, { before: { lines: [a, b], outside: {} } }),
+    ).toMatchObject([
+      { lineId: 'a', accessories: [{ decision: confirm }] },
+      { lineId: 'b', accessories: [{ decision: refuse, reasons: [{ missing: 1 }] }] },
+    ]);
+  });
+
+  it('counts in full what a line cannot do without, also against its own accessory', () => {
+    const optional = { itemId: 'lens', kind: accessoryKind.optional, quantityPerUnit: 1 };
+    const camera = { ...loose('a', 'camera', 1), accessories: [{ ...optional, chosen: 3 }] };
+    const lenses = { ...loose('a', 'lens', 3), accessories: [{ ...optional, chosen: 1 }] };
+    const before = { lines: [camera], outside: {} };
+    expect(decide([lenses], { lens: 3 }, { before })).toMatchObject([
+      { decision: confirm, accessories: [{ decision: refuse, reasons: [{ missing: 1 }] }] },
+    ]);
+  });
+
   it('is refused for every line when the order moves to days with fewer units', () => {
-    expect(change({ a: 2, b: 1 }, { a: 2, b: 1 }, 1, 3)).toEqual([
+    expect(change({ a: 2, b: 1 }, { a: 2, b: 1 }, 1, 1)).toEqual([
       ['a', refuse, [2]],
       ['b', refuse, [2]],
     ]);
+    // It says all that is missing, also where it was missing before.
+    expect(change({ a: 2 }, { a: 2 }, 0, 1)).toEqual([['a', refuse, [2]]]);
     // Without the new line, the others would fit there.
-    expect(change({ a: 1 }, { a: 1, b: 1 }, 1, 3)).toEqual([
+    expect(change({ a: 1 }, { a: 1, b: 1 }, 1, 1)).toEqual([
       ['a', confirm, []],
       ['b', refuse, [1]],
     ]);
   });
+
+  it('may keep its shortage where it was, and make none on other days', () => {
+    /** From the first to the last day. */
+    const days = (first: number, last: number) => ({ start: (first - 1) * 24, end: last * 24 });
+    const bookedBy = (id: string, period: RentalPeriod): StockWindow => ({
+      id,
+      kind: stockWindowKind.order,
+      quantity: 1,
+      assetIds: [],
+      ...period,
+    });
+    const windows = [bookedBy('first', days(1, 2)), bookedBy('second', days(6, 10))];
+    const buffers = { beforeMinutes: 0, afterMinutes: 0 };
+    const stocks = new Map([['lens', { stock: { owned: 1, windows }, buffers }]]);
+    const lines = [loose('line', 'lens', 1)];
+    const move = (rentalBefore: RentalPeriod, rental: RentalPeriod, limit = 0) => {
+      const before = { lines, rental: rentalBefore };
+      const [line] = decideLines({
+        lines,
+        answers: availabilityOfLines(lines, stocks, rental, before),
+        policy: prevent,
+        shortageLimits: new Map([['lens', limit]]),
+      });
+      return line?.decision;
+    };
+    expect(move(days(1, 4), days(1, 4))).toBe(confirmWithShortage);
+    expect(move(days(1, 4), days(1, 3))).toBe(confirmWithShortage);
+    expect(move(days(1, 4), days(1, 5))).toBe(confirmWithShortage);
+    expect(move(days(1, 4), days(3, 5))).toBe(confirm);
+    expect(move(days(1, 4), days(1, 10))).toBe(refuse);
+    expect(move(days(1, 4), days(6, 9))).toBe(refuse);
+    expect(move(days(3, 5), days(6, 8))).toBe(refuse);
+    // The same towards an earlier day.
+    expect(move(days(6, 9), days(5, 9))).toBe(confirmWithShortage);
+    expect(move(days(3, 5), days(2, 5))).toBe(refuse);
+    expect(move(days(7, 9), days(2, 9))).toBe(refuse);
+    // A limit counts for the new days as for a new order.
+    expect(move(days(1, 4), days(1, 10), 1)).toBe(confirmWithShortage);
+  });
 });
 
-describe('against a slow count', () => {
+/*
+ * What an order needs is put on a table, unit by unit, and the free units are counted hour by hour. An
+ * order is good when no hour of any item is shorter than the limit allows, or than the hour was with the
+ * order as it stood. The rules by which the code looks at one line at a time are nowhere here.
+ */
+describe('against what is on the table hour by hour', () => {
   let state = 20_261_229;
   const next = (limit: number) => {
     state = (state * 48_271) % 2_147_483_647;
@@ -362,7 +487,7 @@ describe('against a slow count', () => {
   const itemAt = (index: number) => items[index] ?? 'lens';
 
   function randomLine(id: string): DemandLine {
-    if (next(3) === 0) {
+    if (next(4) === 0) {
       const components = [
         { itemId: 'camera', quantityPerKit: 1 },
         { itemId: 'lens', quantityPerKit: 1 + next(2) },
@@ -405,136 +530,185 @@ describe('against a slow count', () => {
     });
   }
 
-  it('leaves no hour with more promised than is allowed, in 1,500 orders and changes', () => {
-    const seen = new Set<string>();
-    for (let run = 0; run < 1_500; run += 1) {
-      const stock = new Map(
-        items.map((item) => {
-          const windows = Array.from({ length: next(4) }, (_, index): StockWindow => {
-            const start = next(40);
-            return {
-              id: `w${index}`,
-              kind: stockWindowKind.order,
-              quantity: 1 + next(2),
-              assetIds: [],
-              start: start * hour,
-              end: (start + 1 + next(20)) * hour,
-            };
-          });
-          const buffers = { beforeMinutes: 60 * next(3), afterMinutes: 60 * next(3) };
-          return [item, { stock: { owned: next(9), windows }, buffers }];
-        }),
-      );
-      const periodOf = (start: number, length: number) => ({
-        start: start * hour,
-        end: (start + length) * hour,
-      });
-      const rental = periodOf(next(30), 1 + next(24));
-      const lines = ['x', 'y', 'z'].slice(0, 1 + next(3)).map(randomLine);
-      // A new order, or a change of the lines, of the days, or of both.
-      const isNew = next(3) === 0;
-      const rentalBefore = next(2) === 0 ? rental : periodOf(next(30), 1 + next(24));
-      const linesBefore = isNew
-        ? []
-        : ['x', 'y', 'z']
-            .slice(0, 1 + next(3))
-            .map((id) => lines.find((line) => line.id === id && next(2) === 0) ?? randomLine(id));
-      const policy = next(2) === 0 ? prevent : allowWithWarning;
-      const shortageLimits = new Map(
-        items.flatMap((item): [string, number][] => (next(2) === 0 ? [] : [[item, next(4)]])),
-      );
-      const decisions = decideLines({
-        lines,
-        answers: availabilityOfLines(lines, stock, rental),
-        answersBefore: availabilityOfLines(linesBefore, stock, rentalBefore),
-        policy,
-        shortageLimits,
-      });
+  /** Whole hours, with the hours before and after a rental in which its units are not free either. */
+  interface Days {
+    readonly from: number;
+    readonly until: number;
+  }
 
-      /** How short an item is in its worst hour with these units on the table. Below zero: spare. */
-      const shortWith = (units: number, item: string, period: RentalPeriod) => {
-        const known = stock.get(item);
-        const free: number[] = [];
-        if (known) {
-          const { start, end } = blockedWindow(period, known.buffers);
-          for (let instant = start; instant < end; instant += hour) {
-            const taken = known.stock.windows
-              .filter((w) => w.start <= instant && instant < w.end)
-              .reduce((sum, w) => sum + w.quantity, units);
-            free.push(known.stock.owned - taken);
-          }
-        }
-        return -Math.min(...free);
+  function randomDays(): Days {
+    const from = next(30);
+    return { from, until: from + 1 + next(24) };
+  }
+
+  function rentalOf({ from, until }: Days): RentalPeriod {
+    return { start: from * hour, end: until * hour };
+  }
+
+  interface Shelf {
+    readonly owned: number;
+    readonly bookings: readonly (Days & { readonly units: number })[];
+    readonly before: number;
+    readonly after: number;
+  }
+
+  function randomShelf(): Shelf {
+    const bookings = Array.from({ length: next(4) }, () => ({
+      ...randomDays(),
+      units: 1 + next(2),
+    }));
+    return { owned: next(9), bookings, before: next(3), after: next(3) };
+  }
+
+  function stockOf({ owned, bookings, before, after }: Shelf) {
+    const windows = bookings.map(
+      ({ units, ...days }, index): StockWindow => ({
+        id: `w${index}`,
+        kind: stockWindowKind.order,
+        quantity: units,
+        assetIds: [],
+        ...rentalOf(days),
+      }),
+    );
+    const buffers = { beforeMinutes: 60 * before, afterMinutes: 60 * after };
+    return { stock: { owned, windows }, buffers };
+  }
+
+  interface Change {
+    readonly now: readonly Unit[];
+    readonly days: Days;
+    readonly then: readonly Unit[];
+    readonly daysThen: Days;
+  }
+
+  /** For each hour in which the order blocks an item, how short it is, and how short it was before. */
+  function hoursOf(item: string, shelf: Shelf, { now, days, then, daysThen }: Change) {
+    const unitsOf = (units: readonly Unit[]) => units.filter((unit) => unit.item === item).length;
+    const blocks = ({ from, until }: Days, time: number) =>
+      time >= from - shelf.before && time < until + shelf.after;
+    const length = unitsOf(now) === 0 ? 0 : days.until + shelf.after - days.from + shelf.before;
+    return Array.from({ length }, (_, index) => {
+      const time = days.from - shelf.before + index;
+      const booked = shelf.bookings.filter(({ from, until }) => from <= time && time < until);
+      const free = booked.reduce((left, { units }) => left - units, shelf.owned);
+      return {
+        short: unitsOf(now) - free,
+        shortBefore: blocks(daysThen, time) ? unitsOf(then) - free : 0,
       };
-      const now = layOut(lines);
-      const then = layOut(linesBefore);
+    });
+  }
+
+  it('refuses exactly what would leave an hour too short, in 4,000 orders and changes', () => {
+    const seen = new Map<string, number>();
+    const count = (what: string) => seen.set(what, (seen.get(what) ?? 0) + 1);
+    for (let run = 0; run < 4_000; run += 1) {
+      const shelves = new Map(items.map((item) => [item, randomShelf()]));
+      const stocks = new Map([...shelves].map(([item, shelf]) => [item, stockOf(shelf)]));
+      const lines = ['x', 'y', 'z'].slice(0, 1 + next(3)).map(randomLine);
+      const days = randomDays();
+      const isNew = next(4) === 0;
+      const isSameDays = next(2) === 0;
+      const daysThen = isSameDays ? days : randomDays();
+      // Some lines stay, some have another quantity, and some are other lines.
+      const linesThen = ['x', 'y', 'z'].slice(0, 1 + next(3)).map((id) => {
+        const line = lines.find((some) => some.id === id);
+        const how = next(3);
+        return line && how > 0
+          ? { ...line, quantity: how === 1 ? line.quantity : 1 + next(3) }
+          : randomLine(id);
+      });
+      const policy = next(3) === 0 ? allowWithWarning : prevent;
+      const shortageLimits = new Map(
+        items.flatMap((item): [string, number][] => (next(2) === 0 ? [] : [[item, next(3)]])),
+      );
+      const decideFor = (some: readonly DemandLine[]) =>
+        decideLines({
+          lines: some,
+          answers: isNew
+            ? availabilityOfLines(some, stocks, rentalOf(days))
+            : availabilityOfLines(some, stocks, rentalOf(days), {
+                lines: linesThen,
+                rental: rentalOf(daysThen),
+              }),
+          policy,
+          shortageLimits,
+        });
+      const decisions = decideFor(lines);
+      const then = isNew ? [] : layOut(linesThen);
       const label = `run ${run}`;
-      expect(
-        decisions.map(({ lineId }) => lineId),
-        label,
-      ).toEqual(lines.map(({ id }) => id));
-      for (const { lineId, decision, accessories } of decisions) {
-        for (const isSpare of [false, true]) {
-          const verdicts = new Map<string, string>();
-          for (const item of items) {
-            const same = (unit: Unit) => (other: Unit) =>
-              other.item === unit.item &&
-              other.line === unit.line &&
-              other.isSpare === unit.isSpare;
-            const own = same({ item, line: lineId, isSpare });
-            if (!now.some(own)) {
-              continue;
-            }
-            const table = now.filter((unit) => unit.item === item && (isSpare || !unit.isSpare));
-            // A line that needs no more than before is looked at without what others need more.
-            const isLarger = now.filter(own).length > then.filter(own).length;
-            const old = [...then];
-            const counted = isLarger
-              ? table
-              : table.filter((unit) => {
-                  const index = old.findIndex(same(unit));
-                  return index >= 0 && old.splice(index, 1).length === 1;
-                });
-            const short = shortWith(counted.length, item, rental);
-            const allUnitsBefore = then.filter((unit) => unit.item === item).length;
-            const shortBefore =
-              allUnitsBefore === 0 ? 0 : shortWith(allUnitsBefore, item, rentalBefore);
-            const noLimit = policy === allowWithWarning ? Number.POSITIVE_INFINITY : 0;
-            const allowed = shortageLimits.get(item) ?? noLimit;
-            let verdict: string = refuse;
-            if (short <= 0) {
-              verdict = confirm;
-            } else if (short <= allowed || short <= shortBefore) {
-              verdict = confirmWithShortage;
-            }
-            verdicts.set(item, verdict);
-            seen.add(`${verdict} ${isSpare} ${isNew} ${isLarger}`);
+
+      /** The items that are too short in some hour, and those that are short at all. */
+      const shortWith = (now: readonly Unit[]) => {
+        const [tooShort, short]: [string[], string[]] = [[], []];
+        for (const [item, shelf] of shelves) {
+          const noLimit = policy === allowWithWarning ? Number.POSITIVE_INFINITY : 0;
+          const limit = shortageLimits.get(item) ?? noLimit;
+          const hours = hoursOf(item, shelf, { now, days, then, daysThen });
+          if (hours.some((one) => one.short > Math.max(limit, one.shortBefore))) {
+            tooShort.push(item);
           }
-          if (isSpare) {
-            const given = accessories.map((a): [string, string] => [a.itemId, a.decision]);
-            expect(new Map(given), label).toEqual(verdicts);
-          } else {
-            const all = [...verdicts.values()];
-            const worst = [refuse, confirmWithShortage].find((v) => all.includes(v)) ?? confirm;
-            expect(decision, label).toBe(worst);
+          if (hours.some((one) => one.short > 0)) {
+            short.push(item);
           }
         }
+        return { tooShort, short };
+      };
+      const reasonsOf = (all: readonly { reasons: (typeof decisions)[number]['reasons'] }[]) => {
+        const reasons = all.flatMap((one) => one.reasons);
+        const itemsOf = (some: typeof reasons) =>
+          items.filter((item) => some.some(({ itemId }) => itemId === item));
+        return {
+          tooShort: itemsOf(reasons.filter(({ code }) => code === overbookingNotAllowed)),
+          short: itemsOf(reasons),
+        };
+      };
+      const table = layOut(lines);
+      // With everything, and with only what the lines cannot do without.
+      const all = shortWith(table);
+      const required = shortWith(table.filter(({ isSpare }) => !isSpare));
+      const everything = decisions.flatMap((line) => [line, ...line.accessories]);
+      expect(reasonsOf(everything), label).toEqual(all);
+      expect(reasonsOf(decisions), label).toEqual(required);
+
+      // The accessories that can go change nothing for the lines.
+      const withoutSpares = lines.map((line) =>
+        'components' in line
+          ? line
+          : {
+              ...line,
+              accessories: line.accessories.filter(({ kind }) => kind === accessoryKind.mandatory),
+            },
+      );
+      expect(decideFor(withoutSpares), label).toEqual(
+        decisions.map((line) => ({ ...line, accessories: [] })),
+      );
+      // Nor does the order of the lines.
+      const reversed = decideFor(lines.toReversed()).toReversed();
+      for (const [index, line] of decisions.entries()) {
+        expect(reversed[index]?.decision, label).toBe(line.decision);
+        const same = [...(reversed[index]?.accessories ?? [])];
+        expect(same, label).toHaveLength(line.accessories.length);
+        expect(same, label).toEqual(expect.arrayContaining([...line.accessories]));
       }
-      // An order that is confirmed without a shortage fits, once it is one of the windows.
-      if (isNew && decisions.every(({ decision }) => decision === confirm)) {
-        for (const [item, { stock: known, buffers }] of stock) {
-          const quantity = now.filter((unit) => unit.item === item && !unit.isSpare).length;
-          if (quantity > 0) {
-            const entered = blockedWindow(rental, buffers);
-            const order = { ...entered, id: 'new', kind: stockWindowKind.order, assetIds: [] };
-            const windows = [...known.windows, { ...order, quantity }];
-            const steps = stockSteps({ owned: known.owned, windows }, entered);
-            expect(Math.min(...steps.map(({ free }) => free)), label).toBeGreaterThanOrEqual(0);
-          }
+      // On the same days, a line that needs no more than before is good.
+      const unitsOf = (units: readonly Unit[], id: string, item: string) =>
+        units.filter((unit) => !unit.isSpare && unit.line === id && unit.item === item).length;
+      for (const { lineId, decision } of decisions) {
+        const isLarger = items.some(
+          (item) => unitsOf(table, lineId, item) > unitsOf(then, lineId, item),
+        );
+        if (isSameDays && !isLarger) {
+          expect(decision, label).not.toBe(refuse);
+          count('no more than before');
         }
+        count(`${decision} ${isNew}`);
+      }
+      if (required.tooShort.length < all.tooShort.length) {
+        count('only an accessory is too short');
       }
     }
-    // All decisions, for lines and accessories, for orders and changes.
-    expect(seen.size).toBe(18);
+    // Each of them often enough: three decisions for orders and for changes, and the two others.
+    expect(seen.size).toBe(8);
+    expect(Math.min(...seen.values())).toBeGreaterThan(200);
   });
 });
