@@ -56,7 +56,7 @@ Rules:
 - Two things do not follow the locale by themselves (DEC-28). The fonts of the presets have no Arabic letters, so the theme of a tenant gets the Arabic font Fustat in every font stack but that of code when the page is Arabic (DEC-41). Recharts does not mirror, so the chart wrapper owns right-to-left.
 - Product copy comes from the project's own catalogues through next-intl (doc 03); the two systems share one locale value. A server component reads the text with `getTranslations` and passes it to a client component as a prop (DEC-39).
 - The locale value for `Intl` names its digits, `ar-u-nu-latn` (DEC-40). Use `locales[locale].format`, never the bare locale.
-- The icon of an external link is not mirrored: in Arabic it stands on the left of the text and still points to the top right. A candidate for `astryx gap-report`.
+- The icon of an external link is not mirrored: in Arabic it stands on the left of the text and still points to the top right. A finding to validate (rule U10).
 - Astryx's components take no `lang` prop. Text in another language, such as the name of a language, goes into `<bdi lang>`.
 - Launch locales: English and Arabic. Arabic also does the work of a pseudo-locale for hard-coded strings: a test looks for Latin letters on Arabic pages. A pseudo-locale with longer texts, to find truncation, does not exist yet.
 
