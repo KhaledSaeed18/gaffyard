@@ -83,10 +83,19 @@ describe('an order that is out (the worked examples of doc 02)', () => {
     expect(availabilityFor({ owned: 1, windows }, rental, noBuffers).available).toBe(0);
   });
 
-  it('keeps the start of its window when it went out before its rental', () => {
+  it('blocks its units from now on when it went out before its rental', () => {
     const early = orderOf('early', at('Tue 09:00'), at('Tue 17:00'), { isOut: true });
-    const [window] = reservedWindows([early], noBuffers, at('Mon 15:00'));
-    expect(window).toMatchObject({ start: at('Tue 09:00'), end: at('Tue 17:00') });
+    const now = at('Mon 15:00');
+    const windows = reservedWindows([early], noBuffers, now);
+    expect(windows).toMatchObject([{ start: now, end: at('Tue 17:00') }]);
+    const free = (start: string, end: string) =>
+      availabilityFor({ owned: 1, windows }, { start: at(start), end: at(end) }, noBuffers)
+        .available;
+    expect(free('Mon 15:00', 'Mon 17:00')).toBe(0);
+    expect(free('Tue 17:00', 'Wed 17:00')).toBe(1);
+    // One that went out in time keeps its start, also when that is over.
+    const [inTime] = reservedWindows([early], noBuffers, at('Tue 10:00'));
+    expect(inTime).toMatchObject({ start: at('Tue 09:00') });
   });
 });
 
@@ -241,7 +250,7 @@ describe('against a shelf that is watched hour by hour', () => {
 
   function randomBooking(id: string, now: number): Booking {
     const isOut = random(4) === 0;
-    const start = isOut ? now - 1 - random(20) : random(50);
+    const start = isOut ? now + 5 - random(26) : random(50);
     const end = start + 1 + random(24);
     return { id, start, end, units: 1 + random(2), isOut };
   }
@@ -260,7 +269,8 @@ describe('against a shelf that is watched hour by hour', () => {
         const isInPlan = time >= start - before && time < end + after;
         const isStillOut = isOut && time >= start - before && time <= now;
         const isBeingCleaned = isOut && time >= now && time < now + after;
-        return isInPlan || isStillOut || isBeingCleaned;
+        const isOutEarly = isOut && time >= now && time < end + after;
+        return isInPlan || isStillOut || isBeingCleaned || isOutEarly;
       };
       const isPlanned = (time: number) => isAway({ ...late, isOut: false }, time);
       const isLate = now > late.end;

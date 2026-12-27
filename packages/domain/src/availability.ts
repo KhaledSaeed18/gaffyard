@@ -125,7 +125,10 @@ export function reservedWindows(
     }));
 }
 
-/** Until now plus the buffer, or later as agreed (doc 02, section 4, rule 4). */
+/**
+ * From now, or from the planned start if that was earlier, until now plus the buffer, or later as agreed
+ * (doc 02, section 4, rule 4).
+ */
 export function blockedWhileOut(
   { start, end }: RentalPeriod,
   buffers: Buffers,
@@ -133,7 +136,7 @@ export function blockedWhileOut(
 ): RentalPeriod {
   const window = blockedWindow({ start, end: Math.max(end, now) }, buffers);
   // What is out at this moment is not here at this moment, also without a buffer.
-  return { start: window.start, end: Math.max(window.end, now + 1) };
+  return { start: Math.min(window.start, now), end: Math.max(window.end, now + 1) };
 }
 
 export interface Stock {
