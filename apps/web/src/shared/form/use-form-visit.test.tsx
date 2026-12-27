@@ -3,6 +3,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { PageHeader } from '@gaffyard/ui/PageHeader';
 import { Activity, useState } from 'react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { navigationStarted, pageShown } from '@/shared/lib/visitor-place';
 import { TestApp } from '@/shared/testing/test-app';
@@ -135,7 +136,9 @@ describe('a visitor who asked for another page that does not come', () => {
     const page = await renderPage();
     await page.name.fill('Saved');
     navigationStarted('/en/ops');
-    await page.save.click();
+    // Not `click`: Vitest moves a stopped clock on by 50 ms for every 50 ms that it is under way.
+    page.save.element().focus();
+    await userEvent.keyboard('{Enter}');
     await expect.element(page.name).toHaveValue('Saved');
     expect(page.goOn).not.toHaveBeenCalled();
     return page;
@@ -188,7 +191,7 @@ describe('a visitor who asked for another page that does not come', () => {
       vi.useRealTimers();
     });
     const { name, title, goOn } = await saveWhileLeaving();
-    // Without `expect.element`: each time it tries again, Vitest moves the clock on by 50 ms.
+    // Not `expect.element`, which moves the clock on as well each time it tries again.
     vi.advanceTimersByTime(9999);
     await redrawn();
     expect(name.element()).toHaveValue('Saved');
