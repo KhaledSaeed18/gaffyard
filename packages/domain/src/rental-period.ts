@@ -71,6 +71,7 @@ export function openingHoursProblemAt(
  * the day that begins then. A period that does not end after its start has none.
  */
 export function calendarDaysOf({ start, end }: RentalPeriod, timeZone: string): string[] {
+  refuseEndless({ start, end });
   if (end <= start) {
     return [];
   }
@@ -85,7 +86,14 @@ const hours24 = 86_400_000;
  * 10:00 to 10:00 over the night in which clocks go back is 25 hours, and so 2.
  */
 export function count24HourPeriods({ start, end }: RentalPeriod): number {
+  refuseEndless({ start, end });
   return Math.max(0, Math.ceil((end - start) / hours24));
+}
+
+function refuseEndless({ start, end }: RentalPeriod): void {
+  if (!Number.isFinite(end - start)) {
+    throw new RangeError('A rental period starts and ends at an instant');
+  }
 }
 
 /** Time before and after a rental in which its equipment is cleaned, charged and inspected (doc 02). */
@@ -94,7 +102,10 @@ interface Buffers {
   readonly afterMinutes: number;
 }
 
-/** What a reservation keeps from others: `[start − buffer before, end + buffer after)`. */
+/**
+ * What a reservation keeps from others: `[start − buffer before, end + buffer after)`. A buffer is time
+ * that passes, so 24 hours can end at another time of the clock (DEC-58).
+ */
 export function blockedWindow(
   { start, end }: RentalPeriod,
   { beforeMinutes, afterMinutes }: Buffers,

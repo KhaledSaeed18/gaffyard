@@ -8,7 +8,7 @@ import {
   rentalPeriodProblem,
   rentalPeriodProblems,
 } from './rental-period.ts';
-import { instantOf } from './zoned-time.ts';
+import { instantOf, minuteOf } from './zoned-time.ts';
 
 const losAngeles = 'America/Los_Angeles';
 const dubai = 'Asia/Dubai';
@@ -17,8 +17,7 @@ const day = 1440 * minute;
 
 /** `2026-03-08 10:00` in the zone, as an instant. The table of doc 02 is written in this way. */
 function at(local: string, timeZone: string): number {
-  const [date = '', hours, minutes] = local.split(/[ :]/);
-  return instantOf({ day: date, minuteOfDay: Number(hours) * 60 + Number(minutes) }, timeZone);
+  return instantOf({ day: local.slice(0, 10), minuteOfDay: minuteOf(local.slice(11)) }, timeZone);
 }
 
 describe('the days of a period (the worked examples of doc 02)', () => {
@@ -120,7 +119,29 @@ describe('the days of a period (the worked examples of doc 02)', () => {
     expect(count24HourPeriods(period)).toBe(periods);
   });
 
-  it('are those of the location, wherever somebody looks at them', () => {
+  it('are exact to the millisecond', () => {
+    const start = at('2026-03-06 00:00', dubai);
+    const midnight = at('2026-03-07 00:00', dubai);
+    expect(calendarDaysOf({ start, end: midnight }, dubai)).toEqual(['2026-03-06']);
+    expect(calendarDaysOf({ start, end: midnight + 1 }, dubai)).toEqual([
+      '2026-03-06',
+      '2026-03-07',
+    ]);
+    expect(count24HourPeriods({ start, end: midnight })).toBe(1);
+    expect(count24HourPeriods({ start, end: midnight + 1 })).toBe(2);
+  });
+
+  it.each([
+    [0, Number.NaN],
+    [Number.NaN, 0],
+    [0, Number.POSITIVE_INFINITY],
+    [Number.POSITIVE_INFINITY, 0],
+  ])('throw for a period from %d to %d', (start, end) => {
+    expect(() => calendarDaysOf({ start, end }, dubai)).toThrow(RangeError);
+    expect(() => count24HourPeriods({ start, end })).toThrow(RangeError);
+  });
+
+  it('are those of the zone that was asked for', () => {
     const period = {
       start: at('2026-03-06 12:00', losAngeles),
       end: at('2026-03-06 18:00', losAngeles),
@@ -171,13 +192,13 @@ describe('rentalPeriodProblems', () => {
 
 describe('openingHoursProblemAt', () => {
   const { closedThatDay, outsideOpeningHours } = openingHoursProblem;
-  const hours = { opens: 8 * 60, closes: 18 * 60 };
+  const hours = { opens: minuteOf('08:00'), closes: minuteOf('18:00') };
   const openingMinutes = {
     monday: hours,
     tuesday: hours,
     wednesday: hours,
     thursday: hours,
-    friday: { opens: 9 * 60, closes: 12 * 60 },
+    friday: { opens: minuteOf('09:00'), closes: minuteOf('12:00') },
     saturday: hours,
     sunday: null,
   };

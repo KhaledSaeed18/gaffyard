@@ -2,11 +2,14 @@ import type { Weekday } from '@gaffyard/contracts/opening-hours';
 
 /*
  * Calendar and clock of a time zone. An instant is a number of milliseconds since 1970 in UTC, which is
- * what `Date.parse` makes of a timestamp of the contract. A time zone is an IANA name such as
- * `Asia/Dubai`. A value that is no instant, no day or no time zone throws a `RangeError`.
+ * what `Date.parse` makes of a timestamp of the contract. Days and instants are in the years 1000 to
+ * 9999, and a value that is none throws a `RangeError`.
+ *
+ * A time zone is whatever `Intl` knows. That is more than the contract of a tenant lets through, which is
+ * an IANA name such as `Asia/Dubai`: `Intl` also takes `+04:00` and `asia/dubai`.
  *
  * Node.js 24 has no `Temporal`, so the zones come from `Intl`. The clock of the machine and its zone are
- * never read.
+ * never read. How current the zones are is a known limit (DEC-58).
  */
 
 const minuteLength = 60_000;
@@ -33,7 +36,7 @@ interface LocalTime {
 }
 
 export function localTimeAt(instant: number, timeZone: string): LocalTime & { weekday: Weekday } {
-  const clock = clockAt(instant, timeZone);
+  const clock = calendarClockAt(instant, timeZone);
   const day = dayOf(clock);
   return {
     day,
@@ -50,8 +53,8 @@ export function localTimeAt(instant: number, timeZone: string): LocalTime & { we
  * - Of two, the first one counts.
  *
  * `Temporal` does the same unless told otherwise, and so does iCalendar, so another calendar with the
- * same rental shows the same time. It also makes 00:00 the first moment of its day in the zones that
- * change their clocks at midnight.
+ * same rental shows the same time (DEC-58). It also makes 00:00 the first moment of its day in the zones
+ * that change their clocks at midnight.
  */
 export function instantOf({ day, minuteOfDay }: LocalTime, timeZone: string): number {
   if (!Number.isInteger(minuteOfDay) || minuteOfDay < 0 || minuteOfDay >= minutesOnClock) {
@@ -67,10 +70,15 @@ export function instantOf({ day, minuteOfDay }: LocalTime, timeZone: string): nu
 
 /** Whether the clock is past this minute of the day, if only by a millisecond. At 18:00 sharp it is not past 18:00. */
 export function isPastMinute(instant: number, minuteOfDay: number, timeZone: string): boolean {
-  return sinceMidnight(clockAt(instant, timeZone)) > minuteOfDay * minuteLength;
+  return sinceMidnight(calendarClockAt(instant, timeZone)) > minuteOfDay * minuteLength;
 }
 
-/** Each day from the first to the last, with both. None when the last is before the first. */
+/**
+ * Each day from the first to the last, with both. None when the last is before the first.
+ *
+ * These are the days of the calendar. Apia had no 30 December 2011, which is listed all the same, and
+ * St John's went back from 7 to 6 November in 2010 for an hour.
+ */
 export function daysFrom(first: string, last: string): string[] {
   const days: string[] = [];
   const end = parseDay(last).midnight;
@@ -78,6 +86,16 @@ export function daysFrom(first: string, last: string): string[] {
     days.push(dayOf(midnight));
   }
   return days;
+}
+
+const timeOfDay = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+/** The minute of the day of a time as the contract writes it, such as 510 for `08:30`. */
+export function minuteOf(time: string): number {
+  if (!timeOfDay.test(time)) {
+    throw new RangeError(`${time} is not a time of day`);
+  }
+  return Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 }
 
 /** Making a formatter takes more than ten times as long as using it. */
@@ -88,6 +106,12 @@ function formatterOf(timeZone: string): Intl.DateTimeFormat {
   if (known) {
     return known;
   }
+  // Without a zone, `Intl` takes that of the machine. The type does not stop code that is not typed.
+  if (typeof timeZone !== 'string') {
+    throw new RangeError('A time zone has a name');
+  }
+  // A locale, a calendar and digits by name, or those of the machine count. In Thailand the year would be
+  // 2569. The tests notice that only on such a machine, and no run of CI is one.
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone,
     calendar: 'gregory',
@@ -124,6 +148,21 @@ function clockAt(instant: number, timeZone: string): number {
   );
 }
 
+/** The same, but only within the years that this module knows. */
+function calendarClockAt(instant: number, timeZone: string): number {
+  const clock = clockAt(instant, timeZone);
+  // `Intl` writes the year 26 as 26, which `Date.UTC` reads as 1926, and 1875 BC as 1875. Such a clock is
+  // centuries away from its instant.
+  if (!isInCalendar(clock) || Math.abs(clock - instant) > utcDayLength) {
+    throw new RangeError(`${instant} is not in the years 1000 to 9999`);
+  }
+  return clock;
+}
+
+function isInCalendar(clock: number): boolean {
+  return clock >= Date.UTC(1000, 0) && clock < Date.UTC(10_000, 0);
+}
+
 function offsetAt(instant: number, timeZone: string): number {
   return clockAt(instant, timeZone) - instant;
 }
@@ -140,7 +179,7 @@ function parseDay(day: string): { midnight: number; weekday: Weekday } {
   const midnight = Date.parse(`${day}T00:00:00.000Z`);
   const weekday = weekdays[new Date(midnight).getUTCDay()];
   // `Date.parse` makes 2 March of 2026-02-30.
-  if (weekday === undefined || dayOf(midnight) !== day) {
+  if (weekday === undefined || dayOf(midnight) !== day || !isInCalendar(midnight)) {
     throw new RangeError(`${day} is not a day of the calendar`);
   }
   return { midnight, weekday };
