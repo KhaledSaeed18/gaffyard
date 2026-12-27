@@ -225,7 +225,9 @@ describe('a new location', () => {
     await expect.element(toast('Riverside was added.')).toBeVisible();
     navigationStarted('/en/admin/locations/loc_1');
     navigationStarted('/en/admin/locations/new');
-    await expect.element(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('');
+    // Long before the time limit makes the form a new one whatever has happened.
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await expect.element(name, { timeout: 2000 }).toHaveValue('');
     await expect.element(submit).not.toHaveAttribute('aria-disabled', 'true');
   });
 
@@ -240,6 +242,16 @@ describe('a new location', () => {
     await expect.element(toast('Riverside was added.')).toBeVisible();
     expect(screen.getByRole('alertdialog').elements()).toEqual([]);
     expect(router.push).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/loc_'));
+  });
+
+  it('is given up once, and stays busy until the next page is there', async () => {
+    const { screen, submit } = await renderForm();
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    await cancel.click();
+    await expect.element(cancel).toHaveAttribute('aria-disabled', 'true');
+    await expect.element(submit).toHaveAttribute('aria-disabled', 'true');
+    cancel.element().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/en/admin/locations');
   });
 
   it('leaves a visitor alone who has gone on, and starts anew', async () => {

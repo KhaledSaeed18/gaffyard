@@ -78,7 +78,7 @@ export function RecordForm({
 
   const cancel = () => {
     // From the form itself, which knows a text that was typed last.
-    if (form.state.isSubmitting || end) {
+    if (form.state.isSubmitting) {
       return;
     }
     if (form.state.isDefaultValue) {

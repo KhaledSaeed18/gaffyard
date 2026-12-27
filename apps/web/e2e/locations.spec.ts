@@ -993,9 +993,12 @@ test.describe('leaving before the answer', () => {
     return { sent };
   }
 
+  type Fail = (route: Route) => Promise<void>;
+
   const changes = {
     'a new location': {
       saved: 'Aardvark Yard was added.',
+      afterCancel: 'Locations',
       submit: 'Add location',
       open: async (page: Page) => {
         await page.goto(list);
@@ -1010,6 +1013,7 @@ test.describe('leaving before the answer', () => {
     },
     'a change': {
       saved: 'Aardvark Yard was saved.',
+      afterCancel: 'Anaheim',
       submit: 'Save changes',
       open: async (page: Page) => {
         await page.goto(list);
@@ -1021,7 +1025,9 @@ test.describe('leaving before the answer', () => {
     },
   } as const;
 
-  for (const [what, { open, fillIn, submit: label, saved }] of Object.entries(changes)) {
+  for (const [what, { open, fillIn, submit: label, saved, afterCancel }] of Object.entries(
+    changes,
+  )) {
     for (const [way, leave] of [
       ['a link', (page: Page) => sideBar(page).getByRole('link', { name: 'Operations' }).click()],
       [
@@ -1054,6 +1060,101 @@ test.describe('leaving before the answer', () => {
         await expect(page).toHaveURL(`${local.northlight.origin}/en/ops`);
       });
     }
+
+    /** Asks for Operations while the network fails. The browser then asks whether to leave. */
+    async function askInVain(page: Page, choose: 'accept' | 'dismiss', fail: Fail) {
+      await page.context().route((url) => url.pathname === '/en/ops', fail);
+      const answered = page.waitForEvent('dialog').then(async (dialog) => {
+        expect(dialog.type()).toBe('beforeunload');
+        await dialog[choose]();
+      });
+      await sideBar(page).getByRole('link', { name: 'Operations' }).click();
+      await answered;
+    }
+
+    test(`${what}: stay when the next page does not load, then save`, async ({ page }) => {
+      await open(page);
+      await fillIn(page);
+      await askInVain(page, 'dismiss', (route) => route.abort());
+      const { sent } = countChanges(page);
+      await page.getByRole('button', { name: label }).click();
+      await expect(toast(page)).toContainText(saved);
+      await expect(title(page)).toHaveText('Aardvark Yard');
+      await expect(page).toHaveURL(/\/locations\/loc_\w+$/);
+      expect(sent).toHaveLength(1);
+    });
+
+    test(`${what}: stay when the next page does not load, then cancel`, async ({ page }) => {
+      await open(page);
+      await fillIn(page);
+      await askInVain(page, 'dismiss', (route) => route.fulfill({ status: 500, body: 'no' }));
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await page.getByRole('button', { name: 'Discard changes' }).click();
+      await expect(title(page)).toHaveText(afterCancel);
+      await expect(page.locator('form:visible')).toHaveCount(0);
+    });
+
+    test(`${what}: leave when the next page loads slowly, while it is saved`, async ({ page }) => {
+      await open(page);
+      await fillIn(page);
+      await slowDown(page, 1500);
+      await page.getByRole('button', { name: label }).click();
+      const released = Promise.withResolvers<void>();
+      // While the browser loads a page, Playwright can read nothing of the one on show but its address.
+      const moved = page.waitForEvent('framenavigated', (frame) => /\/loc_\w+$/.test(frame.url()));
+      await askInVain(page, 'accept', async (route) => {
+        // Next.js asks for the content first, and leaves the page to the browser when that fails.
+        if (route.request().headers().rsc) {
+          return route.abort();
+        }
+        await released.promise;
+        return route.continue();
+      });
+      await moved;
+      released.resolve();
+      await expect(title(page)).toHaveText('Operations');
+      await expect(page).toHaveURL(`${local.northlight.origin}/en/ops`);
+    });
+
+    test(`${what}: saved while the next page leads back to the form`, async ({ page }) => {
+      await open(page);
+      await fillIn(page);
+      const form = page.url();
+      const next = Promise.withResolvers<void>();
+      await page.context().route(
+        (url) => url.pathname === '/en/ops',
+        async (route) => {
+          await next.promise;
+          await route.fulfill({
+            status: 307,
+            headers: { location: form + new URL(route.request().url()).search },
+          });
+        },
+      );
+      await sideBar(page).getByRole('link', { name: 'Operations' }).click();
+      const submit = page.getByRole('button', { name: label });
+      await submit.click();
+      await expect(toast(page)).toContainText(saved);
+      await expect(submit).toBeDisabled();
+      next.resolve();
+      await expect(title(page)).toHaveText('Aardvark Yard');
+    });
+
+    test(`${what}: discarded while a link loads, goes where the link leads`, async ({ page }) => {
+      await open(page);
+      await fillIn(page);
+      const form = page.url();
+      const next = await holdBack(page, /^\/en\/ops$/);
+      await sideBar(page).getByRole('link', { name: 'Operations' }).click();
+      await next.asked;
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await page.getByRole('button', { name: 'Discard changes' }).click();
+      await expect(page.getByRole('button', { name: label })).toBeDisabled();
+      await expect(page).toHaveURL(form);
+      next.release();
+      await expect(title(page)).toHaveText('Operations');
+      await expect(page).toHaveURL(`${local.northlight.origin}/en/ops`);
+    });
 
     test(`${what}: Back to a page that is still loading counts as leaving`, async ({ page }) => {
       await open(page);

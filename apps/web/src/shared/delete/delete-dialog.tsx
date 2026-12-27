@@ -2,10 +2,10 @@
 
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { useToast } from '@astryxdesign/core/Toast';
-import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError } from '@/shared/api/api-error';
 import { useErrorText } from '@/shared/api/use-error-text';
-import { useVisitorPlace } from '@/shared/lib/visitor-place';
+import { useGoOn } from '@/shared/lib/visitor-place';
 
 /** What the page gives, whatever kind of record it is. `record`, `isOpen` and `onClose` come from `useDeleteDialog`. */
 export interface DeleteDialogProps<Row extends { readonly id: string }> {
@@ -54,23 +54,15 @@ export function DeleteDialog<Row extends { readonly id: string }>({
 }: DeleteDialogProps<Row> & OwnProps<Row>) {
   const errorText = useErrorText();
   const showToast = useToast();
-  const placeOf = useVisitorPlace();
   const [isPending, setIsPending] = useState(false);
   /** Not a state: a second press can come before React has drawn the first one. */
   const running = useRef(new Set<string>());
-  const isWaitingForPage = useRef(false);
 
   const end = () => {
     setIsPending(false);
     onClose();
   };
-  const endWhenLeft = useEffectEvent(() => {
-    if (isWaitingForPage.current) {
-      isWaitingForPage.current = false;
-      end();
-    }
-  });
-  useLayoutEffect(() => () => endWhenLeft(), []);
+  const finish = useGoOn(end);
 
   const confirm = async () => {
     const { id } = record;
@@ -84,15 +76,15 @@ export function DeleteDialog<Row extends { readonly id: string }>({
     } else {
       setIsPending(true);
     }
+    let isWaitingForPage = false;
     try {
       // Not the callbacks of `mutate`: they run for the last call only, and several can be on their way.
       await remove(record);
       showToast({ body: texts.done });
-      const place = placeOf();
-      // The record is gone, and its page is still there. A second press would find nothing to delete.
-      isWaitingForPage.current = onDeleted !== undefined && place !== 'gone';
-      if (place === 'here') {
-        onDeleted?.();
+      if (onDeleted) {
+        // The record is gone, and its page is still there. A second press would find nothing to delete.
+        isWaitingForPage = true;
+        finish(onDeleted);
       }
     } catch (error) {
       if (!(error instanceof ApiError)) {
@@ -102,7 +94,7 @@ export function DeleteDialog<Row extends { readonly id: string }>({
     } finally {
       running.current.delete(id);
       // An optimistic one is closed, or open again for another record.
-      if (!isOptimistic && !isWaitingForPage.current) {
+      if (!isOptimistic && !isWaitingForPage) {
         end();
       }
     }

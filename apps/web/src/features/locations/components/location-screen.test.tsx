@@ -118,6 +118,19 @@ it('leaves a visitor alone whose next page is still loading', async () => {
   await expect.element(dialog).not.toBeInTheDocument();
 });
 
+it('opens the list when the page that the visitor asked for does not come', async () => {
+  pageShown(window.location.pathname);
+  const { dialog, leave } = await deleteSlowly();
+  navigationStarted('/en/admin');
+  await expect.element(toast('Burbank Main was deleted.')).toBeVisible();
+  // What Next.js does at the end of every navigation.
+  window.history.replaceState(null, '');
+  expect(router.push).toHaveBeenCalledExactlyOnceWith('/en/admin/locations');
+  await expect.element(dialog).toBeVisible();
+  await leave();
+  await expect.element(dialog).not.toBeInTheDocument();
+});
+
 it('leaves a visitor alone who has gone on before the answer came', async () => {
   const { screen, leave, comeBack } = await deleteSlowly();
   await leave();

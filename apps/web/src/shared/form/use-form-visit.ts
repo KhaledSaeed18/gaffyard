@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { onSamePageAgain, useVisitorPlace } from '@/shared/lib/visitor-place';
+import { useEffect, useState } from 'react';
+import { focusTitle } from '@/shared/lib/title-focus';
+import { useGoOn } from '@/shared/lib/visitor-place';
 
 interface FormVisit {
   readonly key: number;
@@ -14,30 +15,17 @@ interface FormVisit {
  *
  * Give the form this `key`, and call `finish` when it is done. The form is then a new one as soon as
  * the page is left, or at once when the visitor has left before the answer came, or asks for the same
- * page again. For the component above the form.
+ * page again. It is a new one as well when no other page comes (`useGoOn`). For the component above the
+ * form.
  */
 export function useFormVisit(): FormVisit {
   const [key, setKey] = useState(0);
-  const isFinished = useRef(false);
-  const placeOf = useVisitorPlace();
-  const renewFinished = useCallback(() => {
-    if (isFinished.current) {
-      isFinished.current = false;
-      setKey((visit) => visit + 1);
+  const finish = useGoOn(() => setKey((visit) => visit + 1));
+  useEffect(() => {
+    // The button that had the focus went away with the old form.
+    if (key > 0 && document.activeElement === document.body) {
+      focusTitle();
     }
-  }, []);
-  useLayoutEffect(() => renewFinished, [renewFinished]);
-  useEffect(() => onSamePageAgain(renewFinished), [renewFinished]);
-  return {
-    key,
-    finish: (goOn) => {
-      const place = placeOf();
-      isFinished.current = true;
-      if (place === 'here') {
-        goOn();
-      } else if (place === 'gone') {
-        renewFinished();
-      }
-    },
-  };
+  }, [key]);
+  return { key, finish };
 }

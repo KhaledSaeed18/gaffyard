@@ -1,10 +1,13 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 /** The path of the page on show, from the shell. */
 let current: string | undefined;
 /** The path of a page that was asked for and is not there yet. */
 let next: string | undefined;
 const listeners = new Set<() => void>();
+const stayListeners = new Set<() => void>();
+/** Ends the listening of `watchForStay`. */
+let watch: AbortController | undefined;
 
 const isLeaving = () => next !== undefined && next !== current;
 
@@ -14,12 +17,61 @@ export function navigationStarted(url: string): void {
   for (const listener of listeners) {
     listener();
   }
+  watchForStay();
 }
 
 /** For the shell only: a navigation has come to its end. */
 export function pageShown(path: string): void {
   current = path;
+  navigationEnded();
+}
+
+function navigationEnded() {
   next = undefined;
+  watch?.abort();
+}
+
+/**
+ * Next.js says when a navigation starts, and not when one ends without another page. Two signs of the
+ * browser stand in for that, and `useGoOn` has a time limit for what they miss.
+ */
+function watchForStay() {
+  watch?.abort();
+  watch = new AbortController();
+  const { signal } = watch;
+  const stay = () => {
+    navigationEnded();
+    for (const listener of stayListeners) {
+      listener();
+    }
+  };
+  // Next.js writes every end of a navigation into the history. After one that was sent back to the page
+  // it came from, the address is that of the page on show. TypeScript takes the object for granted, but an
+  // older browser may not have it.
+  const { navigation }: { navigation?: Navigation } = window;
+  navigation?.addEventListener(
+    'currententrychange',
+    () => {
+      if (window.location.pathname === current) {
+        stay();
+      }
+    },
+    { signal },
+  );
+  // When Next.js cannot load a page, it leaves that to the browser, which asks before a draft is lost.
+  // The timer runs once the question is answered. If the visitor has chosen to leave, the browser goes
+  // on with that whatever happens here.
+  window.addEventListener(
+    'beforeunload',
+    (event) => {
+      setTimeout(() => {
+        if (event.defaultPrevented && !signal.aborted) {
+          stay();
+        }
+      });
+    },
+    { signal },
+  );
 }
 
 /**
@@ -51,8 +103,67 @@ export function useVisitorPlace(): () => VisitorPlace {
   }, []);
 }
 
+/** Longer than a page takes on a slow phone. */
+const longestWait = 10_000;
+
+/**
+ * For work that is done and ends by opening another page, such as a form that was saved. Until that page
+ * is there, what was done stays busy, so that nobody does it twice. `release` ends that: when the page
+ * is left, when it turns out that no other page comes, or after ten seconds, whatever has happened. It
+ * must be safe while the next page is still on its way.
+ *
+ * Returns what to call when the work is done, with what opens the page. A visitor who has asked for
+ * another page gets that one, and `goOn` runs only if they are still here when that has ended.
+ */
+export function useGoOn(release: () => void): (goOn: () => void) => void {
+  const placeOf = useVisitorPlace();
+  const waiting = useRef<{ readonly timer: number; goOn: (() => void) | undefined }>(undefined);
+  const latestRelease = useRef(release);
+  useLayoutEffect(() => {
+    latestRelease.current = release;
+  }, [release]);
+  const end = useCallback(() => {
+    if (waiting.current) {
+      window.clearTimeout(waiting.current.timer);
+      waiting.current = undefined;
+      latestRelease.current();
+    }
+  }, []);
+  useLayoutEffect(() => end, [end]);
+  useEffect(() => {
+    const stay = () => {
+      const goOn = waiting.current?.goOn;
+      if (waiting.current && goOn) {
+        waiting.current.goOn = undefined;
+        goOn();
+      } else {
+        end();
+      }
+    };
+    stayListeners.add(stay);
+    const stopListening = onSamePageAgain(end);
+    return () => {
+      stayListeners.delete(stay);
+      stopListening();
+    };
+  }, [end]);
+  return (goOn) => {
+    const place = placeOf();
+    if (place === 'gone') {
+      release();
+      return;
+    }
+    const isHere = place === 'here';
+    const timer = window.setTimeout(end, longestWait);
+    waiting.current = { timer, goOn: isHere ? undefined : goOn };
+    if (isHere) {
+      goOn();
+    }
+  };
+}
+
 /** Runs when the visitor asks for the page that is already shown, as with its link in the side bar. */
-export function onSamePageAgain(listener: () => void): () => void {
+function onSamePageAgain(listener: () => void): () => void {
   const check = () => {
     if (next === current) {
       listener();
