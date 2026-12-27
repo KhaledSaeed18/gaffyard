@@ -80,7 +80,7 @@ export const ar = {
     account_owner: 'عميل، مالك الحساب',
     account_manager: 'عميل، مدير',
     account_crew: 'عميل، فريق العمل',
-    accounts_payable: 'عميل، حسابات الدفع',
+    accounts_payable: 'عميل، الحسابات الدائنة',
   },
   error: {
     title: 'حدث خطأ ما',
