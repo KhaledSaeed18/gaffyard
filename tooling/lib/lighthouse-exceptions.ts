@@ -41,9 +41,10 @@ const titleWithData =
   'The title is the name of the record, and only the browser has the records until the server reads the data (M8).';
 
 /**
- * The pages that are known to miss the limits and are not in the gate. A page is never missing there
- * without a word: it has an entry here. `lighthouse-exceptions.spec.ts` fails when an entry is no longer
- * needed. The dates were chosen by the author, and the owner was informed.
+ * Pages that were measured, miss the limits, and are not in the gate for that reason. This is no list of
+ * all pages outside the gate: others, such as `/admin`, are in neither, and nothing checks that.
+ * `lighthouse-exceptions.spec.ts` fails when an entry is no longer needed. The dates were chosen by the
+ * author, and the owner was informed.
  */
 export const unmeasuredPages: readonly UnmeasuredPage[] = [
   {
