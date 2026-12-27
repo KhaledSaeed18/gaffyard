@@ -179,7 +179,7 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 
 ## 7. Authentication and authorisation
 
-- `AuthPort` (`signIn`, `signOut`) with a mock adapter now and a real one in M8; no component but the sign-in form knows which is active. The mock session is a cookie with the id of a demo user, and it protects nothing (DEC-59). `switchAccount` comes with the first screen that needs it (DEC-32).
+- `AuthPort` (`signIn`, `signOut`) with a mock adapter now and a real one in M8; no component but the sign-in form knows which is active, and besides `shared/auth` and the hosts of the mock API only the sign-in page imports the mock, for its list of users. The mock session is a cookie with the id of a demo user, and it protects nothing (DEC-59). `switchAccount` comes with the first screen that needs it (DEC-32).
 - Permissions are fine-grained keys in `contracts` (`order.read`, `order.check_out`, `invoice.refund`, …). Roles are named sets of permissions, editable per tenant.
 - Enforcement is layered: `proxy.ts` gates route groups for navigation, `<Can>` and `can()` shape the UI, and the API (mock included) is the authority and returns `403`.
 - Customer accounts have their own roles (owner, manager, crew, accounts payable) scoped to the customer organisation.
