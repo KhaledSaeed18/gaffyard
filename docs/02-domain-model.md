@@ -339,7 +339,7 @@ A line that needs several models gets the worst answer of them †: a kit whose 
 | The same, and the filters are mandatory | 1 lens, 1 filter | The line is refused |
 | 1 lens with a light as a default accessory, and a line of 1 light | 1 lens, 1 light | Both lines are confirmed, and the accessory is refused: it takes no unit from what a line cannot do without |
 
-A change of an order that is confirmed already may leave a shortage as large as it was, at the moments that the order blocked before †. With more units of a model than before, and at every other moment, it is decided like a new order. *Free* is without the order itself:
+A change of an order that is confirmed already may leave a shortage as large as it was, at the moments that the order blocked before †. With more units of a model than before, and at every other moment, it is decided like a new order. This right is only for an order that is confirmed and holds stock. It is passed with its lines and its rental as they are stored, not with the new ones. A request or a quote is decided like a new order: when somebody else has the only lens, a request for 2 is refused, whatever it asked for before. *Free* is without the order itself:
 
 | Before | After, on the same days | Free | Result |
 |---|---|---|---|

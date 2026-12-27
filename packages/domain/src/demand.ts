@@ -1,4 +1,10 @@
-import { type Availability, availabilityFor, type Stock, stockSteps } from './availability.ts';
+import {
+  type Availability,
+  availabilityFor,
+  lowestOf,
+  type Stock,
+  stockSteps,
+} from './availability.ts';
 import { type Buffers, blockedWindow, type RentalPeriod } from './rental-period.ts';
 
 /*
@@ -205,7 +211,7 @@ interface ItemStock {
 }
 
 /** By item. Without the reservations of the order that is asked about, or it would compete with itself. */
-type Stocks = ReadonlyMap<string, ItemStock>;
+export type Stocks = ReadonlyMap<string, ItemStock>;
 
 export interface ItemAnswer extends ItemDemand {
   readonly availability: Availability;
@@ -221,8 +227,12 @@ interface DemandBefore extends Omit<ItemDemand, 'itemId'> {
   readonly availableOutside: number;
 }
 
-/** An order as it was before a change. */
-interface OrderBefore {
+/**
+ * An order as it was before a change. It gives a right to the shortage that the order had. So pass it only
+ * for an order that is confirmed and holds stock, with its lines and its rental as they are stored. A
+ * request or a quote is decided like a new order, also when it had a hold.
+ */
+export interface OrderBefore {
   readonly lines: readonly DemandLine[];
   readonly rental: RentalPeriod;
 }
@@ -237,6 +247,10 @@ export function availabilityOfLines(
   rental: RentalPeriod,
   before?: OrderBefore,
 ): ItemAnswer[] {
+  if (before) {
+    // Its rental is wrong also when no item needs it here.
+    blockedWindow(before.rental, { beforeMinutes: 0, afterMinutes: 0 });
+  }
   const demandBefore = before ? demandOf(before.lines) : [];
   return demandOf(lines).map((demand) => {
     const item = stockOf(demand.itemId, stocks);
@@ -267,9 +281,7 @@ function availableOutside(
     { start: now.start, end: Math.min(now.end, before.start) },
     { start: Math.max(now.start, before.end), end: now.end },
   ].filter(({ start, end }) => start < end);
-  return Math.min(
-    ...outside.flatMap((period) => stockSteps(stock, period).map(({ free }) => free)),
-  );
+  return lowestOf(outside.flatMap((period) => stockSteps(stock, period)));
 }
 
 interface KitAnswer {

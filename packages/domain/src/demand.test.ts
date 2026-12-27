@@ -421,6 +421,31 @@ describe('the lines of an order that changes', () => {
     ]);
   });
 
+  it('are refused with a rental before that ends before it starts, whatever they needed then', () => {
+    const lines = [loose('lens', 1)];
+    for (const wrong of [hours(20, 12), hours(12, 12), hours(12, Number.NaN)]) {
+      for (const linesBefore of [lines, [loose('camera', 1)], []]) {
+        const before = { lines: linesBefore, rental: wrong };
+        expect(() => availabilityOfLines(lines, stocks, hours(12, 20), before)).toThrow(RangeError);
+      }
+    }
+  });
+
+  it('have an answer for very many windows', () => {
+    const many = Array.from({ length: 200_000 }, (_, index) =>
+      order(`w${index}`, index, index + 0.5),
+    );
+    const both = windowOf('both', stockWindowKind.order, 2, hours(-5, -4));
+    const lines = [loose('lens', 1)];
+    const [answer] = availabilityOfLines(
+      lines,
+      stocksOf({ lens: [2, [...many, both]] }),
+      hours(-10, 200_000),
+      { lines, rental: hours(-30, -20) },
+    );
+    expect(answer?.before?.availableOutside).toBe(0);
+  });
+
   it('know the lowest number free at the moments that are new, with the buffers', () => {
     expect(outside(hours(12, 20), hours(13, 19))).toBe(Number.POSITIVE_INFINITY);
     // After it: the buffer of two hours ends at 30, when the next booking starts, or an hour later.

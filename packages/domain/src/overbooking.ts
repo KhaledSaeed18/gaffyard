@@ -1,4 +1,11 @@
-import type { DemandLine, ItemAnswer } from './demand.ts';
+import {
+  availabilityOfLines,
+  type DemandLine,
+  type ItemAnswer,
+  type OrderBefore,
+  type Stocks,
+} from './demand.ts';
+import type { RentalPeriod } from './rental-period.ts';
 
 /** What a tenant does when an order asks for more than there is (doc 02, section 4, rule 8). */
 export const overbookingPolicy = {
@@ -54,9 +61,12 @@ interface LineDecision extends Decision {
 }
 
 interface OrderToDecide {
-  readonly lines: readonly Pick<DemandLine, 'id'>[];
-  /** Those of `availabilityOfLines` for all lines together, and for a change with the order before it. */
-  readonly answers: readonly ItemAnswer[];
+  readonly lines: readonly DemandLine[];
+  /** Without the reservations of this order. */
+  readonly stocks: Stocks;
+  readonly rental: RentalPeriod;
+  /** Only for the change of an order that is confirmed and holds stock: the order as it is stored. */
+  readonly before?: OrderBefore | undefined;
   readonly policy: OverbookingPolicy;
   /**
    * By how many units an item may be overbooked at most, under either policy. An item without a limit
@@ -66,25 +76,22 @@ interface OrderToDecide {
 }
 
 /** Whether each line of an order, or of a change to one, can be confirmed. In the order of the lines. */
-export function decideLines({
+export function decideOrder({
   lines,
-  answers,
+  stocks,
+  rental,
+  before,
   policy,
   shortageLimits,
 }: OrderToDecide): LineDecision[] {
-  const items = answers.map(
-    (answer): ItemToDecide => ({
-      answer,
-      limit: limitOf(answer.itemId, policy, shortageLimits),
-    }),
+  const items = availabilityOfLines(lines, stocks, rental, before).map(
+    (answer): ItemToDecide => ({ answer, limit: limitOf(answer.itemId, policy, shortageLimits) }),
   );
-  return lines.map(({ id }) => {
-    const required = decisionsFor(id, false, items);
-    if (required.length === 0) {
-      throw new RangeError(`No answer is about the line ${id}`);
-    }
-    return { lineId: id, ...worstOf(required), accessories: decisionsFor(id, true, items) };
-  });
+  return lines.map(({ id }) => ({
+    lineId: id,
+    ...worstOf(decisionsFor(id, false, items)),
+    accessories: decisionsFor(id, true, items),
+  }));
 }
 
 /** Only the policy that allows overbooking by its name does so. */
