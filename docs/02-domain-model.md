@@ -187,7 +187,7 @@ Rules:
 
 ### Availability: worked examples
 
-As `availability.ts` in `packages/domain` calculates it. Each row is a test. The days are those of the week of Monday, 2 March 2026. *All week* is from Mon 09:00 to Fri 17:00. Where a row names no buffer there is none, and rows with † are explained as in the next section.
+As `availability.ts` in `packages/domain` calculates it. Each row is a test. The days are those of the week of Monday, 2 March 2026. *All week* is from Mon 09:00 to Fri 17:00. Where a row names no buffer there is none. Rows with † rest on an open point, listed below.
 
 | Stock and what happens to it | Asked for | Available | When it is that low, and why |
 |---|---|---|---|
@@ -197,7 +197,7 @@ As `availability.ts` in `packages/domain` calculates it. Each row is a test. The
 | 1 unit, booked from Wed 12:00, with the same buffer | Mon 09:00 to Wed 10:00 | 0 † | Wed 12:00 to 14:00: the new rental needs its own buffer until 14:00 |
 | 2 units; one booking until Wed 10:00, the next from Wed 10:00 | All week | 1 | The whole time, first because of one and then of the other |
 | No unit; a transfer brings 2 on Wed 12:00 | All week | 0 | Until Wed 12:00, and no booking is the reason. From then on it is 2 |
-| 2 units; one leaves with a transfer, or goes into quarantine or repair, on Wed 12:00 | All week | 1 | From Wed 12:00, because of that |
+| 2 units; one leaves with a transfer, or goes into quarantine or repair, or its mandatory inspection is due †, on Wed 12:00 | All week | 1 | From Wed 12:00, because of that |
 | 1 unit, booked until Tue 17:00; a sub-rental covers this booking | All week | 1 | The whole time |
 | No unit; a sub-rental until Tue 17:00 | All week | 0 | From Tue 17:00 |
 | No unit | All week | 0 | The whole time, for no other reason |
@@ -212,6 +212,16 @@ The number counts units and not certain ones. Which assets nobody has a claim on
 |---|---|---|---|
 | A is allocated to a booking on Mon, B to one on Fri | All week | 1 | None, until staff give both bookings the same asset † |
 | A is in quarantine until Wed 09:00, B from Thu 09:00 | All week | 1 † | None, and staff cannot change that |
+| A is in repair from Tue 09:00, and its mandatory inspection has been due since Mon 09:00 | All week | 1 | B. Two reasons, and still one unit less |
+
+**† Open until the owner confirms.** The rules above do not settle these. The code does what is written here, provisionally:
+
+- A new booking needs units for its own buffers too, and not only for the rental.
+- "Available" is the count. Staff get a warning when fewer assets are free all the time than were asked for.
+- A transfer counts from its planned dispatch and its planned arrival, which the real times replace. On the way the units count nowhere. The record of a transfer needs these two fields.
+- A quarantine and a repair last until the asset is cleared. An expected date may be shown and does not count.
+- An asset whose mandatory inspection is overdue does not count, from the day it is due until it has passed.
+- Lines that staff added to a confirmed order hold stock for the tenant's default length of a hold.
 
 ### Rental periods: worked examples
 

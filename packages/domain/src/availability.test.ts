@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   availabilityFor,
-  freeAssets,
   reservedWindows,
   type StockWindow,
   stockSteps,
   stockWindowKind,
 } from './availability.ts';
-import { blockedWindow, type RentalPeriod } from './rental-period.ts';
+import type { Buffers, RentalPeriod } from './rental-period.ts';
 import { instantOf } from './zoned-time.ts';
 
 const kind = stockWindowKind;
@@ -47,8 +46,13 @@ function order(id: string, period: RentalPeriod, more: Partial<StockWindow> = {}
 }
 
 /** The answer with the ids of the causes, which is all that the examples look at. */
-function answerFor(owned: number, windows: readonly StockWindow[], period: RentalPeriod) {
-  const { available, lowest } = availabilityFor({ owned, windows }, period);
+function answerFor(
+  owned: number,
+  windows: readonly StockWindow[],
+  rental: RentalPeriod,
+  buffers: Buffers = noBuffers,
+) {
+  const { available, lowest } = availabilityFor({ owned, windows }, rental, buffers);
   return {
     available,
     lowest: lowest.map(({ start, end, causes }) => ({
@@ -112,7 +116,7 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
     const next = order('next', from('Wed 12:00', 'Fri 17:00'));
     const rental = from('Mon 09:00', 'Wed 10:00');
     expect(answerFor(1, [next], rental).available).toBe(1);
-    expect(answerFor(1, [next], blockedWindow(rental, fourHoursAfter))).toEqual({
+    expect(answerFor(1, [next], rental, fourHoursAfter)).toEqual({
       available: 0,
       lowest: [{ ...from('Wed 12:00', 'Wed 14:00'), causes: ['next'] }],
     });
@@ -136,6 +140,8 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
     ['a transfer that leaves', kind.transferOut],
     ['a quarantine that starts', kind.quarantine],
     ['a repair that starts', kind.repair],
+    ['an inspection that is due', kind.inspectionOverdue],
+    ['a fixed kit that is put together', kind.inFixedKit],
   ])('loses the unit of %s in the period, until further notice', (_case, windowKind) => {
     const leaving = windowOf('leaving', windowKind, {
       start: at('Wed 12:00'),
@@ -198,14 +204,6 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
     });
   });
 
-  it('still needs a unit for an order whose asset is in repair', () => {
-    const windows = [
-      order('booked', week, { assetIds: ['a'] }),
-      windowOf('broken', kind.repair, week, { assetIds: ['a'] }),
-    ];
-    expect(answerFor(2, windows, week).available).toBe(0);
-  });
-
   it('ignores a window of no length', () => {
     const nothing = order('nothing', from('Wed 10:00', 'Wed 10:00'));
     expect(answerFor(1, [nothing], week)).toEqual({
@@ -219,7 +217,8 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
     ['an end before its start', from('Tue 09:00', 'Mon 09:00')],
     ['an end that is no number', { start: 0, end: Number.NaN }],
   ])('refuses a period with %s', (_case, period) => {
-    expect(() => answerFor(1, [], period)).toThrow(RangeError);
+    expect(() => answerFor(1, [], period, fourHoursAfter)).toThrow(RangeError);
+    expect(() => stockSteps({ owned: 1, windows: [] }, period)).toThrow(RangeError);
   });
 });
 
@@ -266,7 +265,16 @@ describe('reservedWindows', () => {
   });
 });
 
-describe('freeAssets', () => {
+/** The assets of a house that owns `assetIds`, with what happens to them. */
+function assetsFor(
+  assetIds: readonly string[],
+  windows: readonly StockWindow[],
+  rental: RentalPeriod,
+) {
+  return availabilityFor({ owned: assetIds, windows }, rental, noBuffers);
+}
+
+describe('assets of serialised stock', () => {
   const monday = from('Mon 09:00', 'Mon 17:00');
   const friday = from('Fri 09:00', 'Fri 17:00');
 
@@ -275,11 +283,10 @@ describe('freeAssets', () => {
       order('monday', monday, { assetIds: ['a'] }),
       order('friday', friday, { assetIds: ['b'] }),
     ];
-    expect(availabilityFor({ owned: 2, windows }, week).available).toBe(1);
-    expect(freeAssets(['a', 'b'], windows, week)).toEqual([]);
+    expect(assetsFor(['a', 'b'], windows, week)).toMatchObject({ available: 1, freeAssets: [] });
     // With both bookings on one asset, the other is free: that is what staff can arrange.
     const moved = windows.map((window) => ({ ...window, assetIds: ['a'] }));
-    expect(freeAssets(['a', 'b'], moved, week)).toEqual(['b']);
+    expect(assetsFor(['a', 'b'], moved, week).freeAssets).toEqual(['b']);
   });
 
   it('has none when each asset is away for a part of the period, which nobody can arrange', () => {
@@ -287,14 +294,68 @@ describe('freeAssets', () => {
       windowOf('first', kind.quarantine, from('Mon 09:00', 'Wed 09:00'), { assetIds: ['a'] }),
       windowOf('second', kind.quarantine, from('Thu 09:00', 'Fri 17:00'), { assetIds: ['b'] }),
     ];
-    expect(availabilityFor({ owned: 2, windows }, week).available).toBe(1);
-    expect(freeAssets(['a', 'b'], windows, week)).toEqual([]);
+    expect(assetsFor(['a', 'b'], windows, week)).toMatchObject({ available: 1, freeAssets: [] });
+  });
+
+  it('still needs a unit for an order whose asset is in repair', () => {
+    const windows = [
+      order('booked', week, { assetIds: ['a'] }),
+      windowOf('broken', kind.repair, week, { assetIds: ['a'] }),
+    ];
+    expect(assetsFor(['a', 'b'], windows, week)).toMatchObject({ available: 0, freeAssets: ['b'] });
+  });
+
+  it('misses an asset once that is not for rent for several reasons', () => {
+    const until = { end: Number.POSITIVE_INFINITY };
+    const named = { assetIds: ['a'] };
+    const windows = [
+      windowOf('due', kind.inspectionOverdue, { start: at('Mon 09:00'), ...until }, named),
+      windowOf('broken', kind.repair, { start: at('Tue 09:00'), ...until }, named),
+      windowOf('moved', kind.transferOut, { start: at('Wed 09:00'), ...until }, named),
+    ];
+    const answer = assetsFor(['a', 'b'], windows, week);
+    expect(answer).toMatchObject({ available: 1, freeAssets: ['b'] });
+    expect(answer.lowest.at(-1)?.causes.map((cause) => cause.id)).toEqual([
+      'due',
+      'broken',
+      'moved',
+    ]);
+    // Back from the other location, and still broken.
+    const back = windowOf('back', kind.transferIn, { start: at('Thu 09:00'), ...until }, named);
+    expect(assetsFor(['a', 'b'], [...windows, back], from('Thu 09:00', 'Fri 17:00'))).toMatchObject(
+      {
+        available: 1,
+        freeAssets: ['b'],
+      },
+    );
+  });
+
+  it('counts the assets with a name and the units without one', () => {
+    const windows = [
+      windowOf('supplier', kind.subRental, week, { quantity: 3, assetIds: ['theirs'] }),
+      windowOf('elsewhere', kind.quarantine, week, { assetIds: ['never here'] }),
+    ];
+    expect(assetsFor(['a'], windows, week)).toMatchObject({
+      available: 4,
+      freeAssets: ['a', 'theirs'],
+    });
+  });
+
+  it('has no assets for bulk stock, whatever a window names', () => {
+    const windows = [windowOf('broken', kind.repair, week, { quantity: 2, assetIds: ['a'] })];
+    expect(availabilityFor({ owned: 10, windows }, week, noBuffers)).toMatchObject({
+      available: 8,
+      freeAssets: null,
+    });
   });
 
   it('has an asset again at the instant at which its booking ends', () => {
     const windows = [order('monday', monday, { assetIds: ['a'] }), order('unknown', week)];
-    expect(freeAssets(['a', 'b'], windows, from('Mon 17:00', 'Fri 17:00'))).toEqual(['a', 'b']);
-    expect(freeAssets(['a', 'b'], windows, week)).toEqual(['b']);
+    expect(assetsFor(['a', 'b'], windows, from('Mon 17:00', 'Fri 17:00')).freeAssets).toEqual([
+      'a',
+      'b',
+    ]);
+    expect(assetsFor(['a', 'b'], windows, week).freeAssets).toEqual(['b']);
   });
 
   it.each([
@@ -308,7 +369,7 @@ describe('freeAssets', () => {
       { start: at(start), end: Number.POSITIVE_INFINITY },
       { assetIds: ['new'] },
     );
-    expect(freeAssets([], [arriving], week)).toEqual(isFree ? ['new'] : []);
+    expect(assetsFor([], [arriving], week).freeAssets).toEqual(isFree ? ['new'] : []);
   });
 
   it('has an asset again that comes back from another location', () => {
@@ -322,16 +383,16 @@ describe('freeAssets', () => {
       ),
       windowOf('back', kind.transferIn, { start: at('Wed 09:00'), ...until }, { assetIds: ['a'] }),
     ];
-    expect(freeAssets(['a'], windows, from('Wed 09:00', 'Fri 17:00'))).toEqual(['a']);
-    expect(freeAssets(['a'], windows, week)).toEqual([]);
+    expect(assetsFor(['a'], windows, from('Wed 09:00', 'Fri 17:00')).freeAssets).toEqual(['a']);
+    expect(assetsFor(['a'], windows, week).freeAssets).toEqual([]);
   });
 
   it('has an asset of a sub-rental until it goes back, unless it is booked', () => {
     const here = windowOf('supplier', kind.subRental, week, { assetIds: ['theirs'] });
-    expect(freeAssets([], [here], week)).toEqual(['theirs']);
-    expect(freeAssets([], [here], { start: week.start, end: week.end + 1 })).toEqual([]);
+    expect(assetsFor([], [here], week).freeAssets).toEqual(['theirs']);
+    expect(assetsFor([], [here], { start: week.start, end: week.end + 1 }).freeAssets).toEqual([]);
     const booked = order('booked', monday, { assetIds: ['theirs'] });
-    expect(freeAssets([], [booked, here], week)).toEqual([]);
+    expect(assetsFor([], [booked, here], week).freeAssets).toEqual([]);
   });
 });
 
@@ -345,14 +406,17 @@ describe('against a slow count', () => {
     };
   }
 
-  const adds: readonly string[] = [kind.transferIn, kind.subRental];
-  const assets = ['a', 'b', 'c', 'd'];
+  const comes: readonly string[] = [kind.transferIn, kind.subRental];
+  const claims: readonly string[] = [kind.order, kind.quoteHold, kind.pendingLines];
+  const everyAsset = ['a', 'b', 'c', 'd'];
 
-  it('gives the same number, moments, causes and assets for each hour of 500 cases', () => {
+  it('gives the same number, moments, causes and assets for each hour of 1,000 cases', () => {
     const next = generator(20_261_227);
     const kinds = Object.values(kind);
-    for (let run = 0; run < 500; run += 1) {
-      const owned = next(6);
+    for (let run = 0; run < 1_000; run += 1) {
+      const isBulk = run % 2 === 0;
+      // The house has assets a and b, or a number of bulk units.
+      const owned = isBulk ? next(6) : ['a', 'b'];
       const windows = Array.from({ length: next(14) }, (_, index): StockWindow => {
         const start = next(72) - 12;
         const quantity = 1 + next(3);
@@ -360,51 +424,62 @@ describe('against a slow count', () => {
           id: `w${index}`,
           kind: kinds[next(kinds.length)] ?? kind.order,
           quantity,
-          assetIds: assets.slice(next(4)).slice(0, next(quantity + 1)),
+          assetIds: everyAsset.slice(next(4)).slice(0, next(quantity + 1)),
           start: start * hour,
           end: next(8) === 0 ? Number.POSITIVE_INFINITY : (start + next(30)) * hour,
         };
       });
       const start = next(48);
-      const period = { start: start * hour, end: (start + 1 + next(24)) * hour };
+      const rental = { start: start * hour, end: (start + 1 + next(24)) * hour };
+      const buffers = { beforeMinutes: 60 * next(4), afterMinutes: 60 * next(4) };
+      const first = rental.start - buffers.beforeMinutes * 60_000;
+      const last = rental.end + buffers.afterMinutes * 60_000;
 
       // Everything starts and ends on a full hour, so one look at each hour sees it all.
       const hours: { instant: number; free: number; causes: string[] }[] = [];
-      const alwaysFree = new Set(assets);
-      for (let instant = period.start; instant < period.end; instant += hour) {
+      const alwaysFree = new Set(everyAsset);
+      for (let instant = first; instant < last; instant += hour) {
         const here = windows.filter((w) => w.start <= instant && instant < w.end);
-        const coming = here.filter((w) => adds.includes(w.kind));
-        const going = here.filter((w) => !adds.includes(w.kind));
-        const units = (list: StockWindow[]) => list.reduce((sum, w) => sum + w.quantity, 0);
-        hours.push({
-          instant,
-          free: owned + units(coming) - units(going),
-          causes: going.map((w) => w.id),
-        });
-        const named = (list: StockWindow[], asset: string) =>
-          list.filter((w) => w.assetIds.includes(asset)).length;
-        for (const asset of alwaysFree) {
-          // The house owns a and b.
-          const present = (asset < 'c' ? 1 : 0) + named(coming, asset);
-          if (present <= named(going, asset)) {
+        let free = typeof owned === 'number' ? owned : 0;
+        for (const { kind: windowKind, quantity, assetIds } of here) {
+          const nameless = isBulk ? quantity : quantity - assetIds.length;
+          if (claims.includes(windowKind)) {
+            free -= quantity;
+          } else {
+            free += comes.includes(windowKind) ? nameless : -nameless;
+          }
+        }
+        for (const asset of isBulk ? [] : everyAsset) {
+          const about = here.filter((w) => w.assetIds.includes(asset)).map((w) => w.kind);
+          const arrived = about.filter((k) => comes.includes(k)).length + (asset < 'c' ? 1 : 0);
+          const left = about.filter((k) => k === kind.transferOut).length;
+          const rest = about.filter(
+            (k) => !comes.includes(k) && !claims.includes(k) && k !== kind.transferOut,
+          );
+          const isForRent = arrived > left && rest.length === 0;
+          free += isForRent ? 1 : 0;
+          if (!isForRent || about.some((k) => claims.includes(k))) {
             alwaysFree.delete(asset);
           }
         }
+        const causes = here.filter((w) => !comes.includes(w.kind)).map((w) => w.id);
+        hours.push({ instant, free, causes });
       }
       const least = Math.min(...hours.map(({ free }) => free));
 
-      const steps = stockSteps({ owned, windows }, period);
-      const { available, lowest } = answerFor(owned, windows, period);
-      expect(available, `run ${run}`).toBe(least);
+      const label = `run ${run}`;
+      const steps = stockSteps({ owned, windows }, { start: first, end: last });
+      const answer = availabilityFor({ owned, windows }, rental, buffers);
+      expect(answer.available, label).toBe(least);
+      expect(answer.freeAssets?.toSorted() ?? null, label).toEqual(isBulk ? null : [...alwaysFree]);
       for (const { instant, free, causes } of hours) {
         const isIn = (part: RentalPeriod) => part.start <= instant && instant < part.end;
-        expect(steps.filter(isIn), `run ${run}`).toMatchObject([{ free }]);
+        expect(steps.filter(isIn), label).toMatchObject([{ free }]);
         expect(
-          lowest.filter(isIn).map((part) => part.causes),
-          `run ${run}`,
+          answer.lowest.filter(isIn).map((part) => part.causes.map((cause) => cause.id)),
+          label,
         ).toEqual(free === least ? [causes] : []);
       }
-      expect(new Set(freeAssets(['a', 'b'], windows, period)), `run ${run}`).toEqual(alwaysFree);
     }
   });
 });
