@@ -7,6 +7,7 @@ import turbo from '../../turbo.json' with { type: 'json' };
 import {
   agreedTextProblems,
   checkScriptProblems,
+  gateEnvironmentProblems,
   knipKeyProblems,
   knipProblems,
   lighthouseExceptionProblems,
@@ -185,6 +186,8 @@ describe('agreedTextProblems', () => {
 
   it.each([
     ['tooling/check-lighthouse.ts', '{ ...phone, port,', '{ ...phone, throttling: {}, port,'],
+    ['tooling/check-lighthouse.ts', 'checkPages(new Date())', "checkPages(new Date('2027-01-01'))"],
+    ['tooling/check-lighthouse.ts', 'exceptionFor(page, now)', 'exceptionFor(page, new Date(0))'],
     ['package.json', 'turbo run lighthouse"', 'turbo run lint"'],
     ['apps/web/next.config.ts', 'minChunkSize: 6000 }', 'minChunkSize: 5000 }'],
     ['apps/web/next.config.ts', 'minChunkSize: 6000 }', 'minChunkSize: 10_000 }'],
@@ -193,5 +196,23 @@ describe('agreedTextProblems', () => {
     expect(read(file)).toContain(from);
     const changed = (name: string) => (name === file ? read(name).replace(from, to) : read(name));
     expect(agreedTextProblems(changed)).toEqual([expect.stringContaining(`${file}: `)]);
+  });
+});
+
+describe('gateEnvironmentProblems', () => {
+  const read = (file: string) =>
+    readFileSync(path.join(import.meta.dirname, '../..', file), 'utf8');
+
+  it('accepts the Lighthouse gate of the project', () => {
+    expect(gateEnvironmentProblems(read)).toEqual([]);
+  });
+
+  it.each([
+    ['tooling/check-lighthouse.ts', 'const day = process.env.TODAY;'],
+    ['tooling/lib/lighthouse-exceptions.ts', "import { env } from 'node:process';"],
+    ['tooling/lib/repository-files.ts', "const day = process['env'].TODAY;"],
+  ])('notices in %s: %s', (file, line) => {
+    const changed = (name: string) => (name === file ? `${read(name)}${line}\n` : read(name));
+    expect(gateEnvironmentProblems(changed)).toEqual([expect.stringContaining(`${file}: `)]);
   });
 });

@@ -3,8 +3,10 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { PageHeader } from '@gaffyard/ui/PageHeader';
 import { Activity, useState } from 'react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { navigationStarted, pageShown } from '@/shared/lib/visitor-place';
+import { redrawn } from '@/shared/testing/redrawn';
 import { TestApp } from '@/shared/testing/test-app';
 import { useFormVisit } from './use-form-visit';
 
@@ -111,12 +113,26 @@ it('goes on after a navigation that has ended at another path than it asked for'
   await expect.poll(() => goOn.mock.calls).toHaveLength(1);
 });
 
+it('waits for its next page, whatever is written into the history after an earlier navigation', async () => {
+  const { name, save, goOn } = await renderPage();
+  navigationStarted('/en/ops');
+  pageShown(here);
+  await name.fill('Saved');
+  await save.click();
+  await expect.poll(() => goOn.mock.calls).toHaveLength(1);
+  navigationEndedAt(here);
+  await redrawn();
+  expect(name.element()).toHaveValue('Saved');
+});
+
 describe('a visitor who asked for another page that does not come', () => {
   const saveWhileLeaving = async () => {
     const page = await renderPage();
     await page.name.fill('Saved');
     navigationStarted('/en/ops');
-    await page.save.click();
+    // Not `click`: Vitest moves a stopped clock on by 50 ms for every 50 ms that it is under way.
+    page.save.element().focus();
+    await userEvent.keyboard('{Enter}');
     await expect.element(page.name).toHaveValue('Saved');
     expect(page.goOn).not.toHaveBeenCalled();
     return page;
@@ -169,11 +185,14 @@ describe('a visitor who asked for another page that does not come', () => {
       vi.useRealTimers();
     });
     const { name, title, goOn } = await saveWhileLeaving();
+    // Not `expect.element`, which moves the clock on as well each time it tries again.
     vi.advanceTimersByTime(9999);
-    await expect.element(name).toHaveValue('Saved');
+    await redrawn();
+    expect(name.element()).toHaveValue('Saved');
     vi.advanceTimersByTime(1);
-    await expect.element(name).toHaveValue('');
-    await expect.element(title).toHaveFocus();
+    await redrawn();
+    expect(name.element()).toHaveValue('');
+    expect(title.element()).toHaveFocus();
     expect(goOn).not.toHaveBeenCalled();
   });
 });
