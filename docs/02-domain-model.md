@@ -394,13 +394,14 @@ What a late unit collides with. The order is the same, and it is Mon 15:00 unles
 | 3 units; 3 were rented and 1 is back and ready | One for 2 units from Mon 18:00 | That booking, 1 short |
 | 1 unit, and it is Wed 15:00 | One on Tue, one from Tue 09:00 to Thu 17:00 | The second one, from now on: its customer is waiting. What is over is not listed |
 | 1 unit, and it is Mon 12:30 | One from Mon 08:00 to 09:30, which never got the unit | Nothing: both were promised the unit, and that is no matter of a late return |
+| 1 unit, and it is Mon 12:30 | One from Mon 08:00 to 11:00, which is back and being cleaned until 15:00 | Nothing: nobody waits for that unit |
 | Assets A and B, A is late | One from Mon 18:00 that is allocated to A | No shortage, but that booking needs another asset |
 | Assets A and B, A is late, and its mandatory inspection became overdue on Mon 12:00 | One from Mon 18:00 | Nothing: A is missing once, and B is free |
 
 **† Open until the owner confirms:**
 
 - A return at the agreed time is not late.
-- The rule says "now plus buffer". So a time that the customer promises on the phone changes nothing. The alternative is to block the units until the promised time plus the buffer, when that is later.
+- The rule says "now plus buffer". So a time that the customer promises on the phone changes nothing. To record a promised time, staff change the end of the order, and that runs through the overbooking decision like any change. The alternative is to block the units until the promised time plus the buffer, when that is later.
 - A hold and lines that the customer has not accepted yet are listed like orders.
 - When several bookings share the shortage, all of them are listed. Staff decide who gets the units.
 - An order that is out counts until its units are back, also when that takes weeks. When a unit counts as lost is a separate question (doc 02, section 6).

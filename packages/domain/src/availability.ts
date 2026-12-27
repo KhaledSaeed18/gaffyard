@@ -82,13 +82,16 @@ export interface StockWindow extends RentalPeriod {
    * is not for rent any more, it is missing once. For any other, the claim needs a unit in its place.
    */
   readonly handedOver?: readonly string[];
-  /** Of an order: all of its units are with the customer now. A line that is partly out is split. */
-  readonly isOut?: boolean;
+  /** Of a claim: nobody waits for its units, because the customer has them or the rental is over. */
+  readonly isServed?: boolean;
 }
 
 /** A customer's claim on stock. It is no `StockWindow`: its buffers and its expiry still count. */
-export type Reservation = Omit<StockWindow, 'kind' | 'start' | 'end'> & {
+export type Reservation = Omit<StockWindow, 'kind' | 'start' | 'end' | 'isServed'> & {
+  /** It ends when the units came back, if that was earlier than agreed. */
   readonly rental: RentalPeriod;
+  /** Of an order: all of its units are with the customer now. A line that is partly out is split. */
+  readonly isOut?: boolean;
 } & (
     | { readonly kind: 'order'; readonly expiresAt?: never }
     /** From `expiresAt` on it claims nothing. */
@@ -117,7 +120,7 @@ export function reservedWindows(
       quantity,
       assetIds,
       handedOver,
-      isOut,
+      isServed: isOut || rental.end <= now,
       ...(isOut ? blockedWhileOut(rental, buffers, now) : blockedWindow(rental, buffers)),
     }));
 }

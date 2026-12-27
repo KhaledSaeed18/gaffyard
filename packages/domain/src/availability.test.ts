@@ -360,10 +360,21 @@ describe('reservedWindows', () => {
         quantity: 3,
         assetIds: ['a'],
         handedOver: [],
-        isOut: false,
+        isServed: false,
         ...from('Thu 08:00', 'Fri 19:00'),
       },
     ]);
+  });
+
+  it('says whether anybody still waits for the units', () => {
+    const isServedAt = (now: number, isOut = false) =>
+      reservedWindows([{ ...reservation('order', rental), isOut }], fourHoursAfter, now)[0]
+        ?.isServed;
+    expect(isServedAt(at('Mon 09:00'))).toBe(false);
+    // Late to fetch them, and still waiting.
+    expect(isServedAt(at('Fri 17:00') - 1)).toBe(false);
+    expect(isServedAt(at('Fri 17:00'))).toBe(true);
+    expect(isServedAt(at('Mon 09:00'), true)).toBe(true);
   });
 
   it('refuses an expiry or a buffer that is no number', () => {

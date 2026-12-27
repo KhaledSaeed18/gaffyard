@@ -61,7 +61,7 @@ describe('an order that is out (the worked examples of doc 02)', () => {
   ])('at %s', (local, buffers, end, isLate) => {
     const now = at(local);
     const [window] = reservedWindows([{ ...due, isOut: true }], buffers, now);
-    expect(window).toMatchObject({ start: at('Mon 08:00'), end, isOut: true });
+    expect(window).toMatchObject({ start: at('Mon 08:00'), end, isServed: true });
     const answer = lateReturnOf({ order: due, stock: { owned: 1, windows: [] }, buffers, now });
     expect(answer).toEqual(isLate ? { blockedUntil: end, collisions: [], toReallocate: [] } : null);
     // Once it is back, it blocks what was agreed.
@@ -142,7 +142,10 @@ describe('what a late order collides with (the worked examples of doc 02)', () =
     // Two orders for one unit, late or not. The other one blocks until 13:30, and this one until 14:00.
     const now = at('Mon 12:30');
     expect(ask([orderOf('other', at('Mon 08:00'), at('Mon 09:30'))], { now })).toEqual(none);
-    const longer = orderOf('other', at('Mon 08:00'), at('Mon 11:00'));
+    // This one has brought its unit back, which is being cleaned until 15:00.
+    const back = orderOf('back', at('Mon 08:00'), at('Mon 11:00'));
+    expect(ask([back], { now }).collisions).toEqual([]);
+    const longer = orderOf('other', at('Mon 08:00'), at('Mon 13:00'));
     expect(ask([longer], { now }).collisions).toEqual([['other', at('Mon 14:00'), 1]]);
   });
 
@@ -265,7 +268,7 @@ describe('against a shelf that is watched hour by hour', () => {
         (time) => isLate && isAway(late, time) && !isPlanned(time) && time >= late.end,
       );
       const collisions = others
-        .filter(({ isOut }) => !isOut)
+        .filter(({ isOut, end }) => !isOut && end > now)
         .flatMap((booking) => {
           const short = hours
             .filter((time) => isAway(booking, time))

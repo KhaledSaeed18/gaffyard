@@ -53,7 +53,7 @@ export function lateReturnOf({ order, stock, buffers, now }: OutOrder): LateRetu
   const steps = stockSteps({ ...stock, windows: [...stock.windows, own] }, extension);
   const short = steps.filter(({ free }) => free < 0);
   const waiting = stock.windows.filter(
-    (window) => isClaim(window) && !window.isOut && overlaps(window, extension),
+    (window) => isClaim(window) && !window.isServed && overlaps(window, extension),
   );
   return {
     blockedUntil: late.end,
