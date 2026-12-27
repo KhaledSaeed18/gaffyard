@@ -39,6 +39,13 @@ beforeEach(() => pageShown(here));
 /** What Next.js does at the end of every navigation. */
 const navigationEndedAt = (path: string) => window.history.replaceState(null, '', path);
 
+/** React may need several frames for a change that nothing has pressed or typed. */
+async function redrawn() {
+  for (let frame = 0; frame < 10; frame += 1) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+}
+
 /** Next.js hides a page that was left in this way, and keeps its state. */
 async function renderPage({ answer = Promise.resolve() } = {}) {
   const goOn = vi.fn();
@@ -111,6 +118,18 @@ it('goes on after a navigation that has ended at another path than it asked for'
   await expect.poll(() => goOn.mock.calls).toHaveLength(1);
 });
 
+it('waits for its next page, whatever is written into the history after an earlier navigation', async () => {
+  const { name, save, goOn } = await renderPage();
+  navigationStarted('/en/ops');
+  pageShown(here);
+  await name.fill('Saved');
+  await save.click();
+  await expect.poll(() => goOn.mock.calls).toHaveLength(1);
+  navigationEndedAt(here);
+  await redrawn();
+  expect(name.element()).toHaveValue('Saved');
+});
+
 describe('a visitor who asked for another page that does not come', () => {
   const saveWhileLeaving = async () => {
     const page = await renderPage();
@@ -169,11 +188,14 @@ describe('a visitor who asked for another page that does not come', () => {
       vi.useRealTimers();
     });
     const { name, title, goOn } = await saveWhileLeaving();
+    // Without `expect.element`: each time it tries again, Vitest moves the clock on by 50 ms.
     vi.advanceTimersByTime(9999);
-    await expect.element(name).toHaveValue('Saved');
+    await redrawn();
+    expect(name.element()).toHaveValue('Saved');
     vi.advanceTimersByTime(1);
-    await expect.element(name).toHaveValue('');
-    await expect.element(title).toHaveFocus();
+    await redrawn();
+    expect(name.element()).toHaveValue('');
+    expect(title.element()).toHaveFocus();
     expect(goOn).not.toHaveBeenCalled();
   });
 });
