@@ -162,11 +162,14 @@ Derived order fulfilment labels shown to users: *awaiting prep, prepping, ready,
 For a model, location and period, availability is computed, never stored:
 
 ```
-available = stock in service
-          + incoming transfers and sub-rentals covering the period
-          − reservations whose blocked window overlaps the period
-          − outgoing transfers
+free(moment)      = stock in service at the location
+                  + units of transfers that have arrived, and of sub-rentals that are there
+                  − reservations whose blocked window contains the moment
+                  − units of transfers that have left
+available(period) = the lowest free(moment) at any moment of the period
 ```
+
+The second line was decided by the owner on 2026-12-27. Before, every reservation that overlaps the period was subtracted, which reported shortages that do not exist: of two units, one booked on Monday and one on Friday, none seemed to be free from Monday to Friday, although one is free all week.
 
 Rules:
 
@@ -181,6 +184,34 @@ Rules:
 9. **Shortage resolution**, offered in cost order: an alternative model, a transfer from another location, a sub-rental.
 10. **Locations.** Availability is shown in total and per location; an order draws from its pickup location unless a transfer is planned.
 11. **Granularity.** Periods are date-times in the tenant's time zone; pickup and return times follow location hours.
+
+### Availability: worked examples
+
+As `availability.ts` in `packages/domain` calculates it. Each row is a test. The days are those of the week of Monday, 2 March 2026. *All week* is from Mon 09:00 to Fri 17:00. Where a row names no buffer there is none, and rows with † are explained as in the next section.
+
+| Stock and what happens to it | Asked for | Available | When it is that low, and why |
+|---|---|---|---|
+| 2 units; A is booked Mon 09:00 to 17:00, B Fri 09:00 to 17:00 | All week | 1 | Mon because of A, Fri because of B |
+| 1 unit, booked until Wed 10:00 | From Wed 10:00 | 1 | A booking that ends and one that starts at the same instant do not meet. From Wed 09:59 it is 0 |
+| The same with a buffer of 4 hours after a rental | From Wed 10:00 | 0 | Until Wed 14:00. From then on it is 1 |
+| 1 unit, booked from Wed 12:00, with the same buffer | Mon 09:00 to Wed 10:00 | 0 † | Wed 12:00 to 14:00: the new rental needs its own buffer until 14:00 |
+| 2 units; one booking until Wed 10:00, the next from Wed 10:00 | All week | 1 | The whole time, first because of one and then of the other |
+| No unit; a transfer brings 2 on Wed 12:00 | All week | 0 | Until Wed 12:00, and no booking is the reason. From then on it is 2 |
+| 2 units; one leaves with a transfer, or goes into quarantine or repair, on Wed 12:00 | All week | 1 | From Wed 12:00, because of that |
+| 1 unit, booked until Tue 17:00; a sub-rental covers this booking | All week | 1 | The whole time |
+| No unit; a sub-rental until Tue 17:00 | All week | 0 | From Tue 17:00 |
+| No unit | All week | 0 | The whole time, for no other reason |
+| 1 unit, booked Mon 13:00 to 17:00 | Mon 09:00 to 12:00 | 1 | Until 14:00 it is 0, from 13:00 on |
+| Los Angeles: 1 unit, back on Sat 7 Mar 18:00, buffer of 24 hours | From Sun 8 Mar 19:00 | 1 | From 18:59 it is 0: that night has an hour less |
+| 1 unit, promised 3 times | All week | −2 | Below zero is the size of the shortage |
+| 1 unit, a hold on it for Thu and Fri that expires on Wed 12:00 | Thu and Fri | 0, and 1 from Wed 12:00 on | Until it expires, a hold counts for its whole rental |
+
+The number counts units and not certain ones. Which assets nobody has a claim on is a second answer:
+
+| 2 assets, A and B | Asked for | Available | Assets free all the time |
+|---|---|---|---|
+| A is allocated to a booking on Mon, B to one on Fri | All week | 1 | None, until staff give both bookings the same asset † |
+| A is in quarantine until Wed 09:00, B from Thu 09:00 | All week | 1 † | None, and staff cannot change that |
 
 ### Rental periods: worked examples
 
