@@ -313,7 +313,7 @@ describe('missingAccessories', () => {
     ]);
   });
 
-  it('looks at the rules of the rented model only, and not at those of its accessories', () => {
+  it('goes one level down from what is rented: a component of a kit, and not an accessory', () => {
     const chain = new Map([
       ['camera', [{ itemId: 'battery', quantityPerUnit: 1 }]],
       ['battery', [{ itemId: 'charger', quantityPerUnit: 1 }]],
@@ -321,6 +321,14 @@ describe('missingAccessories', () => {
     const battery = { itemId: 'battery', kind: accessoryKind.mandatory, quantityPerUnit: 1 };
     const line = { ...loose('camera', 1), accessories: [{ ...battery, chosen: null }] };
     expect(missingAccessories(line, chain)).toEqual([]);
+    expect(demandOf([line]).map(({ itemId }) => itemId)).toEqual(['camera', 'battery']);
+    const components = [
+      { itemId: 'camera', quantityPerKit: 1 },
+      { itemId: 'battery', quantityPerKit: 1 },
+    ];
+    expect(missingAccessories({ id: 'kits', quantity: 2, components }, chain)).toEqual([
+      { itemId: 'charger', missing: 2, parentIds: ['battery'] },
+    ]);
   });
 
   it('lists what a model needs that its line does not have', () => {

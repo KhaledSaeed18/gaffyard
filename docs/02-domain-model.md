@@ -309,7 +309,7 @@ An order of 2 cameras. The rule of the accessory says 2 batteries for each camer
 **† Open until the owner confirms:**
 
 - The quantity of an accessory rule is for each unit of the parent.
-- Accessories of an accessory are not added. The rules of the rented model count, and no others.
+- Accessory rules go one level down from what the customer rents. A component of a kit is rented, and an accessory is not. So for a kit with a battery as a component, `missingAccessories` lists the charger that a battery needs. For a camera with a battery as its accessory, it does not, and no charger is added.
 - Nothing is added to a virtual kit without a word. When a component is swapped in and its mandatory accessory is not in the kit, `missingAccessories` lists what is missing, for a kit as for a line with a model. Whoever saves a kit or confirms a line has to call it and ask.
 - What somebody chose of an accessory is a number for the whole line. It does not follow a later change of the line's quantity, except that a mandatory accessory never falls below its rule.
 - When a part of a fixed kit goes into repair or quarantine, or is overdue for its mandatory inspection, the whole kit is not for rent until the part is back or replaced, or the kit is taken apart.
