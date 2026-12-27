@@ -366,6 +366,14 @@ it('needs the stock of every item', () => {
   expect(() => availabilityOfLines([loose('lens', 1)], stocksOf({}), rental)).toThrow('lens');
 });
 
+it('refuses two lines with the same id', () => {
+  const lines = [loose('lens', 1), { ...loose('camera', 1), id: 'loose lens' }];
+  expect(() => demandOf(lines)).toThrow(RangeError);
+  const stocks = stocksOf({ lens: [1], camera: [1] });
+  expect(() => availabilityOfLines(lines, stocks, rental)).toThrow(RangeError);
+  expect(() => availabilityOfKit(kit, lines, stocks, rental)).toThrow(RangeError);
+});
+
 describe('against a slow count', () => {
   /** The MINSTD generator: whole numbers below `limit` that are the same on every run. */
   let state = 20_261_228;

@@ -67,6 +67,9 @@ interface ItemDemand {
 
 /** What all lines need together, each item once, in the order in which the lines name them. */
 export function demandOf(lines: readonly DemandLine[]): ItemDemand[] {
+  if (new Set(lines.map(({ id }) => id)).size < lines.length) {
+    throw new RangeError('Two lines have the same id');
+  }
   const demand = new Map<string, Need[]>();
   for (const line of lines) {
     for (const { itemId, quantity, isRemovable } of partsOf(line)) {
