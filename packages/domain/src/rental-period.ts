@@ -1,0 +1,103 @@
+import type { Weekday } from '@gaffyard/contracts/opening-hours';
+import { daysFrom, isPastMinute, localTimeAt } from './zoned-time.ts';
+
+/** Half-open (rule T8): the equipment is back at `end`. Both are instants as in `zoned-time.ts`. */
+interface RentalPeriod {
+  readonly start: number;
+  readonly end: number;
+}
+
+export const rentalPeriodProblem = {
+  /** Never a rental, whoever asks for it. */
+  endNotAfterStart: 'end_not_after_start',
+  /** A fact: whether staff may enter a rental that has begun is decided by the caller. */
+  startInPast: 'start_in_past',
+} as const;
+
+type RentalPeriodProblem = (typeof rentalPeriodProblem)[keyof typeof rentalPeriodProblem];
+
+/** All that is wrong with a period, or nothing. */
+export function rentalPeriodProblems(
+  { start, end }: RentalPeriod,
+  now: number,
+): RentalPeriodProblem[] {
+  const problems: RentalPeriodProblem[] = [];
+  // Not `end <= start`, which a value that is no number would pass.
+  if (!(end > start)) {
+    problems.push(rentalPeriodProblem.endNotAfterStart);
+  }
+  if (start < now) {
+    problems.push(rentalPeriodProblem.startInPast);
+  }
+  return problems;
+}
+
+/** Opening and closing minute of each day of a normal week, or `null` for a closed day. */
+type OpeningMinutes = Readonly<
+  Record<Weekday, { readonly opens: number; readonly closes: number } | null>
+>;
+
+export const openingHoursProblem = {
+  closedThatDay: 'closed_that_day',
+  outsideOpeningHours: 'outside_opening_hours',
+} as const;
+
+type OpeningHoursProblem = (typeof openingHoursProblem)[keyof typeof openingHoursProblem];
+
+/**
+ * Why a location is not open at a pickup or a return, or `null` when it is. The minutes of opening and of
+ * closing belong to the opening hours: whoever comes at 18:00 sharp is not late for 18:00. The owner has
+ * not confirmed the second one yet (doc 02, section 4).
+ *
+ * A fact and no refusal: who may still book such a time is a policy.
+ */
+export function openingHoursProblemAt(
+  instant: number,
+  openingMinutes: OpeningMinutes,
+  timeZone: string,
+): OpeningHoursProblem | null {
+  const { weekday, minuteOfDay } = localTimeAt(instant, timeZone);
+  const hours = openingMinutes[weekday];
+  if (hours === null) {
+    return openingHoursProblem.closedThatDay;
+  }
+  return minuteOfDay < hours.opens || isPastMinute(instant, hours.closes, timeZone)
+    ? openingHoursProblem.outsideOpeningHours
+    : null;
+}
+
+/**
+ * The calendar days in the zone that a period has a part of, in order. A return at 00:00 has no part of
+ * the day that begins then. A period that does not end after its start has none.
+ */
+export function calendarDaysOf({ start, end }: RentalPeriod, timeZone: string): string[] {
+  if (end <= start) {
+    return [];
+  }
+  // The last moment of the period, because `end` is the first one after it.
+  return daysFrom(localTimeAt(start, timeZone).day, localTimeAt(end - 1, timeZone).day);
+}
+
+const hours24 = 86_400_000;
+
+/**
+ * How many periods of 24 hours have begun. These are hours that pass and not days of the calendar: from
+ * 10:00 to 10:00 over the night in which clocks go back is 25 hours, and so 2.
+ */
+export function count24HourPeriods({ start, end }: RentalPeriod): number {
+  return Math.max(0, Math.ceil((end - start) / hours24));
+}
+
+/** Time before and after a rental in which its equipment is cleaned, charged and inspected (doc 02). */
+interface Buffers {
+  readonly beforeMinutes: number;
+  readonly afterMinutes: number;
+}
+
+/** What a reservation keeps from others: `[start − buffer before, end + buffer after)`. */
+export function blockedWindow(
+  { start, end }: RentalPeriod,
+  { beforeMinutes, afterMinutes }: Buffers,
+): RentalPeriod {
+  return { start: start - beforeMinutes * 60_000, end: end + afterMinutes * 60_000 };
+}
