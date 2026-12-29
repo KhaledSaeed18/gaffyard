@@ -34,7 +34,7 @@ interface KitComponent {
   readonly quantityPerKit: number;
 }
 
-/** A model, or a fixed kit, which has no accessories. */
+/** A model, or a fixed kit, which has no accessories: what belongs to it is in its case. */
 interface ItemLine {
   readonly id: string;
   readonly quantity: number;
@@ -166,7 +166,7 @@ interface MissingAccessory {
 /**
  * The mandatory accessories that a line should have and does not, for example because a component of a kit
  * was swapped for a model with other rules. Nothing is added to the line: whoever saves a kit or confirms
- * a line has to ask, and must not let it pass in silence.
+ * a line has to ask, and must not let it pass in silence. It says nothing about the parts of a fixed kit.
  *
  * `rules` are the mandatory accessories of each model as the catalogue has them now. A model without any
  * may be left out.
@@ -226,7 +226,12 @@ export function availabilityOfLines(
 interface KitAnswer {
   /** Whole kits, and never below zero. */
   readonly available: number;
-  /** The components that allow no more kits than that, with when and why. */
+  /**
+   * How many of them can keep all their units from start to end, after the other lines of the order. When
+   * the order wants more, some component may have to be changed on the way, and not only the scarcest.
+   */
+  readonly availableThroughout: number;
+  /** The components that allow no more kits than `available`, with when and why. */
   readonly scarcest: readonly { readonly itemId: string; readonly availability: Availability }[];
 }
 
@@ -243,12 +248,15 @@ export function availabilityOfKit(
   const taken = new Map(demandOf(otherLines).map(({ itemId, quantity }) => [itemId, quantity]));
   const limits = demandOf([{ id: 'kit', quantity: 1, components }]).map(({ itemId, quantity }) => {
     const availability = availabilityOfItem(itemId, stocks, rental);
-    const left = availability.available - (taken.get(itemId) ?? 0);
-    return { itemId, availability, kits: Math.max(0, Math.floor(left / quantity)) };
+    const kitsFrom = (units: number) =>
+      Math.max(0, Math.floor((units - (taken.get(itemId) ?? 0)) / quantity));
+    const kits = kitsFrom(availability.available);
+    return { itemId, availability, kits, throughout: kitsFrom(availability.freeThroughout) };
   });
   const available = Math.min(...limits.map(({ kits }) => kits));
   return {
     available,
+    availableThroughout: Math.min(...limits.map(({ throughout }) => throughout)),
     scarcest: limits
       .filter(({ kits }) => kits === available)
       .map(({ itemId, availability }) => ({ itemId, availability })),

@@ -299,6 +299,8 @@ The house has 4 cameras and 7 lenses. The virtual kit is 1 camera and 3 lenses.
 | 9 lenses, and 3 of the 4 cameras are booked for some hours of the rental | 1 kit: the camera is the scarcest, in those hours, because of that booking |
 | Another house has 1 camera and 1 lens, and its kit is one of each. A lens needs 4 hours of cleaning after a rental, a camera none, and the next booking of both starts 2 hours after this one | No kit, because of the lens: each component has the buffer of its model |
 | 2 of 3 lenses are in a fixed kit | 1 lens can be rented alone. The fixed kit counts as one unit of its own |
+| Another house has 1 camera and no lens, and its kit is one of each. For a rental of 48 hours, a supplier sends 2 lenses until hour 24, and another one 2 others from then on | 1 kit, and none that can keep all its units †: the camera is the scarcest, and the lens has to be changed on the way |
+| The same, and the house has 1 lens of its own | 1 kit, which can keep all its units. Beside 1 loose lens in the same order, again none: the other lines come first |
 
 An order of 2 cameras. The rule of the accessory says 2 batteries for each camera †:
 
@@ -310,11 +312,14 @@ An order of 2 cameras. The rule of the accessory says 2 batteries for each camer
 
 **† Open until the owner confirms:**
 
+- Staff get a warning when an order wants more kits than can keep all their units. `availableThroughout` is that number, over all components and not only over the scarcest. It counts as if the other lines of the order had got the units that stay. Which component has to be changed is in the answer for the lines of the order.
 - The quantity of an accessory rule is for each unit of the parent.
 - Accessory rules go one level down from what the customer rents. A component of a kit is rented, and an accessory is not. So for a kit with a battery as a component, `missingAccessories` lists the charger that a battery needs. For a camera with a battery as its accessory, it does not, and no charger is added.
-- Nothing is added to a virtual kit without a word. When a component is swapped in and its mandatory accessory is not in the kit, `missingAccessories` lists what is missing, for a kit as for a line with a model. Whoever saves a kit or confirms a line has to call it and ask.
-- What somebody chose of an accessory is a number for the whole line. It does not follow a later change of the line's quantity, except that a mandatory accessory never falls below its rule.
-- When a part of a fixed kit goes into repair or quarantine, or is overdue for its mandatory inspection, the whole kit is not for rent until the part is back or replaced, or the kit is taken apart.
+- Nothing is added to a virtual kit without a word. When a component is swapped in and its mandatory accessory is not in the kit, `missingAccessories` lists what is missing, for a kit as for a line with a model. Whoever saves a kit or confirms a line has to call it and ask; nothing calls it yet. Rule 7 says that such an accessory is reserved with its parent. For a kit that is so only once somebody has put it in, and the number of kits does not know it. An example: a camera needs 2 batteries, and the kit is 1 camera. The house has 4 cameras and 2 batteries. The answer is 4 kits, and 8 batteries are listed as missing.
+- A fixed kit has no accessories: what belongs to it is in its case. So nobody is told when a part needs something that is not there. An example: a camera must have a battery, and the case has the camera and no battery. `missingAccessories` lists nothing.
+- What somebody chose of an accessory is a number for the whole line. It does not follow a later change of the line's quantity, except that a mandatory accessory never falls below its rule. An example: 2 cameras with a default of 2 batteries each, and somebody has confirmed the 4 batteries as a choice. The line grows to 4 cameras. It keeps 4 batteries, where the rule alone says 8.
+- Default and optional accessories of the other lines take units from the kits, although they can be removed. An example: of 7 lenses, another line has 2 as a default accessory. The house can offer 1 kit with 3 lenses. Without that accessory it is 2.
+- When a part of a fixed kit goes into repair or quarantine, or is overdue for its mandatory inspection, the whole kit is not for rent until the part is back or replaced, or the kit is taken apart. The code sees the case as one asset, so this rests on the caller: it has to pass the repair for the kit, and not only for the part. An example: the camera of a case is in repair. When that is passed for the camera only, the case is still offered.
 
 ### Rental periods: worked examples
 
