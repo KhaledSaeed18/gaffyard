@@ -1,5 +1,11 @@
-import { type Availability, availabilityFor, type Stock } from './availability.ts';
-import type { Buffers, RentalPeriod } from './rental-period.ts';
+import {
+  type Availability,
+  availabilityFor,
+  lowestOf,
+  type Stock,
+  stockSteps,
+} from './availability.ts';
+import { type Buffers, blockedWindow, type RentalPeriod } from './rental-period.ts';
 
 /*
  * What the lines of an order need, and whether the stock has it (doc 02, section 4). An item is whatever
@@ -205,22 +211,77 @@ interface ItemStock {
 }
 
 /** By item. Without the reservations of the order that is asked about, or it would compete with itself. */
-type Stocks = ReadonlyMap<string, ItemStock>;
+export type Stocks = ReadonlyMap<string, ItemStock>;
 
 export interface ItemAnswer extends ItemDemand {
   readonly availability: Availability;
+  /** `null` when the order did not need the item before, or is new. */
+  readonly before: DemandBefore | null;
 }
 
-/** For each item that the lines need, what they need of it together and what there is. */
+interface DemandBefore extends Omit<ItemDemand, 'itemId'> {
+  /**
+   * The lowest number free at the moments that the order did not block before. A shortage of the order
+   * as it was says nothing about them. Without such a moment, there is no end to it.
+   */
+  readonly availableOutside: number;
+}
+
+/**
+ * An order as it was before a change. It gives a right to the shortage that the order had. So pass it only
+ * for an order that is confirmed and holds stock, with its lines and its rental as they are stored. A
+ * request or a quote is decided like a new order, also when it had a hold.
+ */
+export interface OrderBefore {
+  readonly lines: readonly DemandLine[];
+  readonly rental: RentalPeriod;
+}
+
+/**
+ * For each item that the lines need, what they need of it together and what there is. For the change of an
+ * order, `before` is the order as it was.
+ */
 export function availabilityOfLines(
   lines: readonly DemandLine[],
   stocks: Stocks,
   rental: RentalPeriod,
+  before?: OrderBefore,
 ): ItemAnswer[] {
-  return demandOf(lines).map((demand) => ({
-    ...demand,
-    availability: availabilityOfItem(demand.itemId, stocks, rental),
-  }));
+  if (before) {
+    // Its rental is wrong also when no item needs it here.
+    blockedWindow(before.rental, { beforeMinutes: 0, afterMinutes: 0 });
+  }
+  const demandBefore = before ? demandOf(before.lines) : [];
+  return demandOf(lines).map((demand) => {
+    const item = stockOf(demand.itemId, stocks);
+    const known = demandBefore.find(({ itemId }) => itemId === demand.itemId);
+    return {
+      ...demand,
+      availability: availabilityFor(item.stock, rental, item.buffers),
+      before:
+        before && known
+          ? {
+              quantity: known.quantity,
+              needs: known.needs,
+              availableOutside: availableOutside(item, rental, before.rental),
+            }
+          : null,
+    };
+  });
+}
+
+function availableOutside(
+  { stock, buffers }: ItemStock,
+  rental: RentalPeriod,
+  rentalBefore: RentalPeriod,
+): number {
+  const now = blockedWindow(rental, buffers);
+  const before = blockedWindow(rentalBefore, buffers);
+  const outside = [
+    { start: now.start, end: Math.min(now.end, before.start) },
+    { start: Math.max(now.start, before.end), end: now.end },
+  ].filter(({ start, end }) => start < end);
+  return lowestOf(outside.flatMap((period) => stockSteps(stock, period)));
 }
 
 interface KitAnswer {
@@ -242,7 +303,8 @@ export function availabilityOfKit(
 ): KitAnswer {
   const taken = new Map(demandOf(otherLines).map(({ itemId, quantity }) => [itemId, quantity]));
   const limits = demandOf([{ id: 'kit', quantity: 1, components }]).map(({ itemId, quantity }) => {
-    const availability = availabilityOfItem(itemId, stocks, rental);
+    const { stock, buffers } = stockOf(itemId, stocks);
+    const availability = availabilityFor(stock, rental, buffers);
     const left = availability.available - (taken.get(itemId) ?? 0);
     return { itemId, availability, kits: Math.max(0, Math.floor(left / quantity)) };
   });
@@ -255,10 +317,10 @@ export function availabilityOfKit(
   };
 }
 
-function availabilityOfItem(itemId: string, stocks: Stocks, rental: RentalPeriod): Availability {
+function stockOf(itemId: string, stocks: Stocks): ItemStock {
   const item = stocks.get(itemId);
   if (!item) {
     throw new RangeError(`The stock of ${itemId} was not passed`);
   }
-  return availabilityFor(item.stock, rental, item.buffers);
+  return item;
 }
