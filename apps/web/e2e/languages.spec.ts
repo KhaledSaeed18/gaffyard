@@ -7,6 +7,7 @@ import {
   northlight,
   plainText,
   sahra,
+  signInPages,
   sites,
 } from './sites';
 
@@ -75,7 +76,7 @@ test('the answer for / depends on the tenant and on nothing else', async ({ requ
 test('no page sets a cookie or depends on the language of the browser', async ({ request }) => {
   for (const { tenant, locale } of sites) {
     const { host } = new URL(tenant.origin);
-    for (const path of ['/', `/${locale}`, `/${locale}/not-a-page`]) {
+    for (const path of ['/', `/${locale}`, `/${locale}/sign-in`, `/${locale}/not-a-page`]) {
       const headers = { host, 'accept-language': 'ar' };
       const response = await request.get(path, { headers, maxRedirects: 0 });
       expect(response.headers(), path).not.toHaveProperty('set-cookie');
@@ -129,7 +130,12 @@ test('a tenant with one language has no language switch', async ({ page }) => {
 /** Stands in for a pseudo-locale: a text that comes from no catalogue stays in Latin letters. */
 test('everything on an Arabic page is Arabic', async ({ page }) => {
   const shells = areas.flatMap((area) => [`/ar/${area}`, `/ar/${area}/not-a-page`]);
-  for (const path of ['/ar', '/ar/not-a-page', ...shells]) {
+  for (const path of [
+    '/ar',
+    '/ar/not-a-page',
+    ...signInPages.map((name) => `/ar/${name}`),
+    ...shells,
+  ]) {
     await page.goto(`${sahra.origin}${path}`);
     await expectHydrated(page);
     const texts = await page.evaluate(() => {

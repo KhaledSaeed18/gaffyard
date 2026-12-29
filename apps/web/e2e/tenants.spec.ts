@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
-import { areas, choose, collectProblems, northlight, sahra, sites } from './sites';
+import { areas, choose, collectProblems, northlight, sahra, signInPages, sites } from './sites';
 
 for (const { tenant, locale, dir, title, price, exampleRate, modes } of sites) {
   const { name, origin, accent } = tenant;
@@ -32,7 +32,8 @@ for (const { tenant, locale, dir, title, price, exampleRate, modes } of sites) {
     }) => {
       await choose(colorScheme, context, origin);
       const shells = areas.flatMap((area) => [`${home}/${area}`, `${home}/${area}/not-a-page`]);
-      for (const url of [home, `${home}/not-a-page`, ...shells]) {
+      const frames = signInPages.map((path) => `${home}/${path}`);
+      for (const url of [home, `${home}/not-a-page`, ...frames, ...shells]) {
         await page.goto(url);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await expect(page.locator('html')).toHaveAttribute('data-gy-mode', colorScheme);
@@ -52,7 +53,7 @@ for (const { tenant, locale, dir, title, price, exampleRate, modes } of sites) {
     const reports = collectProblems(page);
     await page.goto(home, { waitUntil: 'networkidle' });
     await page.getByRole('radio', { name: modes.dark }).check();
-    for (const area of areas) {
+    for (const area of [...signInPages, ...areas]) {
       await page.goto(`${home}/${area}`, { waitUntil: 'networkidle' });
       await page.getByRole('radio', { name: modes.light }).check();
     }

@@ -565,7 +565,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 
 - `dangerouslySetInnerHTML` is allowed in `shared/theme/inline-script.tsx` and nowhere else. It is the one inline script of the project. Its text is a constant in that file, without any data of a tenant or a visitor, and the component takes no props, so it cannot run other code.
 - The other usual ways to add a script or HTML are rejected by lint: the `script` element, `next/script`, an assignment to `innerHTML` or `outerHTML`, and `insertAdjacentHTML`. Doc 05 section 11 lists what stays possible.
-- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else, neither to write nor to read, and the browser's `cookieStore` is not allowed at all. A variable of that name is, because the docs of Next.js use it for the result of `cookies()`. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
+- `document.cookie` is allowed in `shared/theme/color-mode-cookie.ts` and nowhere else (DEC-59 adds a second file), neither to write nor to read, and the browser's `cookieStore` is not allowed at all. A variable of that name is, because the docs of Next.js use it for the result of `cookies()`. The Cookie Store API that Biome suggests is asynchronous, so a reload right after a choice could miss it, and it needs a secure context.
 - The cookie `gy-mode` holds `light`, `dark` or `system`. "System" is stored too, because the default mode of a tenant can be another one. The demo tenant Sahra has the default mode dark, so that the tests cover this.
 - Where a browser refuses access to cookies, as in a sandboxed frame, the page shows the default mode and a choice lasts until the page is loaded again. There, every access to `document.cookie` throws, and an error in the root layout replaces the page with `global-error.tsx`. So the functions of that file and the inline script catch it.
 - The `color-scheme` of `<html>` is a StyleX rule with an attribute selector, given to the element with `{...stylex.props(…)}`, as `<body>` has its colours. Rule U5 forbids the props `className` and `style` that somebody writes, not StyleX.
@@ -1178,7 +1178,7 @@ Zod did need a change. It tries `new Function()` as soon as an object schema is 
 **Consequences.**
 
 - A change that can be seen needs new pictures from both systems (DEC-51).
-- 126 pictures for each system, 90 of pages and 36 of components: 3.7 MB for Linux and 4.1 MB for macOS, the largest 100 kB. Git keeps every old version: a change of all of them adds about 4 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
+- 162 pictures for each system, 126 of pages and 36 of components: 4.8 MB for Linux and 5.4 MB for macOS, the largest 100 kB. Git keeps every old version: a change of all of them adds about 5 MB for each system, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
 - The form of the Locations was left out at first, because its pictures were not the same every time. The cause is known now, and it is in (DEC-50).
 - A page in a shell scrolls inside the shell, so its picture ends at the lower edge of the window. Of the form, the pictures show the first part.
 - A new version of the browser, of macOS or of the runner image can change them all.
@@ -1369,7 +1369,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 **Decision.**
 
 - **Lighthouse has a command, `pnpm lighthouse`, and a job in CI of its own.** In `pnpm check` it made CI take 8 minutes instead of 3. The two jobs `Gates` and `Lighthouse` run at the same time, and a third one, `Check`, fails unless both have succeeded. `Check` is the name that the protection of `main` asks for, so no setting of the repository has to change. A merge needs both commands.
-- Lighthouse itself, with the Chromium that Playwright installs, on `next start`. Eight pages: the home page of both tenants in each language, operations in English, the portal in Arabic, the list of the Locations in both languages, and the form for a new one. The phone, the network and the processor are Lighthouse's defaults for mobile, written out in `tooling/lib/lighthouse.ts`, so that a new version of Lighthouse cannot change them unnoticed.
+- Lighthouse itself, with the Chromium that Playwright installs, on `next start`. Ten pages: the home page of both tenants in each language, operations in English, the portal in Arabic, the page for signing in in both languages (DEC-59; the measurements below are older and have eight), the list of the Locations in both languages, and the form for a new one. The phone, the network and the processor are Lighthouse's defaults for mobile, written out in `tooling/lib/lighthouse.ts`, so that a new version of Lighthouse cannot change them unnoticed.
 - **Three runs, and the median counts.** One bad run changes nothing, two do. A page is never measured again because it failed, and a value that is missing in one run is a failure. What the report says about a weak score is from the run in the middle.
 - **The slow network and processor are applied to the browser (`devtools`), not calculated afterwards (`simulate`).** The calculated numbers are worse: LCP 4.4 s for a page with the shell of the storefront, and 3.7 s for the old home page without any shell. The simulation counts scripts that do not hold back the first paint. A report of PageSpeed Insights shows the calculated ones, so it will look worse than this gate.
 - The limits are in `tooling/lib/lighthouse.ts` and again in `tooling/lib/gate-settings.ts`, so a looser one fails `repository`. So do other jobs in CI, and other options for Lighthouse in the script.
@@ -1624,6 +1624,38 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 - **Known limit: the zones are as current as the ICU data of the program.** Node.js 24.15.0 has the zone data 2026a. A Mac with 2026f gives another hour for places whose rules have changed since, such as Vancouver, Edmonton, Winnipeg, Havana and Casablanca. On 27 December 2026, 18:00 UTC is 10:00 in Vancouver for Node.js and 11:00 for that Mac. So a server can disagree with a browser. Los Angeles and Dubai, where the demo tenants are, have the same time in both. Doc 06 has the follow-up.
 
 **Evidence.** `packages/domain/src/zoned-time.test.ts` and `rental-period.test.ts`, also run under several zones of the machine. For the limit: `process.versions.tz` and `Intl.DateTimeFormat` in Node.js 24.15.0, compared with `date` under the zone data 2026f of macOS.
+
+### DEC-59 — The mock session and the pages for signing in
+
+**Date.** 2026-12-27
+
+**Context.** Until M8 there is no server that could sign anybody in. The app still needs somebody who is signed in, with a role, to build the areas for. Four readers have to agree on who that is: the proxy, the server components, and the mock API in its two hosts. One of the hosts runs in the page, so an `HttpOnly` cookie is out of its reach.
+
+**Decision.**
+
+- **The carrier is a cookie that the browser writes,** `gy-demo-user`, with the id of a demo user and the second at which the session ends: `Path=/`, `SameSite=Lax`, `Secure` on https, for one host only and so for one tenant. **It protects nothing,** and the sign-in page says so: anyone can write another id into it, which is no more than the page offers. It has no name, role or permission in it; readers look those up. A damaged value is no session, and no error. The same will hold for the id of another tenant: today `readDemoUser` returns any id of the right form, and the lookup comes with the first reader that needs the user, in the next pull requests.
+- **A session lasts eight hours and is not made longer by use.** The length is one constant, `sessionSeconds`. The end is in the value as well as in `Max-Age`, so that the reader in the browser checks it against a clock that a test can move.
+- **The server never checks the end.** No code on the server reads the cookie yet; that starts with the third pull request for signing in (the proxy), and this holds from then on. It checks only that the value has the right form and that the tenant has this user. The browser writes the end by its own clock. If that clock is nine hours slow, each session would already be over for the server, and it would send the visitor back to the sign-in page for ever, without a message. So the end is kept by `Max-Age` and by the reader in the browser, which go by the same clock. A visitor can write a later end by hand. That is accepted for a cookie that allows nothing by itself.
+- `document.cookie` is allowed in a second file for this, `shared/auth/mock/demo-user-cookie.ts` (DEC-35 has the first). The adapter reads the cookie back after writing it, because a browser that refuses one does not say so.
+- **The demo users** are in `packages/mock-api`, one for each role of doc 02 section 7. `demoUsers` takes one tenant, so a page names those of its own tenant only. **The module has those of all tenants, so it stays on the server:** the mock API in the service worker host will get the users of its tenant from the page, as data, and never by import. dependency-cruiser refuses the import (`demo-users-only-on-server`), and an end-to-end test looks for the names in the built scripts.
+- **`AuthPort` has `signIn` and `signOut`.** What a person signs in with is a type parameter, so M8 replaces the adapter and the form together. Only `shared/auth`, the hosts of the mock API and the sign-in page may import `shared/auth/mock`; dependency-cruiser checks it.
+- **Signing in ends with a new document,** not with a navigation of the router. Next.js keeps earlier pages with their state and what it has loaded ahead, and both can belong to the user before.
+- **The page that was asked for is in `returnTo`, without its locale,** so it survives a change of the language on the sign-in page. One function reads it, `addressAfterSignIn`. It lets through a path of this site, in this language, in an area of the chosen user. A path that cannot be decoded, such as `/admin/%zz`, does not count, because the proxy answers it with a bare 400. Of two values the first counts, and a fragment is dropped. Anything else leads to the start page: `/account` for customers and `/admin` for staff.
+- **The pages have a frame of their own, `AuthShell`, from the template `login`, and not the shell of the storefront** as the roadmap planned. They need no navigation, and `AppShell` is the largest part of a page (DEC-52). They are prerendered, the same for everybody, and `noindex`.
+- **The frame keeps clear of the notch and the home indicator itself,** because the pages set `viewport-fit=cover` and it has no `AppShell` (DEC-53).
+- **After Back, the form can be used again.** The browser can keep the whole document that signing in has left, with its button still busy and its timers standing still. `useGoOn` ends the wait when such a page is shown again (`pageshow` with `persisted`).
+- **`/signed-out` says so and does nothing.** A page that signs out when it is opened could be opened by any link.
+- The template has no `<form>`, so Enter would not send it. Ours has the `Form` of `shared/form`.
+
+**Consequences.**
+
+- In this step nothing links to the pages, and no area asks for a session yet. The proxy, the mock API and the shells follow in the next pull requests.
+- The names of the demo users are in the HTML of a public page. They are invented.
+- The two pages have budgets for JavaScript of their own, the measured size and 2.5%: 319 kB for `/sign-in` and 309 kB for `/signed-out`, in Arabic 334 and 324 kB. They are far under the 357 kB of the storefront, so its budget would not notice if they grew. No other budget changed.
+
+**Evidence.**
+
+- `apps/web/src/shared/auth/return-to.test.ts` (twenty-one links that try to lead elsewhere), `mock/demo-user.test.ts`, `mock/mock-auth.test.ts`, `packages/mock-api/src/demo-users.test.ts`, `apps/web/src/features/sign-in/components/sign-in-form.test.tsx`; `apps/web/e2e/sign-in.spec.ts` in the production build for each tenant and language; `server-cache.spec.ts` shows that the pages are the same with and without a session. The insets of a phone are set through DevTools. Back is a component test, because Playwright turns off the cache of the browser for it.
 
 ### DEC-60 — How a price is built
 

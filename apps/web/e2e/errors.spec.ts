@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { expectHydrated, sites } from './sites';
+import { cutOffTexts, expectHydrated, sites } from './sites';
 
 const secret = 'relation "orders" does not exist';
 
@@ -63,6 +63,20 @@ for (const site of sites) {
     await page.getByRole('button', { name: error.retry }).click();
     await expect(page.locator('[role="main"]:visible')).toContainText(accountText);
     await expect(page.locator('h1:visible')).toHaveText(site.areas.account);
+  });
+
+  test(`${tenant.name} in ${locale}: the page for signing in that fails fits on a phone`, async ({
+    page,
+  }) => {
+    await page.goto(`${tenant.origin}/${locale}/signed-out`);
+    await expectHydrated(page);
+    await refuse(page, site.signIn.notice);
+    await page.getByRole('main').getByRole('link', { name: site.signIn.title }).click();
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(error.title);
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 640 });
+      expect(await cutOffTexts(page), `at ${width}`).toEqual([]);
+    }
   });
 
   test(`${tenant.name} in ${locale}: a shell that fails leaves a page to try again`, async ({

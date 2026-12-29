@@ -16,8 +16,13 @@ export interface ErrorPageProps {
   readonly retry: () => void;
 }
 
+interface AreaErrorProps extends ErrorPageProps {
+  /** For a narrow frame: the button and the link are below each other. */
+  readonly isCompact?: boolean;
+}
+
 /** In place of a page that failed. The shell around it stays, so every other page is in reach. */
-export function AreaError({ error, retry }: ErrorPageProps) {
+export function AreaError({ error, retry, isCompact = false }: AreaErrorProps) {
   const texts = useErrorTexts();
   const correlationId = correlationIdOf(error);
   useEffect(() => reportError(error), [error]);
@@ -27,6 +32,7 @@ export function AreaError({ error, retry }: ErrorPageProps) {
         title={texts.title}
         description={texts.description}
         headingLevel={1}
+        isCompact={isCompact}
         actions={
           <>
             <Button label={texts.retry} variant="primary" onClick={() => retry()} />

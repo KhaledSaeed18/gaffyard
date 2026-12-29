@@ -112,6 +112,8 @@ const agreedLighthouseSettings: readonly string[] = [
   'pages.sahra/ar: public',
   'pages.northlight/en/ops: private',
   'pages.sahra/ar/account: private',
+  'pages.northlight/en/sign-in: private',
+  'pages.sahra/ar/sign-in: private',
   'pages.northlight/en/admin/locations: private',
   'pages.sahra/ar/admin/locations: private',
   'pages.northlight/en/admin/locations/new: private',

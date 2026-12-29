@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { serverEnv } from './env.server';
 import { isLocale } from './shared/i18n/locales';
+import { isDecodable } from './shared/lib/is-decodable';
 import { tenantForHost } from './shared/tenant/tenants.server';
 
 /**
@@ -34,16 +35,6 @@ export function proxy(request: NextRequest): NextResponse {
   const site = tenant.locales.includes(firstSegment) ? '' : `/${tenant.defaultLocale}`;
   url.pathname = `/${tenant.slug}${site}${url.pathname}`;
   return NextResponse.rewrite(url);
-}
-
-/** A path such as `/en/%zz` is no valid URL. Next.js would answer it with a status of 500. */
-function isDecodable(pathname: string): boolean {
-  try {
-    decodeURIComponent(pathname);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export const config = {
