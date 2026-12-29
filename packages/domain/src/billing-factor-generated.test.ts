@@ -250,8 +250,8 @@ describe('the billing factor of generated rentals', () => {
     }
   });
 
-  // Not so with periods of 24 hours: see "a pickup time that the clock skips" in the worked examples. Nor
-  // with a weekend that costs less than one day, which is all that a Monday before the cut-off time costs.
+  // Not so with a weekend that costs less than one day, which is all that a Monday before the cut-off time
+  // costs. Nor with periods of 24 hours, for which the next test has the exceptions.
   it('never falls when the gear is picked up earlier, at a house that counts calendar days', () => {
     let compared = 0;
     for (const { rules, timeZone, label, start, end } of [
@@ -269,6 +269,46 @@ describe('the billing factor of generated rentals', () => {
       }
     }
     expect(compared).toBeGreaterThan(500);
+  });
+
+  // Pickups from Saturday 00:00 and returns from Sunday 00:00 to Monday 06:00, each quarter of an hour. One
+  // quarter earlier is enough to try, because a fall over a longer time has one of these in it.
+  it.each([
+    [
+      'of Saturday 02:45, which Sunday skips, against 03:00, to Sunday 03:15, 03:30 and 03:45',
+      changes[0].sunday,
+      [
+        '2027-03-13T11:00:00.000Z to 2027-03-14T10:15:00.000Z',
+        '2027-03-13T11:00:00.000Z to 2027-03-14T10:30:00.000Z',
+        '2027-03-13T11:00:00.000Z to 2027-03-14T10:45:00.000Z',
+      ],
+    ],
+    [
+      'of Sunday at the first 01:45 against the second 01:00, to Monday 01:15, 01:30 and 01:45',
+      changes[1].sunday,
+      [
+        '2027-11-07T09:00:00.000Z to 2027-11-08T09:15:00.000Z',
+        '2027-11-07T09:00:00.000Z to 2027-11-08T09:30:00.000Z',
+        '2027-11-07T09:00:00.000Z to 2027-11-08T09:45:00.000Z',
+      ],
+    ],
+  ])('falls in periods of 24 hours only with the earlier pickup %s', (_, sunday, expected) => {
+    const rules: BillingRules = {
+      dayRule: dayRule.periodsOf24Hours,
+      factors: [100, 200, 300, 400, 500, 600, 700],
+    };
+    const falls: string[] = [];
+    for (let end = sunday + quarter; end <= sunday + 30 * hour; end += quarter) {
+      let earlier = chargeableDays({ start: sunday - 24 * hour, end }, rules, losAngeles);
+      for (let start = sunday - 24 * hour + quarter; start < end; start += quarter) {
+        const now = chargeableDays({ start, end }, rules, losAngeles);
+        if (now > earlier) {
+          falls.push([start, end].map((instant) => new Date(instant).toISOString()).join(' to '));
+        }
+        earlier = now;
+      }
+    }
+    expect(falls).toEqual(expected);
   });
 
   it('is never above that of the full weeks around the rental, and never below that of one day', () => {

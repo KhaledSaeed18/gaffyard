@@ -219,6 +219,25 @@ describe('the cut-off time', () => {
   });
 });
 
+describe('a pickup time that the clock shows twice', () => {
+  const first = at('2027-11-07 01:45', losAngeles);
+  // A quarter of an hour later the clock is back at 01:00.
+  const second = at('2027-11-07 01:00', losAngeles) + 3_600_000;
+  const end = at('2027-11-08 01:15', losAngeles);
+
+  it('can make a later pickup one period more, because the clock shows an earlier time', () => {
+    expect(second - first).toBe(15 * 60_000);
+    expect(chargeableDays({ start: first, end }, periodHouse, losAngeles)).toBe(1);
+    expect(chargeableDays({ start: second, end }, periodHouse, losAngeles)).toBe(2);
+  });
+
+  it('changes nothing at a house that counts calendar days', () => {
+    for (const start of [first, second]) {
+      expect(chargeableDays({ start, end }, calendarHouse, losAngeles)).toBe(1);
+    }
+  });
+});
+
 describe('a pickup time that the clock skips', () => {
   const rules = { ...periodHouse, factors: threeDayWeek };
   const end = at('2027-03-14 03:15', losAngeles);
