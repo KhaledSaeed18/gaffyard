@@ -254,8 +254,9 @@ describe('the billing factor of generated rentals', () => {
     }
   });
 
-  // Not so with a weekend that costs less than one day, which is all that a Monday before the cut-off time
-  // costs. Nor with periods of 24 hours, for which the next test has the exceptions.
+  // Not so with a weekend that costs less than one day does, which is all that a Monday before the cut-off
+  // time costs. One day never costs more than the week.
+  // Nor with periods of 24 hours, for which the next test has the exceptions.
   it('never falls when the gear is picked up earlier, at a house that counts calendar days', () => {
     let compared = 0;
     for (const { rules, timeZone, label, start, end } of [
@@ -263,7 +264,8 @@ describe('the billing factor of generated rentals', () => {
       ...casesAtChange(200, 31),
     ]) {
       const isPeriodHouse = rules.dayRule === dayRule.periodsOf24Hours;
-      if (!isPeriodHouse && (rules.weekend === null || rules.weekend.factor >= rules.factors[0])) {
+      const oneDay = Math.min(rules.factors[0], rules.factors[6]);
+      if (!isPeriodHouse && (rules.weekend === null || rules.weekend.factor >= oneDay)) {
         const now = billingFactor({ start, end }, rules, timeZone).factor;
         for (const more of [quarter, hour, 5 * hour, 24 * hour, 100 * hour]) {
           const longer = billingFactor({ start: start - more, end }, rules, timeZone).factor;
