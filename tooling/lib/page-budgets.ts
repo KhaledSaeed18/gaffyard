@@ -8,47 +8,47 @@ const css = 70_000;
 const font = { en: 127_000, ar: 194_000 };
 const storefront: Budget = {
   byLanguage: {
-    en: { js: 357_000, css, font: font.en },
-    ar: { js: 372_000, css, font: font.ar },
+    en: { js: 347_000, css, font: font.en },
+    ar: { js: 362_000, css, font: font.ar },
   },
 };
 const workspace: Budget = {
   byLanguage: {
-    en: { js: 426_000, css, font: font.en },
-    ar: { js: 441_000, css, font: font.ar },
+    en: { js: 416_000, css, font: font.en },
+    ar: { js: 431_000, css, font: font.ar },
   },
 };
 // The pages around signing in have a frame without a navigation (DEC-59).
 const signIn: Budget = {
   byLanguage: {
-    en: { js: 319_000, css, font: font.en },
-    ar: { js: 334_000, css, font: font.ar },
-  },
-};
-const signedOut: Budget = {
-  byLanguage: {
     en: { js: 309_000, css, font: font.en },
     ar: { js: 324_000, css, font: font.ar },
   },
 };
-const unknownInStorefront: Budget = { js: 355_000, css: 58_500, from: 'manifests' };
-const unknownInWorkspace: Budget = { js: 426_000, css: 58_500, from: 'manifests' };
+const signedOut: Budget = {
+  byLanguage: {
+    en: { js: 299_000, css, font: font.en },
+    ar: { js: 314_000, css, font: font.ar },
+  },
+};
+const unknownInStorefront: Budget = { js: 345_000, css: 58_500, from: 'manifests' };
+const unknownInWorkspace: Budget = { js: 416_000, css: 58_500, from: 'manifests' };
 
 // The pages of the Locations slice (DEC-45). The two with an id are rendered on request.
 const locationList: Budget = {
   byLanguage: {
-    en: { js: 585_000, css, font: font.en },
-    ar: { js: 600_000, css, font: font.ar },
+    en: { js: 575_000, css, font: font.en },
+    ar: { js: 590_000, css, font: font.ar },
   },
 };
 const newLocation: Budget = {
   byLanguage: {
-    en: { js: 627_000, css, font: font.en },
-    ar: { js: 642_000, css, font: font.ar },
+    en: { js: 617_000, css, font: font.en },
+    ar: { js: 632_000, css, font: font.ar },
   },
 };
-const locationDetail: Budget = { js: 521_000, css: 58_500, from: 'manifests' };
-const editLocation: Budget = { js: 633_000, css: 58_500, from: 'manifests' };
+const locationDetail: Budget = { js: 511_000, css: 58_500, from: 'manifests' };
+const editLocation: Budget = { js: 623_000, css: 58_500, from: 'manifests' };
 
 /** By route. `check-budgets.ts` measures the build, and an end-to-end test what a browser loads. */
 export const budgets: Readonly<Record<string, Budget>> = {
