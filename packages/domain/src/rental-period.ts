@@ -1,5 +1,5 @@
 import type { Weekday } from '@gaffyard/contracts/opening-hours';
-import { daysFrom, instantOf, isPastMinute, localTimeAt } from './zoned-time.ts';
+import { daysFrom, daysReached, isPastMinute, localTimeAt } from './zoned-time.ts';
 
 const minuteLength = 60_000;
 
@@ -84,18 +84,15 @@ export function calendarDaysOf({ start, end }: RentalPeriod, timeZone: string): 
 /**
  * How many periods of 24 hours have begun. A period lasts from a time on the clock to the same time on the
  * next day, and so 23 or 25 hours when the clocks change in between (DEC-60). Of a time that the clock
- * shows twice, the first one begins the next period.
+ * shows twice, the first one begins the next period. A later return never gives fewer periods.
  */
 export function count24HourPeriods({ start, end }: RentalPeriod, timeZone: string): number {
   refuseEndless({ start, end });
   if (end <= start) {
     return 0;
   }
-  const { day, minuteOfDay } = localTimeAt(start, timeZone);
   const intoTheMinute = start - Math.floor(start / minuteLength) * minuteLength;
-  return daysFrom(day, localTimeAt(end, timeZone).day).filter(
-    (next) => instantOf({ day: next, minuteOfDay }, timeZone) + intoTheMinute < end,
-  ).length;
+  return daysReached(localTimeAt(start, timeZone), end - intoTheMinute, timeZone);
 }
 
 function refuseEndless({ start, end }: RentalPeriod): void {

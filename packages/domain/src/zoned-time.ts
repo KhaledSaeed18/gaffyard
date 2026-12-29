@@ -60,12 +60,39 @@ export function instantOf({ day, minuteOfDay }: LocalTime, timeZone: string): nu
   if (!Number.isInteger(minuteOfDay) || minuteOfDay < 0 || minuteOfDay >= minutesOnClock) {
     throw new RangeError(`${minuteOfDay} is not a minute of a day`);
   }
-  const clock = parseDay(day).midnight + minuteOfDay * minuteLength;
+  return firstInstantAt(parseDay(day).midnight + minuteOfDay * minuteLength, timeZone);
+}
+
+/** The same for a clock as in `clockAt`. */
+function firstInstantAt(clock: number, timeZone: string): number {
   // No zone is a whole day from UTC, so these two are the offsets before and after a change near `clock`.
   const before = clock - offsetAt(clock - utcDayLength, timeZone);
   const after = clock - offsetAt(clock + utcDayLength, timeZone);
   const isAfterChange = clockAt(before, timeZone) !== clock && clockAt(after, timeZone) === clock;
   return isAfterChange ? after : before;
+}
+
+/**
+ * On how many days the clock has shown a time before `end`. The first day always counts, and the days after
+ * it are those of the calendar. The time of a day is an instant as `instantOf` gives it, so a later `end`
+ * never gives fewer days, also when the clock goes back over midnight and a date is there twice.
+ */
+export function daysReached(
+  { day, minuteOfDay }: LocalTime,
+  end: number,
+  timeZone: string,
+): number {
+  // Refuses an end that is not in the years of this module.
+  calendarClockAt(end, timeZone);
+  const first = instantOf({ day, minuteOfDay }, timeZone);
+  const clock = parseDay(day).midnight + minuteOfDay * minuteLength;
+  // No clock changes by more than a day, so all but the last two days have surely been reached. Without this,
+  // a return in the year 9999 would read the clock of each day until then.
+  let days = Math.max(1, Math.floor((end - first) / utcDayLength) - 1);
+  while (firstInstantAt(clock + days * utcDayLength, timeZone) < end) {
+    days += 1;
+  }
+  return days;
 }
 
 /** Whether the clock is past this minute of the day, if only by a millisecond. At 18:00 sharp it is not past 18:00. */

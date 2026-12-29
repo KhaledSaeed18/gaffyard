@@ -1,6 +1,6 @@
 import type { Weekday } from '@gaffyard/contracts/opening-hours';
-import { calendarDaysOf, count24HourPeriods, type RentalPeriod } from './rental-period.ts';
-import { instantOf, localTimeAt } from './zoned-time.ts';
+import { count24HourPeriods, type RentalPeriod } from './rental-period.ts';
+import { daysReached, localTimeAt } from './zoned-time.ts';
 
 /*
  * How many day rates a rental costs (doc 02, section 5, rules 1 to 6). A factor is a whole number of
@@ -83,12 +83,10 @@ export function chargeableDays(
   if (rules.dayRule === dayRule.periodsOf24Hours) {
     return count24HourPeriods(period, timeZone);
   }
-  const lastDay = localTimeAt(period.end, timeZone).day;
-  const isLastDayFree =
-    period.end <= instantOf({ day: lastDay, minuteOfDay: rules.cutOffMinute }, timeZone);
-  // A return at 00:00 ends the day before, which counts whatever the cut-off time is.
-  const days = calendarDaysOf(period, timeZone).filter((day) => day !== lastDay || !isLastDayFree);
-  return Math.max(1, days.length);
+  // The day of the pickup, and each later one whose cut-off time was before the return. One that ends with a
+  // return at 00:00 is among them, whatever its cut-off time is.
+  const { day } = localTimeAt(period.start, timeZone);
+  return daysReached({ day, minuteOfDay: rules.cutOffMinute }, period.end, timeZone);
 }
 
 /** Full weeks, and what remains from the top of the table. A part of a week never costs more than the week. */

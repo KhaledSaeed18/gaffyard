@@ -219,6 +219,56 @@ describe('the cut-off time', () => {
   });
 });
 
+/** St John's went from Sunday 00:01 on 7 November 2010 back to Saturday 23:01, at 02:31 in UTC. */
+describe('a date that is there twice, because the clock goes back over midnight', () => {
+  const stJohns = 'America/St_Johns';
+  const utc = (time: string) => Date.parse(`2010-11-${time}Z`);
+  const houses: [name: string, rules: BillingRules][] = [
+    ['periods of 24 hours', periodHouse],
+    ['a cut-off at 10:00', calendarHouse],
+    ['a cut-off at 00:00', { ...calendarHouse, cutOffMinute: 0 }],
+    ['a cut-off at 23:30', { ...calendarHouse, cutOffMinute: 23 * 60 + 30 }],
+  ];
+
+  it.each(houses)(
+    'is no free rental when the gear is back on the day before: %s',
+    (_name, rules) => {
+      // From Sunday 00:00 to Saturday 23:15.
+      const period = { start: utc('07T02:30:00'), end: utc('07T02:45:00') };
+      const one = { chargeableDays: 1, factor: 100 };
+      expect(billingFactor(period, rules, stJohns)).toMatchObject(one);
+    },
+  );
+
+  it('gives two periods for Saturday 00:00 to Sunday 00:00:30, and to Saturday 23:15 after it', () => {
+    const start = utc('06T02:30:00');
+    for (const end of [utc('07T02:30:30'), utc('07T02:45:00')]) {
+      expect(chargeableDays({ start, end }, periodHouse, stJohns)).toBe(2);
+    }
+  });
+
+  it.each(houses)('gives no fewer days for a later return: %s', (_name, rules) => {
+    for (const start of [utc('06T02:30:00'), utc('07T02:30:15'), utc('07T02:45:00')]) {
+      let before = 1;
+      for (let end = start + 15_000; end < utc('09T06:00:00'); end += 450_000) {
+        const days = chargeableDays({ start, end }, rules, stJohns);
+        expect(days, new Date(end).toISOString()).toBeGreaterThanOrEqual(before);
+        before = days;
+      }
+      expect(before).toBeGreaterThan(1);
+    }
+  });
+
+  it('can make a later pickup one day more, because it is on the day before', () => {
+    // Back on Sunday at 12:00.
+    const end = utc('07T15:30:00');
+    const onSunday = { start: utc('07T02:30:30'), end };
+    const onSaturday = { start: utc('07T02:45:00'), end };
+    expect(chargeableDays(onSunday, calendarHouse, stJohns)).toBe(1);
+    expect(chargeableDays(onSaturday, calendarHouse, stJohns)).toBe(2);
+  });
+});
+
 describe('a pickup time that the clock shows twice', () => {
   const first = at('2027-11-07 01:45', losAngeles);
   // A quarter of an hour later the clock is back at 01:00.

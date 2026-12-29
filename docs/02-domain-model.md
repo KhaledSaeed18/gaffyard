@@ -499,6 +499,7 @@ About the demo houses, so data and not rules:
 About days and factors:
 
 - **A clock time on the next day that the clock skips** ends the period after the gap: 02:45 becomes 03:45. **Of one that it shows twice,** the first one ends the period. Both are as in DEC-58. The cut-off time is read in the same way, and a return is compared with that moment. `isPastMinute`, which opening hours use, compares what the clock shows. It would count 2 days instead of 3 for a return at the second 01:20 with a cut-off at 01:30.
+- **A date that is there twice,** because the clock goes back over midnight: the count begins with the date that the clock shows at the pickup, and a later date counts from the first time that it is reached. So a rental is never free, and a later return never costs less, also when the gear is back on the date before the pickup. A pickup that is later, but on the date before, can cost a day more. St John's in Canada did this until 2011. No time zone does it from 2026 to 2036, as the zones are known today.
 - **The weekend rule** goes with calendar days only. It ends at the cut-off time on Monday and has no time of its own.
 - **The days of the weekend** are Saturday and Sunday for every house. The alternative is a setting, for houses whose weekend is Friday and Saturday.
 - **A factor and a weekend factor** have at most two decimals. The factors for 1 to 6 days must not fall.
