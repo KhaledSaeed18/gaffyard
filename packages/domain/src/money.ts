@@ -129,7 +129,11 @@ function assertSameCurrency(a: Money, b: Money): void {
   }
 }
 
-function minorUnits({ amount }: Money): bigint {
+/**
+ * The exact count, for a result that is no amount of money, such as whether a share is above a limit. For
+ * all else there are the functions above, which know the currency and round.
+ */
+export function minorUnits({ amount }: Money): bigint {
   if (!Number.isSafeInteger(amount)) {
     throw new MoneyError(
       moneyErrorCode.amountNotInteger,

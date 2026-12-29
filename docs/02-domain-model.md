@@ -386,9 +386,9 @@ In the order in which they apply:
 4. **Billing factor** (D4, D5). The table gives the factor for up to 7 chargeable days. A longer rental is billed as its full weeks, each at the factor of 7 days, and the days that remain start again at the top of the table. There is no price of its own for a month: staff give a discount.
 5. **A part of a week never costs more than the week,** whatever the table says (D3).
 6. **Weekend rule** (D6, D7). It applies to a rental that is picked up on Friday from the set time on, which is a moment like the cut-off time †, on Saturday or on Sunday. Its days up to Sunday are billed together at the factor of the weekend, also when the gear comes back before Monday. Days from Monday on start at the top of the table. Each line is billed at the lower of this and rule 4. A weekend in the middle of a longer rental changes nothing. The weekend ends at the cut-off time on Monday †, is Saturday and Sunday for every house †, and the rule goes with calendar days only †.
-7. **Lines** †. Only rental lines are multiplied by the billing factor. Sales, services and fees have a plain price. Each fee is a line of its own.
-8. **Discounts** (D10, D12). The discounts of the lines come first. The order discount is a percentage of what is then left of the rental lines, or an amount. Other lines can have only a discount of their own. The order discount is shared among the rental lines in proportion to what is left of each †. The shares add up to it exactly: each is rounded down to the minor unit, and the units left over go, one each, to the lines that lost the largest part of a unit, and among equals to the first †.
-9. **Ceiling** (D11). All discounts together must not be above the tenant's ceiling. Exactly at the ceiling is allowed. Above it, the permission for it is needed (section 7). It is judged on the rental lines: their own discounts and the order discount, against their price before any discount †. Discounts on other lines are not judged yet, which is a known gap †.
+7. **Lines** †. Only rental lines are multiplied by the billing factor. Sales, services and fees have a plain price. Each fee is a line of its own. A kit is one line. With a rate of its own, it uses the standard factor table of the house. As the sum of its components, each component is priced by itself with its own table, for all its units, and the prices are added.
+8. **Discounts** (D10, D12). The discounts of the lines come first. The order discount is a percentage of what is then left of the rental lines, or an amount. Other lines can have only a discount of their own. The order discount is shared among the rental lines in proportion to what is left of each †. The shares add up to it exactly: each is rounded down to the minor unit, and the units left over go, one each, to the lines that lost the largest part of a unit, and among equals to the first †. A discount that is more than what it is taken from is refused †.
+9. **Ceiling** (D11). All discounts together must not be above the tenant's ceiling. Exactly at the ceiling is allowed. Above it, the permission for it is needed (section 7). It is judged on the rental lines: their own discounts and the order discount, against their price before any discount †. It is judged before the discounts are rounded, so 20 % is never more than 20 % †. Discounts on other lines are not judged yet, which is a known gap †.
 10. **Damage waiver** (D13, D14). The percentage is taken from the rental lines after all discounts, with those of sub-rented gear. Sales, services and fees carry none.
 11. **Tax** (D15, D16). Prices are shown without tax, and tax has a line of its own †. It is calculated for each line and for the waiver, on the amount after discounts.
 12. **Rounding** (D16, D17). Each amount is rounded once, to the minor unit, when it is calculated: the price of a line for all its units together †, each discount, the waiver, and the tax of each line. A discount is rounded first and then subtracted †. An exact half goes to the even neighbour, but for tax it goes up. Totals are sums of rounded amounts and are never rounded again.
@@ -413,7 +413,7 @@ In the order in which they apply:
 
 ### Pricing: worked examples
 
-Each row of the first table is a test of the same name, as `billing-factor.ts` in `packages/domain` calculates it. The rows of the others become tests when their rules are written. All dates are in 2027. The clocks in Los Angeles go back on 7 November 2027.
+Each row of the first table is a test of the same name, as `billing-factor.ts` in `packages/domain` calculates it. So is each row of the second table but the last two, for the amount before tax, and each example of discounts below it, as `line-price.ts` and `discount.ts` calculate them. Tax, the waiver and the last table become tests when their rules are written. All dates are in 2027. The clocks in Los Angeles go back on 7 November 2027.
 
 | Days and billing factor | House | Pickup | Return | Chargeable days | Billing factor |
 |---|---|---|---|---|---|
@@ -460,6 +460,9 @@ Each row of the first table is a test of the same name, as `billing-factor.ts` i
 | Five light stands with a discount that ends in half a fils | Sahra, three days: AED 45 × 3 × 5 = 675.00. 7.5 % of it is 50.625, rounded to the even 50.62 | AED 624.38 | AED 31.22 | AED 655.60 |
 | A kit with a rate of its own | Northlight, two days: $880 × 2 | $1,760.00 | $180.40 | $1,940.40 |
 | The same kit as the sum of its parts | Camera $600, lens $240, tripod $60, two panels at $80: $1,060 × 2 | $2,120.00 | $217.30 | $2,337.30 |
+| A kit for a week, as the sum of parts with two factor tables † | Northlight: a camera at $600 with the standard table, and a crane at $240 with a table of 4 for the week: $600 × 3 + $240 × 4 | $2,760.00 | $282.90 | $3,042.90 |
+| The same kit for a week, with a rate of its own † | $760 × 3, by the standard table | $2,280.00 | $233.70 | $2,513.70 |
+| A kit whose parts each end in half a cent † | Northlight, a weekend with the factor 1.5: $33.33 × 1.5 = 49.995 and $33.37 × 1.5 = 50.055, rounded to 50.00 and 50.06. Rounded once, it would be 100.05 | $100.06 | $10.26 | $110.32 |
 | Three units whose price ends in half a cent † | Northlight, a weekend with the factor 1.5: $33.33 × 1.5 × 3 = 149.985, rounded to the even 149.98. Rounded for each unit, it would be 150.00 | $149.98 | $15.37 | $165.35 |
 | A line discount that goes up to the even neighbour | Northlight, one day: $33.35, less 10 %, which is 3.335, rounded to the even 3.34 | $30.01 | $3.08 | $33.09 |
 | A sale with a discount of its own | Northlight: four rolls of tape, $24 × 4 = $96.00, less 25 % | $72.00 | $7.38 | $79.38 |
@@ -482,6 +485,10 @@ Each row of the first table is a test of the same name, as `billing-factor.ts` i
 **Shares with a cent left over †.** Northlight, one day: three different lines of $33.35 each, and an order discount of 10 %. It is 10 % of $100.05, which is 10.005, rounded to the even $10.00. A third of it is 3.33 and a third of a cent, so the shares are $3.34, $3.33 and $3.33.
 
 **A ceiling that a delivery does not lift †.** Northlight: a rental for $1,000.00 with a line discount of 25 %, and a delivery for $1,000.00. The discount is 25 % of the rental lines, so it is above the ceiling of 20 % and needs the permission. Of the whole order it would be 12.5 %.
+
+**A ceiling and a discount that is rounded up †.** Northlight: a rental for $33.33 with a line discount of 20 %. The discount is 6.666, rounded to $6.67. It is still 20 %, so it does not need the permission. The same $6.67 as an amount is a little more than 20 % and needs it.
+
+**An order whose lines have different factor tables.** Northlight, for a week: a camera at $600 with the standard table for $1,800.00, a crane at $400 with a table of 4 for the week for $1,600.00, and an order discount of 10 %. The discount is $340.00, with shares of $180.00 and $160.00, so $3,060.00 are left before tax.
 
 **A mixed order with a waiver.** Northlight, two days. There is no COI, and the order discount is 10 %.
 
@@ -518,7 +525,7 @@ A deposit of $2,500 is held as well and is not in the total.
 | Cancelled on the evening before | The same, later than that | $600.00 before tax |
 | Cancelled on the evening before, five units | Five panels at $80 for a week, so $1,200.00 before tax | $80 × 5 = $400.00 before tax |
 
-**No row yet.** These come with the code of their rule: the limit on the cancellation fee, the replacement value after many late days, a deposit as a percentage, terms of a customer, the largest order value for the waiver, a late return after a late pickup, and an order whose lines have different factor tables.
+**No row yet.** These come with the code of their rule: the limit on the cancellation fee, the replacement value after many late days, a deposit as a percentage, terms of a customer, the largest order value for the waiver, and a late return after a late pickup.
 
 ### † Open until the owner confirms
 
@@ -540,16 +547,20 @@ About days and factors:
 - **The weekend rule** goes with calendar days only. It ends at the cut-off time on Monday and has no time of its own. The time on Friday from which it applies is a moment, like the cut-off time. In Amman, the clock went back from 01:00 to 00:00 on Friday 25 October 2019. With a weekend from 00:30, a pickup at the second 00:15 is in the weekend, because the first 00:30 has passed.
 - **The days of the weekend** are Saturday and Sunday for every house. The alternative is a setting, for houses whose weekend is Friday and Saturday.
 - **A factor and a weekend factor** have at most two decimals. The factors for 1 to 6 days must not fall.
-- **Factor tables:** each line uses the table of its model or category. A kit with a rate of its own uses the tenant's standard table, and a kit priced as the sum of its components prices each one by itself.
+- **Factor tables:** each line uses the table of its model or category, and the tenant's standard table when neither has one. A kit with a rate of its own uses the tenant's standard table, and a kit priced as the sum of its components prices each one by itself.
 
 About amounts:
 
 - **Plain prices:** sales, services and fees are not multiplied by the billing factor, and each fee is a line of its own.
-- **The order discount** is shared in proportion, and units left over go as rule 8 says.
+- **A kit priced as the sum of its components** is one line, and only the prices of its components are rounded one by one. A discount and tax are taken from the line.
+- **The order discount** is shared in proportion, and units left over go as rule 8 says. "The first" is the first on the document. So when lines change places, a unit can move from one line to another that lost the same part. The discount and the total before tax stay the same. The tax can change a little, because it is rounded on each line.
+- **A discount that is too high:** all of the price can be given away, but not more. A larger amount is refused and not cut, because it is a mistake. On an order without rental lines, every order discount above zero that is an amount is too high, and a percentage takes nothing.
+- **Percentages** have at most two decimals. **Quantities** are whole numbers from 1 on, and **prices** are not below zero, so a credit is not a line.
 - **The base of the ceiling** is the rental lines. **A known gap:** a discount on a sale, a service or a fee needs no permission, however high it is, until the owner decides.
+- **The ceiling and rounding:** percentages are judged as they were entered and amounts as they are, both before anything is rounded. The alternative is to compare the rounded amounts. Then a house with a ceiling of 20 % would ask for the permission for 20 % of $33.33.
 - **Customer terms** do not count toward the discount ceiling, because they were agreed before.
 - **Prices are shown without tax,** and a location may have tax rates of its own.
-- **Rounding:** the price of a line is rounded for all its units together and not for each unit. A discount is rounded first and then subtracted.
+- **Rounding:** the price of a line is rounded for all its units together and not for each unit. A discount is rounded first and then subtracted. So units on two lines can cost one minor unit more or less than on one line, and two with a line discount as a percentage.
 - **The deposit** is not part of the price. That of an order with a waiver can be the deductible of the waiver, as that of an order with a COI can be the deductible of the COI.
 - **The largest order value for which the waiver is allowed** (section 6) is a setting of the tenant.
 
