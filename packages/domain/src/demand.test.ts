@@ -622,10 +622,7 @@ describe('against a slow count', () => {
     expect(Math.min(complete, 1_000 - complete)).toBeGreaterThan(200);
   });
 
-  /** Everything happens in steps of 4 hours, and the rental takes 12 of them. */
-  const steps = (start: number, end: number) => hours(4 * start, 4 * end);
-
-  /** A unit on a shelf, with the steps in which it is there. */
+  /** A unit on a shelf, with the hours in which it is there. */
   interface Unit {
     readonly from: number;
     readonly until: number;
@@ -633,16 +630,16 @@ describe('against a slow count', () => {
 
   /** The house's own units, those of suppliers for some time, and what others have promised to them. */
   function randomShelf() {
-    const [before, after] = [next(2) * next(3), next(2) * next(3)];
+    const [before, after] = [next(2) * next(5), next(2) * next(5)];
     const owned = next(15);
     const visits = Array.from({ length: next(4) }, () => {
-      const start = next(12) - 2;
+      const start = next(50) - 8;
       const units = 1 + next(6);
-      return { start, end: start + 1 + next(17), units };
+      return { start, end: start + 1 + next(70), units };
     });
     const bookings = Array.from({ length: next(4) }, () => {
-      const start = next(15) - 2;
-      return { start, end: start + 1 + next(5), units: 1 + next(3) };
+      const start = next(60) - 8;
+      return { start, end: start + 1 + next(20), units: 1 + next(3) };
     });
     const units: Unit[] = [
       ...Array.from({ length: owned }, () => ({ from: -100, until: 200 })),
@@ -652,20 +649,20 @@ describe('against a slow count', () => {
     ];
     const windows = [
       ...visits.map((visit, index) =>
-        windowOf(`v${index}`, 'sub_rental', visit.units, steps(visit.start, visit.end)),
+        windowOf(`v${index}`, 'sub_rental', visit.units, hours(visit.start, visit.end)),
       ),
       ...bookings.map((some, index) =>
-        windowOf(`b${index}`, 'order', some.units, steps(some.start, some.end)),
+        windowOf(`b${index}`, 'order', some.units, hours(some.start, some.end)),
       ),
     ];
-    const buffers = { beforeMinutes: 240 * before, afterMinutes: 240 * after };
-    /** The steps in which the rental needs its units, with the time to prepare and to clean. */
-    const needed = Array.from({ length: 12 + before + after }, (_, index) => index - before);
-    /** What is left on the shelf in each step, after the others have got theirs one by one. */
+    const buffers = { beforeMinutes: 60 * before, afterMinutes: 60 * after };
+    /** The hours in which a rental of 48 hours needs its units, with the time to prepare and to clean. */
+    const needed = Array.from({ length: 48 + before + after }, (_, index) => index - before);
+    /** What is left on the shelf in each hour, after the others have got theirs one by one. */
     const leftOf = (from: readonly Unit[]) =>
-      needed.map((step) => {
+      needed.map((instant) => {
         const isIn = ({ start, end }: { start: number; end: number }) =>
-          start <= step && step < end;
+          start <= instant && instant < end;
         const shelf = from.filter((unit) => isIn({ start: unit.from, end: unit.until }));
         let owed = 0;
         for (const booking of bookings.filter(isIn)) {
@@ -678,9 +675,9 @@ describe('against a slow count', () => {
     const canGive = (count: number, left: readonly (number | null)[]) =>
       left.every((units) => units !== null && count <= units);
     const all = leftOf(units);
-    /** Of those that are there in every step. Nobody has to bring one back to get another one. */
+    /** Of those that are there in every hour. Nobody has to bring one back to get another one. */
     const staying = leftOf(
-      units.filter((unit) => needed.every((step) => unit.from <= step && step < unit.until)),
+      units.filter((unit) => needed.every((h) => unit.from <= h && h < unit.until)),
     );
     return {
       records: [owned, windows, buffers] satisfies [number, StockWindow[], Buffers],
@@ -690,11 +687,11 @@ describe('against a slow count', () => {
   }
 
   it.each([20_261_229, 20_261_230])(
-    'finds as many kits as fit, and as many that keep their units, in 2,500 cases from %d',
+    'finds as many kits as fit, and as many that keep their units, in 4,000 cases from %d',
     (seed) => {
       state = seed;
       const seen = { none: 0, some: 0, changed: 0, notByTheScarcest: 0, several: 0 };
-      for (let run = 0; run < 2_500; run += 1) {
+      for (let run = 0; run < 4_000; run += 1) {
         const lines = randomLines().slice(next(3));
         const others = lines.flatMap(layOut);
         const components = randomComponents();
