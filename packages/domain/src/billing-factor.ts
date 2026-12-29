@@ -1,14 +1,15 @@
 import type { Weekday } from '@gaffyard/contracts/opening-hours';
 import { count24HourPeriods, type RentalPeriod } from './rental-period.ts';
-import { daysReached, localTimeAt } from './zoned-time.ts';
+import { daysReached, instantOf, localTimeAt } from './zoned-time.ts';
 
 /*
  * How many day rates a rental costs (doc 02, section 5, rules 1 to 6). A factor is a whole number of
  * hundredths, so that 1.5 days are 150 and nothing is ever a fraction.
  *
- * The cut-off time is an instant, and a return is compared with that. `isPastMinute` must not be used for
- * it: it reads the clock, which can show a time before the cut-off again after it has passed. With a
- * cut-off at 01:30, the second 01:20 of a night in which the clocks go back would then cost no day.
+ * The cut-off time and the time at which the weekend begins are instants, and a return or a pickup is
+ * compared with them. `isPastMinute` must not be used for that: it reads the clock, which can show an
+ * earlier time again after the instant has passed. With a cut-off at 01:30, the second 01:20 of a night in
+ * which the clocks go back would then cost no day.
  */
 
 /** The factors for 1, 2, 3, 4, 5, 6 and 7 chargeable days. */
@@ -62,7 +63,7 @@ export function billingFactor(
   const byTable = factorOf(days, rules.factors);
   const byWeekend =
     rules.dayRule === dayRule.calendarDays && rules.weekend !== null
-      ? factorWithWeekend(days, localTimeAt(period.start, timeZone), rules.weekend, rules.factors)
+      ? factorWithWeekend(days, period.start, timeZone, rules.weekend, rules.factors)
       : byTable;
   return {
     chargeableDays: days,
@@ -101,13 +102,16 @@ const weekendDaysFrom: Partial<Record<Weekday, number>> = { friday: 3, saturday:
 
 function factorWithWeekend(
   days: number,
-  pickup: ReturnType<typeof localTimeAt>,
+  pickup: number,
+  timeZone: string,
   weekend: WeekendRule,
   factors: FactorTable,
 ): number {
   refuseWeekend(weekend);
-  const isTooEarly = pickup.weekday === 'friday' && pickup.minuteOfDay < weekend.fromMinute;
-  const weekendDays = weekendDaysFrom[pickup.weekday];
+  const { day, weekday } = localTimeAt(pickup, timeZone);
+  const isTooEarly =
+    weekday === 'friday' && pickup < instantOf({ day, minuteOfDay: weekend.fromMinute }, timeZone);
+  const weekendDays = weekendDaysFrom[weekday];
   if (weekendDays === undefined || isTooEarly) {
     return factorOf(days, factors);
   }

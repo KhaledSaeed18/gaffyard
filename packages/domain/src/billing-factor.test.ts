@@ -329,6 +329,29 @@ describe('the weekend rule', () => {
     expect(factorAt(northlight, pickup, '2027-01-25 10:01').factor).toBe(factor);
   });
 
+  it('begins at a moment, also when the clock shows an earlier time again', () => {
+    // On Friday 25 October 2019 the clock in Amman went from 01:00 back to 00:00.
+    const amman = 'Asia/Amman';
+    const rules = { ...calendarHouse, weekend: { ...weekend, fromMinute: 30 } };
+    const first = at('2019-10-25 00:45', amman);
+    const end = at('2019-10-28 09:00', amman);
+    const factorFrom = (start: number) => billingFactor({ start, end }, rules, amman).factor;
+    expect(factorFrom(first)).toBe(100);
+    // Half an hour later, at the second 00:15.
+    expect(factorFrom(first + 30 * 60_000)).toBe(100);
+    // The first 00:15 and 00:30.
+    expect(factorFrom(first - 30 * 60_000)).toBe(300);
+    expect(factorFrom(first - 15 * 60_000)).toBe(100);
+  });
+
+  it('begins after the gap when the clock skips its time', () => {
+    // On Friday 27 March 2026 the clock in Jerusalem goes from 02:00 to 03:00, so 02:30 becomes 03:30.
+    const zone = 'Asia/Jerusalem';
+    const house = { zone, rules: { ...calendarHouse, weekend: { ...weekend, fromMinute: 150 } } };
+    expect(factorAt(house, '2026-03-27 03:29', '2026-03-30 09:00').factor).toBe(300);
+    expect(factorAt(house, '2026-03-27 03:30', '2026-03-30 09:00').factor).toBe(100);
+  });
+
   it('does not help in the middle of a rental', () => {
     // Two weekends are in it: Monday to the Wednesday after the next one, so 7 + 7 + 2 days.
     expect(factorAt(northlight, '2027-01-11 09:00', '2027-01-27 10:00')).toEqual({
