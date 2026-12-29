@@ -127,7 +127,7 @@ Commercial status and warehouse status are separate, as in Rentman: an order can
 - `prepped`: tested and staged.
 - `out`: with the customer.
 - `returned`: scanned back in; awaiting inspection.
-- `cleared`: inspected and back in stock.
+- `cleared`: inspected and back in stock. Availability does not wait for this step: a unit that came back counts as free from the end of its buffer on (open †, section 4, late returns).
 - `quarantined`: returned with a fault; opens an incident.
 - `missing`: not scanned back when the return is finalised; opens an incident.
 
@@ -182,7 +182,7 @@ Rules:
 1. **Blocked window.** A reservation blocks `[start − buffer before, end + buffer after)`. Buffers are set per model with a tenant default.
 2. **Quotes do not reserve.** A quote can carry an explicit hold with an expiry; held quantity counts as reserved until then. Demand from quotes without a hold is shown separately as "quoted". A confirmed order that staff change is accepted again by the customer only when its total rises (decided by the owner on 2026-12-27). Until then the added lines hold stock like a quote with a hold, for a length that is open †.
 3. **Model first, asset late.** Orders reserve quantity of a model. A specific asset is tied only at allocation.
-4. **Reality overrides plan.** An early return frees stock when it is cleared. A late return extends the blocked window to "now plus buffer" and may then collide with other reservations. That is a shortage only when the number of free units falls below zero.
+4. **Reality overrides plan.** An early return frees stock when its buffer is over: the buffer stands for the clearing †. A late return extends the blocked window to "now plus buffer" and may then collide with other reservations. That is a shortage only when the number of free units falls below zero.
 5. **Unavailable stock.** Quarantined, in-repair, lost and written-off assets are excluded. An asset with an overdue *mandatory* inspection cannot be allocated, prepped or checked out; an overdue *advisory* inspection only warns.
 6. **Kits.** A virtual kit's availability is the minimum over its components of `available ÷ quantity per kit`. A fixed kit is an asset in its own right, and its contents are not separately rentable while it is intact.
 7. **Accessories.** Mandatory accessories are reserved with their parent and cannot be reduced below the rule's quantity.
@@ -423,7 +423,8 @@ What a late unit collides with. The order is the same, and it is Mon 15:00 unles
 - The rule says "now plus buffer". So a time that the customer promises on the phone changes nothing. To record a promised time, staff change the end of the order, and that runs through the overbooking decision like any change. The alternative is to block the units until the promised time plus the buffer, when that is later.
 - A hold and lines that the customer has not accepted yet are listed like orders.
 - When several bookings share the shortage, all of them are listed. Staff decide who gets the units.
-- An order that is out counts until its units are back, also when that takes weeks. When a unit counts as lost is a separate question (doc 02, section 6).
+- An order that is out counts until its units are back, also when that takes weeks. When a unit counts as lost is a separate question: section 3 calls it `missing` once the return is finalised without it, and section 5 charges its replacement value after a set number of days. Neither says when the code stops to expect it.
+- The buffer stands for the clearing. A unit that came back is free from the end of its buffer on, also when nobody has cleared it by then. One that came back with a fault goes into quarantine, and that takes it away. The alternative is to free the unit when it is cleared.
 
 ### Rental periods: worked examples
 
