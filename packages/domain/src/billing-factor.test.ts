@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
+  BillingError,
   type BillingRules,
+  billingErrorCode,
   billingFactor,
   chargeableDays,
+  type DayRules,
   dayRule,
   type FactorTable,
+  oneDayRate,
 } from './billing-factor.ts';
 import { instantOf, minuteOf } from './zoned-time.ts';
 
@@ -398,19 +402,71 @@ describe('the weekend rule', () => {
   });
 });
 
+describe('the rules of a house and the table of a line', () => {
+  /** What a caller does whose lines have different tables. It compiles only if the two types fit together. */
+  function rulesOf(house: DayRules, factors: FactorTable): BillingRules {
+    return { ...house, factors };
+  }
+
+  it('are put together for each line, with the same days', () => {
+    const period = {
+      start: at('2027-01-25 09:00', losAngeles),
+      end: at('2027-02-01 10:00', losAngeles),
+    };
+    const { factors: _, ...house } = calendarHouse;
+    const lines = [threeDayWeek, fourDayWeek].map((factors) =>
+      billingFactor(period, rulesOf(house, factors), losAngeles),
+    );
+    expect(lines.map(({ factor }) => factor)).toEqual([300, 400]);
+    // The days need no table.
+    expect(chargeableDays(period, house, losAngeles)).toBe(7);
+    expectTypeOf(chargeableDays).parameter(1).toEqualTypeOf<DayRules>();
+  });
+
+  it('count in hundredths of a day rate', () => {
+    const factors: FactorTable = [oneDayRate, 200, 300, 300, 300, 300, 300];
+    const house = { rules: { ...calendarHouse, factors }, zone: losAngeles };
+    expect(factorAt(house, '2027-01-12 09:00', '2027-01-13 10:00').factor).toBe(oneDayRate);
+    expect(oneDayRate).toBe(100);
+  });
+});
+
 describe('values that are refused', () => {
   const start = at('2027-01-22 16:00', losAngeles);
   const end = at('2027-01-25 10:00', losAngeles);
+  const code = billingErrorCode;
+
+  function codeOf(rules: BillingRules, period = { start, end }): string[] {
+    return [billingFactor, chargeableDays].map((operation) => {
+      try {
+        operation(period, rules, losAngeles);
+      } catch (error) {
+        if (error instanceof BillingError) {
+          return error.code;
+        }
+        throw error;
+      }
+      return 'did not throw';
+    });
+  }
+
+  it('have an error with a name and a message', () => {
+    const error = new BillingError(code.invalidPeriod, 'why');
+    expect([error.name, error.message]).toEqual(['BillingError', 'why']);
+  });
 
   it.each([
     ['no length', start, start],
     ['an end before its start', end, start],
     ['an end that is no number', start, Number.NaN],
+    ['a start that is no number', Number.NaN, end],
     ['no end', start, Number.POSITIVE_INFINITY],
   ])('a period with %s', (_name, from, to) => {
-    for (const { rules, zone } of [northlight, sahra]) {
-      expect(() => chargeableDays({ start: from, end: to }, rules, zone)).toThrow(RangeError);
-      expect(() => billingFactor({ start: from, end: to }, rules, zone)).toThrow(RangeError);
+    for (const rules of [calendarHouse, periodHouse]) {
+      expect(codeOf(rules, { start: from, end: to })).toEqual([
+        code.invalidPeriod,
+        code.invalidPeriod,
+      ]);
     }
   });
 
@@ -425,11 +481,9 @@ describe('values that are refused', () => {
     ['a fall on day 5', [100, 200, 300, 400, 300, 400, 400]],
     ['a fall on day 6', [100, 200, 300, 400, 500, 400, 500]],
   ])('a table with %s', (_name, factors) => {
-    for (const rules of [
-      { ...calendarHouse, factors },
-      { ...periodHouse, factors },
-    ]) {
-      expect(() => billingFactor({ start, end }, rules, losAngeles)).toThrow('Factors are');
+    for (const house of [calendarHouse, periodHouse]) {
+      // The days do not depend on the table.
+      expect(codeOf({ ...house, factors })).toEqual([code.invalidFactors, 'did not throw']);
     }
   });
 
@@ -441,29 +495,37 @@ describe('values that are refused', () => {
     ['half a minute', { fromMinute: 900.5, factor: 100 }],
   ])('a weekend rule with %s', (_name, wrong) => {
     const rules = { ...calendarHouse, weekend: wrong };
-    expect(() => billingFactor({ start, end }, rules, losAngeles)).toThrow('A weekend rule has');
+    expect(codeOf(rules)).toEqual([code.invalidWeekend, code.invalidWeekend]);
     // Also for a rental that it does not touch.
-    const tuesday = at('2027-01-19 09:00', losAngeles);
-    expect(() => billingFactor({ start: tuesday, end: start }, rules, losAngeles)).toThrow(
-      'A weekend rule has',
-    );
+    const tuesday = { start: at('2027-01-19 09:00', losAngeles), end: start };
+    expect(codeOf(rules, tuesday)).toEqual([code.invalidWeekend, code.invalidWeekend]);
   });
 
-  it('a weekend rule for the whole Friday is right', () => {
+  it('a weekend rule at a house that counts periods of 24 hours', () => {
+    const refused = code.weekendNeedsCalendarDays;
+    expect(codeOf({ ...periodHouse, ...{ weekend } })).toEqual([refused, refused]);
+    expect(codeOf({ ...periodHouse, ...{ weekend: null } })).toEqual([
+      'did not throw',
+      'did not throw',
+    ]);
+  });
+
+  it.each([-1, 1440, 90.5, Number.NaN])('a cut-off time at minute %d', (cutOffMinute) => {
+    const rules = { ...calendarHouse, cutOffMinute };
+    expect(codeOf(rules)).toEqual([code.invalidCutOff, code.invalidCutOff]);
+    expect(() => chargeableDays({ start, end }, rules, losAngeles)).toThrow('A cut-off time');
+  });
+
+  it('but not a weekend rule for the whole Friday', () => {
     const rules = { ...calendarHouse, weekend: { ...weekend, fromMinute: 0 } };
     const midnight = at('2027-01-22 00:00', losAngeles);
     expect(billingFactor({ start: midnight, end }, rules, losAngeles).factor).toBe(100);
   });
 
-  it('a weekend rule at the last minute of Friday is right', () => {
+  it('but not a weekend rule at the last minute of Friday', () => {
     const rules = { ...calendarHouse, weekend: { ...weekend, fromMinute: 1439 } };
     expect(billingFactor({ start, end }, rules, losAngeles).factor).toBe(300);
     const late = at('2027-01-22 23:59', losAngeles);
     expect(billingFactor({ start: late, end }, rules, losAngeles).factor).toBe(100);
-  });
-
-  it('a cut-off time that is no minute of the day', () => {
-    const rules = { ...calendarHouse, cutOffMinute: 1440 };
-    expect(() => chargeableDays({ start, end }, rules, losAngeles)).toThrow(RangeError);
   });
 });
