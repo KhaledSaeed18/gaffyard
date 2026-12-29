@@ -5,6 +5,10 @@ import { instantOf, localTimeAt } from './zoned-time.ts';
 /*
  * How many day rates a rental costs (doc 02, section 5, rules 1 to 6). A factor is a whole number of
  * hundredths, so that 1.5 days are 150 and nothing is ever a fraction.
+ *
+ * The cut-off time is an instant, and a return is compared with that. `isPastMinute` must not be used for
+ * it: it reads the clock, which can show a time before the cut-off again after it has passed. With a
+ * cut-off at 01:30, the second 01:20 of a night in which the clocks go back would then cost no day.
  */
 
 /** The factors for 1, 2, 3, 4, 5, 6 and 7 chargeable days. */

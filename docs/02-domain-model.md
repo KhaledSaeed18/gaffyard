@@ -345,7 +345,7 @@ A *rental line* is a line for rented gear, of own stock (rental) or of another h
 
 In the order in which they apply:
 
-1. **Chargeable days, by the calendar** (D1, D2). Every calendar day of the rental counts, also the day of pickup, however late the pickup is. The day of the return counts only when the gear comes back after the cut-off time.
+1. **Chargeable days, by the calendar** (D1, D2). Every calendar day of the rental counts, also the day of pickup, however late the pickup is. The day of the return counts only when the gear comes back after the cut-off time. That is a moment and not what the clock shows: when the clocks go back, the clock can show an earlier time again although the cut-off time has passed †.
 2. **Chargeable days, by periods of 24 hours** (D9). Each period that has begun counts. From a time on the clock to the same time on the next day is one period, also when the clocks change in that night and 23 or 25 hours pass. A time that the clock skips or shows twice on the next day is read as in DEC-58 †.
 3. **At least one day** (D18). There is no price for half a day. Gear that is picked up and brought back on one morning, before the cut-off time, is one day.
 4. **Billing factor** (D4, D5). The table gives the factor for up to 7 chargeable days. A longer rental is billed as its full weeks, each at the factor of 7 days, and the days that remain start again at the top of the table. There is no price of its own for a month: staff give a discount.
@@ -498,7 +498,7 @@ About the demo houses, so data and not rules:
 
 About days and factors:
 
-- **A clock time on the next day that the clock skips** ends the period after the gap: 02:45 becomes 03:45. **Of one that it shows twice,** the first one ends the period. Both are as in DEC-58. The cut-off time is read in the same way.
+- **A clock time on the next day that the clock skips** ends the period after the gap: 02:45 becomes 03:45. **Of one that it shows twice,** the first one ends the period. Both are as in DEC-58. The cut-off time is read in the same way, and a return is compared with that moment. `isPastMinute`, which opening hours use, compares what the clock shows. It would count 2 days instead of 3 for a return at the second 01:20 with a cut-off at 01:30.
 - **The weekend rule** goes with calendar days only. It ends at the cut-off time on Monday and has no time of its own.
 - **The days of the weekend** are Saturday and Sunday for every house. The alternative is a setting, for houses whose weekend is Friday and Saturday.
 - **A factor and a weekend factor** have at most two decimals. The factors for 1 to 6 days must not fall.
