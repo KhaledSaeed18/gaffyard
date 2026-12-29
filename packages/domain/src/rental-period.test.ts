@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   blockedWindow,
   calendarDaysOf,
@@ -169,14 +169,10 @@ describe('the days of a period (the worked examples of doc 02)', () => {
   });
 
   it('count 24 hours without a look at each day, up to the year 9999', () => {
-    const read = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    // `zoned-time.test.ts` counts how often the clock is read.
     const period = { start: at('1999-12-31 10:00', dubai), end: at('9999-12-31 10:00', dubai) };
-    const periods = count24HourPeriods(period, dubai);
-    const periodsAndMore = count24HourPeriods({ ...period, end: period.end + 1 }, dubai);
-    const reads = read.mock.calls.length;
-    read.mockRestore();
-    expect([periods, periodsAndMore]).toEqual([20 * 146_097, 20 * 146_097 + 1]);
-    expect(reads).toBeLessThan(60);
+    expect(count24HourPeriods(period, dubai)).toBe(20 * 146_097);
+    expect(count24HourPeriods({ ...period, end: period.end + 1 }, dubai)).toBe(20 * 146_097 + 1);
   });
 
   it('are those of the zone that was asked for', () => {

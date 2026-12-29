@@ -475,6 +475,7 @@ describe('values that are refused', () => {
     ['a zero for the week', [100, 200, 300, 300, 300, 300, 0]],
     ['a fraction', [100, 150.5, 300, 300, 300, 300, 300]],
     ['no number', [100, 200, 300, 300, 300, 300, Number.NaN]],
+    ['a number that is not exact any more', [100, 200, 300, 300, 300, 300, 2 ** 53]],
     ['a fall on day 2', [200, 100, 300, 300, 300, 300, 300]],
     ['a fall on day 3', [100, 300, 200, 300, 300, 300, 300]],
     ['a fall on day 4', [100, 200, 300, 200, 300, 300, 300]],
@@ -488,8 +489,19 @@ describe('values that are refused', () => {
   });
 
   it.each([
+    ['six factors', [100, 200, 300, 300, 300, 300]],
+    ['eight factors', [100, 200, 300, 300, 300, 300, 300, 300]],
+    ['no factors', []],
+  ])('a table with %s, as it can come from elsewhere', (_name, factors) => {
+    // `JSON.parse` stands for data that no type has seen.
+    const rules = { ...calendarHouse, factors: JSON.parse(JSON.stringify(factors)) };
+    expect(codeOf(rules)).toEqual([code.invalidFactors, 'did not throw']);
+  });
+
+  it.each([
     ['a factor of zero', { fromMinute: 900, factor: 0 }],
     ['a factor that is no whole number', { fromMinute: 900, factor: 99.5 }],
+    ['a factor that is not exact any more', { fromMinute: 900, factor: 2 ** 53 }],
     ['a minute before the day', { fromMinute: -1, factor: 100 }],
     ['a minute after the day', { fromMinute: 1440, factor: 100 }],
     ['half a minute', { fromMinute: 900.5, factor: 100 }],
