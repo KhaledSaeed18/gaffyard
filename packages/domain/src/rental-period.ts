@@ -1,5 +1,7 @@
 import type { Weekday } from '@gaffyard/contracts/opening-hours';
-import { daysFrom, isPastMinute, localTimeAt } from './zoned-time.ts';
+import { daysFrom, daysReached, isPastMinute, localTimeAt } from './zoned-time.ts';
+
+const minuteLength = 60_000;
 
 /** Half-open (rule T8): the equipment is back at `end`. Both are instants as in `zoned-time.ts`. */
 export interface RentalPeriod {
@@ -79,15 +81,18 @@ export function calendarDaysOf({ start, end }: RentalPeriod, timeZone: string): 
   return daysFrom(localTimeAt(start, timeZone).day, localTimeAt(end - 1, timeZone).day);
 }
 
-const hours24 = 86_400_000;
-
 /**
- * How many periods of 24 hours have begun. These are hours that pass and not days of the calendar: from
- * 10:00 to 10:00 over the night in which clocks go back is 25 hours, and so 2.
+ * How many periods of 24 hours have begun. A period lasts from a time on the clock to the same time on the
+ * next day, and so 23 or 25 hours when the clocks change in between (DEC-60). Of a time that the clock
+ * shows twice, the first one begins the next period. A later return never gives fewer periods.
  */
-export function count24HourPeriods({ start, end }: RentalPeriod): number {
+export function count24HourPeriods({ start, end }: RentalPeriod, timeZone: string): number {
   refuseEndless({ start, end });
-  return Math.max(0, Math.ceil((end - start) / hours24));
+  if (end <= start) {
+    return 0;
+  }
+  const intoTheMinute = start - Math.floor(start / minuteLength) * minuteLength;
+  return daysReached(localTimeAt(start, timeZone), end - intoTheMinute, timeZone);
 }
 
 function refuseEndless({ start, end }: RentalPeriod): void {
@@ -117,5 +122,8 @@ export function blockedWindow(
   if (!(end > start)) {
     throw new RangeError('A rental period ends after its start');
   }
-  return { start: start - beforeMinutes * 60_000, end: end + afterMinutes * 60_000 };
+  return {
+    start: start - beforeMinutes * minuteLength,
+    end: end + afterMinutes * minuteLength,
+  };
 }
