@@ -65,6 +65,11 @@ interface OrderToDecide {
   /** Without the reservations of this order. */
   readonly stocks: Stocks;
   readonly rental: RentalPeriod;
+  /**
+   * What is over needs no units, so only the hours from now on count. An order whose days are all over is
+   * refused: one that is late is asked about with the end that is expected now.
+   */
+  readonly now: number;
   /** Only for the change of an order that is confirmed and holds stock: the order as it is stored. */
   readonly before?: OrderBefore | undefined;
   readonly policy: OverbookingPolicy;
@@ -80,11 +85,12 @@ export function decideOrder({
   lines,
   stocks,
   rental,
+  now,
   before,
   policy,
   shortageLimits,
 }: OrderToDecide): LineDecision[] {
-  const items = availabilityOfLines(lines, stocks, rental, before).map(
+  const items = availabilityOfLines(lines, stocks, rental, before, now).map(
     (answer): ItemToDecide => ({ answer, limit: limitOf(answer.itemId, policy, shortageLimits) }),
   );
   return lines.map(({ id }) => ({

@@ -6,8 +6,8 @@ import { type Buffers, blockedWindow, type RentalPeriod } from './rental-period.
  * What only the caller can know, and must ensure:
  *
  * - All units and windows are of one model at one location.
- * - An order that is being changed is asked about without its own windows, and a quote that becomes an
- *   order without its hold.
+ * - An order that is being changed is asked about without its own windows, but with the assets that its
+ *   customer has got. A quote that becomes an order is asked about without its hold.
  * - A line of which some units are out, or back, is split.
  * - A quarantine and a repair are passed without an end. A unit that is cleared is left out.
  * - An order keeps the times that were agreed. When its units went out and came back is passed beside them,
@@ -188,9 +188,20 @@ interface StockStep extends RentalPeriod {
  * The free units over any stretch of time, for a timeline. A step ends wherever something may change.
  * For a new booking, use `availabilityFor`, which knows about its buffers.
  */
-export function stockSteps(stock: Stock, period: RentalPeriod): StockStep[] {
+export function stockSteps(stock: Stock, period: RentalPeriod, inHand?: InHand): StockStep[] {
   refuseInvalid(period);
-  return stepsOf(stock, assetsOf(stock, period), period);
+  return stepsOf(stock, assetsOf(stock, period, inHand), period);
+}
+
+/**
+ * What the customer of an order has got, when that order is changed. It needs no other asset in the place
+ * of one of these that is not for rent any more, as long as the house still has it to give. At the times
+ * that the order had already, it does not matter what became of the asset.
+ */
+export interface InHand {
+  readonly assetIds: readonly string[];
+  /** What the order blocked until now. */
+  readonly had: RentalPeriod;
 }
 
 interface UnitsForATime extends RentalPeriod {
@@ -284,7 +295,7 @@ interface Asset {
 type Assets = ReadonlyMap<string, Asset>;
 
 /** All assets that a stock names. None for bulk stock. */
-function assetsOf({ owned, windows }: Stock, period: RentalPeriod): Assets {
+function assetsOf({ owned, windows }: Stock, period: RentalPeriod, inHand?: InHand): Assets {
   for (const window of windows) {
     refuseInvalidWindow(window);
   }
@@ -309,6 +320,10 @@ function assetsOf({ owned, windows }: Stock, period: RentalPeriod): Assets {
       records.set(assetId, record);
     }
   }
+  for (const assetId of inHand?.assetIds ?? []) {
+    // Also one that the stock does not know.
+    records.set(assetId, records.get(assetId) ?? newRecord(false));
+  }
   return new Map(
     [...records].map(([assetId, record]) => {
       const starts = record.moves.map(({ start }) => start);
@@ -319,10 +334,12 @@ function assetsOf({ owned, windows }: Stock, period: RentalPeriod): Assets {
       const holders = record.holders
         .filter((window) => overlaps(window, period))
         .sort((one, two) => one.start - two.start);
-      if (holders.some(({ start }, index) => start < (holders[index - 1]?.end ?? start))) {
+      const had = inHand?.assetIds.includes(assetId) ? inHand.had : null;
+      const isHeldTwice = holders.some(({ start }, i) => start < (holders[i - 1]?.end ?? start));
+      if (isHeldTwice || (had && holders.length > 0)) {
         throw new RangeError(`${assetId} is handed over to two claims at once`);
       }
-      return [assetId, { parts: partsOf(record, period), holders }];
+      return [assetId, { parts: partsOf(record, period, had), holders }];
     }),
   );
 }
@@ -396,11 +413,12 @@ function changesOf({ isOwned, moves, visits: all }: AssetRecord): Change[] {
   });
 }
 
-function partsOf(asset: AssetRecord, period: RentalPeriod): AssetPart[] {
+/** `had` is when the order that is asked about had the asset already, if its customer has got it. */
+function partsOf(asset: AssetRecord, period: RentalPeriod, had: RentalPeriod | null): AssetPart[] {
   const changes = changesOf(asset);
   const instants = [
     ...changes.map(({ at }) => at),
-    ...asset.idles.flatMap((w) => [w.start, w.end]),
+    ...[...asset.idles, ...(had ? [had] : [])].flatMap(({ start, end }) => [start, end]),
   ];
   const starts = [
     ...new Set([period.start, ...instants.filter((i) => i > period.start && i < period.end)]),
@@ -410,13 +428,12 @@ function partsOf(asset: AssetRecord, period: RentalPeriod): AssetPart[] {
     const isHere = last?.isHere ?? changes[0]?.wasHere ?? asset.isOwned;
     const idles = asset.idles.filter((window) => contains(window, start));
     const taken = last?.takenBy ? [last.takenBy] : [];
-    return {
-      start,
-      end: starts[index + 1] ?? period.end,
-      isHere,
-      units: isHere && idles.length === 0 ? 1 : 0,
-      takenBy: isHere ? idles : taken,
-    };
+    const step = { start, end: starts[index + 1] ?? period.end, isHere };
+    if (had && (isHere || contains(had, start))) {
+      return { ...step, units: 1, takenBy: [] };
+    }
+    const units = isHere && idles.length === 0 ? 1 : 0;
+    return { ...step, units, takenBy: isHere ? idles : taken };
   });
 }
 
@@ -441,14 +458,19 @@ export interface Availability {
   readonly freeAssets: readonly string[] | null;
 }
 
-/** What a new booking can get. Its own buffers need units too, so the answer is for both. */
+/**
+ * What a new booking can get. Its own buffers need units too, so the answer is for both. For an order that
+ * is changed, `inHand` is what its customer has got. The hours before `now` are over, and need nothing.
+ */
 export function availabilityFor(
   stock: Stock,
   rental: RentalPeriod,
   buffers: Buffers,
+  { now, inHand }: { now?: number | undefined; inHand?: InHand | undefined } = {},
 ): Availability {
-  const period = blockedWindow(rental, buffers);
-  const assets = assetsOf(stock, period);
+  const period = fromNow(blockedWindow(rental, buffers), now);
+  refuseInvalid(period);
+  const assets = assetsOf(stock, period, inHand);
   const steps = stepsOf(stock, assets, period);
   const available = lowestOf(steps);
   const windows = stock.windows.filter((window) => overlaps(window, period));
@@ -473,6 +495,14 @@ export function availabilityFor(
     freeThroughout: freeThroughout({ ...stock, windows }, assets, period),
     freeAssets: typeof stock.owned === 'number' ? null : unclaimed(here, windows),
   };
+}
+
+/** What is left of a period. It ends before it starts when all of it is over. */
+export function fromNow(
+  { start, end }: RentalPeriod,
+  now = Number.NEGATIVE_INFINITY,
+): RentalPeriod {
+  return { start: Math.max(start, now), end };
 }
 
 /** Without a step, there is no end to it. */

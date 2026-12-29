@@ -256,7 +256,7 @@ A unit of a supplier that moves to a second location is a sub-rental there too. 
 **What the caller must ensure.** The functions see only the units and windows that they are given:
 
 - All of them are of one model at one location.
-- An order that is being changed is asked about without its own windows, and a quote that becomes an order without its hold.
+- An order that is being changed is asked about without its own windows, but with the assets that its customer has got. A quote that becomes an order is asked about without its hold.
 - A line of which some units are back, or are not out yet, is split.
 - A quarantine and a repair are passed without an end. A unit that is cleared is left out.
 - Assets that a customer has got are named as handed over, also when they are back at the end of the rental. The order needs no other in their place, so one that is not for rent any more is missing once. If an asset is not named, the code takes two units away: too few are offered, never too many.
@@ -360,15 +360,30 @@ Now the days change. The house has 1 lens. Others have booked it on days 1 and 2
 | The same | Moved to days 6 to 9 | Refused: these days are full, and the old shortage was on others |
 | 1 lens on days 3 to 5, which are free | Moved to days 6 to 8 | Refused |
 
+The customer of a running order has some assets already, and needs no other for one that may not go out any more. The hours that are over need nothing. An order for 1 lens has had L1 since day 1. The tenant prevents overbooking:
+
+| The house | Today | The order is now | Result |
+|---|---|---|---|
+| L1, whose inspection is overdue since day 3 | Day 3 | As it was, days 1 to 4 | Confirmed. L1 is with the customer |
+| The same, and L2 | Day 3 | 2 lenses | Confirmed with L1 and L2 |
+| L1, overdue since day 3 | Day 3 | Extended to days 1 to 5 | Confirmed †: nobody can inspect L1 before it is back |
+| L1, overdue since day 3, and another order has a lens on days 5 and 6 | Day 3 | Extended to days 1 to 5 | Refused, 1 short |
+| L1 from a supplier until the end of day 3 | Day 3 | As it was, days 1 to 4 | Confirmed: the customer has it |
+| The same | Day 3 | Extended to days 1 to 5 | Refused, 1 short: on day 5 the house has no lens to give |
+| L1, which goes to another location after day 4 | Day 3 | Extended to days 1 to 5 | Refused, 1 short |
+| L1 and L2. Another order had L2 on days 1 and 2 | Day 3 | 2 lenses, days 1 to 10 | Confirmed: what is over needs no unit |
+| L1 | Day 5 | As it was, days 1 to 4 | An error: nothing is left of it. An order that is late is asked about with the end that is expected now |
+
 **† Open until the owner confirms:**
 
+- A customer who has an asset can keep it longer when it is in quarantine, in repair or overdue for its inspection. The rule only says that such an asset cannot be checked out. The alternative is to refuse the longer rental, so that the asset comes back in time.
 - A limit counts under both policies. A tenant that prevents overbooking allows that many units of the model. For a tenant that allows overbooking, a model with a limit is stricter than one without.
 - A change may keep a shortage that the order had, as large as it was and at the moments that the order blocked before. For every other moment the policy applies as for a new order.
 - What a line cannot do without is never refused because of another line, as long as it needs no more than before and the days stay the same. A default or optional accessory has no such right: it can lose its unit to a line that now needs more.
-- A line that needs several models gets the worst answer of them.
-- A default or optional accessory that is short does not refuse its line. Lines come first, and such accessories get what is left.
-- Two lines that share a short model are both refused. The code does not choose between them.
-- A quote without a hold can be accepted when the stock is gone. Recommended: under *prevent* no order is created, staff are told, and a new revision is offered.
+- A line that needs several models gets the worst answer of them. A kit is refused for one lens that is missing, and staff have to take the lens out of it to rent the rest.
+- A default or optional accessory that is short does not refuse its line. Lines come first, and such accessories get what is left. So an order can be confirmed without the batteries that were asked for, and somebody has to tell the customer.
+- Two lines that share a short model are both refused. The code does not choose between them. Each of them alone would fit.
+- A quote without a hold can be accepted when the stock is gone. Recommended: under *prevent* no order is created, staff are told, and a new revision is offered. No code does so yet.
 
 ### Late returns: worked examples
 

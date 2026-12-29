@@ -387,7 +387,7 @@ it('refuses two lines with the same id', () => {
   const stocks = stocksOf({ lens: [1], camera: [1] });
   expect(() => availabilityOfLines(lines, stocks, rental)).toThrow(RangeError);
   expect(() => availabilityOfKit(kit, lines, stocks, rental)).toThrow(RangeError);
-  const before = { lines, rental };
+  const before = { lines, rental, handedOver: new Map() };
   expect(() => availabilityOfLines([loose('lens', 1)], stocks, rental, before)).toThrow(RangeError);
 });
 
@@ -402,11 +402,12 @@ describe('the lines of an order that changes', () => {
     availabilityOfLines([loose('lens', 1)], stocks, now, {
       lines: [loose('lens', 3), loose('tripod', 1)],
       rental: before,
+      handedOver: new Map(),
     })[0]?.before?.availableOutside;
 
   it('have what they needed before beside what they need now', () => {
     const lines = [loose('lens', 1), loose('camera', 1)];
-    const before = { lines: [loose('lens', 3)], rental: hours(12, 20) };
+    const before = { lines: [loose('lens', 3)], rental: hours(12, 20), handedOver: new Map() };
     expect(availabilityOfLines(lines, stocks, hours(12, 20), before)).toMatchObject([
       {
         itemId: 'lens',
@@ -425,7 +426,7 @@ describe('the lines of an order that changes', () => {
     const lines = [loose('lens', 1)];
     for (const wrong of [hours(20, 12), hours(12, 12), hours(12, Number.NaN)]) {
       for (const linesBefore of [lines, [loose('camera', 1)], []]) {
-        const before = { lines: linesBefore, rental: wrong };
+        const before = { lines: linesBefore, rental: wrong, handedOver: new Map() };
         expect(() => availabilityOfLines(lines, stocks, hours(12, 20), before)).toThrow(RangeError);
       }
     }
@@ -441,9 +442,38 @@ describe('the lines of an order that changes', () => {
       lines,
       stocksOf({ lens: [2, [...many, both]] }),
       hours(-10, 75_000),
-      { lines, rental: hours(-30, -20) },
+      { lines, rental: hours(-30, -20), handedOver: new Map() },
     );
     expect(answer?.before?.availableOutside).toBe(0);
+  });
+
+  it('keep what their customer has got, item by item, and it is no reason for a shortage', () => {
+    const lines = [loose('lens', 2), loose('camera', 1)];
+    const rental = hours(12, 20);
+    const broken = { assetIds: ['L1'], end: Number.POSITIVE_INFINITY };
+    const repair = { ...windowOf('repair', stockWindowKind.repair, 1, hours(0, 1)), ...broken };
+    const named = { stock: { owned: ['L1'], windows: [repair] }, buffers: noBuffers };
+    const noCamera = { stock: { owned: [], windows: [] }, buffers: noBuffers };
+    const both = new Map([
+      ['lens', named],
+      ['camera', noCamera],
+    ]);
+    const answers = (handedOver: string[]) =>
+      availabilityOfLines(lines, both, rental, {
+        ...{ lines, rental },
+        handedOver: new Map([['lens', handedOver]]),
+      }).map(({ availability }) => [
+        availability.available,
+        availability.lowest.flatMap(({ causes }) => causes.map(({ id }) => id)),
+      ]);
+    expect(answers(['L1'])).toEqual([
+      [1, []],
+      [0, []],
+    ]);
+    expect(answers([])).toEqual([
+      [0, ['repair']],
+      [0, []],
+    ]);
   });
 
   it('know the lowest number free at the moments that are new, with the buffers', () => {
