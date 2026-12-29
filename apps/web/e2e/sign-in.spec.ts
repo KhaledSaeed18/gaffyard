@@ -63,10 +63,9 @@ for (const { tenant, locale, signIn, goHome } of sites) {
       const title = path === 'sign-in' ? signIn.title : signIn.signedOut;
       await expect(page).toHaveTitle(`${title} · ${tenant.name}`);
       await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(title);
-      await expect(page.getByRole('banner').getByRole('link')).toHaveAttribute(
-        'href',
-        `/${locale}`,
-      );
+      const homeLink = page.getByRole('banner').getByRole('link');
+      await expect(homeLink).toHaveText(tenant.name);
+      await expect(homeLink).toHaveAttribute('href', `/${locale}`);
       await expect(page.getByRole('contentinfo')).toHaveCount(1);
       const robots = page.locator('meta[name="robots"]');
       await expect(robots).toHaveAttribute('content', 'noindex, nofollow');
@@ -145,6 +144,39 @@ for (const { tenant, locale, signIn, goHome } of sites) {
     await expect(page).toHaveURL(`${home}/sign-in`);
   });
 }
+
+test('a text that is cut off is found, whichever side is missing', async ({ page }) => {
+  const long = 'Quarterly statement';
+  // The unit is the width of a letter, so that the fonts of each system give the same result.
+  const font = 'font: 16px monospace; width: 11ch; overflow: hidden;';
+  const box = `${font} height: 24px; line-height: 24px;`;
+  const line = `${box} white-space: nowrap;`;
+  const back = 'margin-inline-start: -4ch';
+  const cut = {
+    'at the end': `<p style="${line}">${long}</p>`,
+    'at the end, with dots': `<p style="${line} text-overflow: ellipsis">${long}</p>`,
+    'at the end, from right to left': `<p dir="rtl" style="${line}">كشف حساب ربع سنوي، كشف حساب ربع سنوي</p>`,
+    'at the start': `<p style="${line}"><span style="${back}">Quarterly</span></p>`,
+    'at the start, from right to left': `<p dir="rtl" style="${line}"><span style="${back}">كشف حساب</span></p>`,
+    'a line below': `<p style="${box}">${long}</p>`,
+    'the lower part of a line': `<p style="${box} height: 40px">${long}</p>`,
+    'a line above': `<p style="${box} display: flex; align-items: flex-end"><span>${long}</span></p>`,
+    'after two lines': `<p style="${font} display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2">${long} for all of us</p>`,
+  };
+  const whole = {
+    'a box that is large enough': `<p style="${box} width: 30ch">${long}</p>`,
+    'a text that wraps': `<p style="${font}">${long}</p>`,
+    'a text for screen readers': `<p style="position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; white-space: nowrap">${long}</p>`,
+  };
+  const found: string[] = [];
+  for (const [name, html] of Object.entries({ ...cut, ...whole })) {
+    await page.setContent(html);
+    if ((await cutOffTexts(page)).length > 0) {
+      found.push(name);
+    }
+  }
+  expect(found).toEqual(Object.keys(cut));
+});
 
 test('a link that names another site in returnTo leads to the start page', async ({ page }) => {
   for (const target of ['//evil.example/admin', '/\\evil.example', 'https://evil.example']) {

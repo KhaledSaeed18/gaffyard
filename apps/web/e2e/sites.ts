@@ -130,23 +130,60 @@ export function collectProblems(page: Page): string[] {
 }
 
 /**
- * The texts that end in "…" because their box is too narrow. Such a page does not scroll sideways, so its
- * width says nothing about them.
+ * The texts that are cut off because their box is too small, with or without "…". Such a page does not
+ * scroll sideways, so its width says nothing about them.
+ *
+ * It does not see what `clip-path` or another element hides, nor anything under one pixel, because the
+ * browser gives the sizes of a box in whole pixels. A `line-height` below the height of the font counts as
+ * cut off, although the letters may be whole.
  */
 export const cutOffTexts = (page: Page) =>
-  page.locator('body *:visible').evaluateAll((elements) =>
-    elements
+  page.locator('body *:visible').evaluateAll((elements) => {
+    const isClipping = (overflow: string) => overflow === 'hidden' || overflow === 'clip';
+    const clipsText = (element: Element) => {
+      const { overflowX, overflowY } = getComputedStyle(element);
+      return isClipping(overflowX) || isClipping(overflowY);
+    };
+    /** `scrollWidth` and `scrollHeight` leave out what is before the start of the box or above it. */
+    const hasTextOutside = (box: Element) => {
+      const { overflowX, overflowY } = getComputedStyle(box);
+      const { left, right, top, bottom } = box.getBoundingClientRect();
+      const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const { currentNode } = texts;
+        let nearest = currentNode.parentElement;
+        while (nearest && nearest !== box && !clipsText(nearest)) {
+          nearest = nearest.parentElement;
+        }
+        const range = document.createRange();
+        range.selectNodeContents(currentNode);
+        const lines = nearest === box ? [...range.getClientRects()] : [];
+        const isOutside = lines.some((line) => {
+          // The box of a line is often higher than its letters, so its middle counts.
+          const middle = (line.top + line.bottom) / 2;
+          return (
+            (isClipping(overflowX) && (line.left <= left - 1 || line.right >= right + 1)) ||
+            (isClipping(overflowY) && (middle < top || middle > bottom))
+          );
+        });
+        if (isOutside) {
+          return true;
+        }
+      }
+      return false;
+    };
+    return elements
       .filter((element) => {
-        const { overflowX, textOverflow } = getComputedStyle(element);
-        return (
-          (textOverflow === 'ellipsis' || overflowX === 'hidden' || overflowX === 'clip') &&
-          // A text for screen readers only has a box of one pixel.
-          element.clientWidth > 1 &&
-          element.scrollWidth > element.clientWidth
-        );
+        const { overflowX, overflowY, textOverflow } = getComputedStyle(element);
+        const isTooNarrow =
+          (textOverflow === 'ellipsis' || isClipping(overflowX)) &&
+          element.scrollWidth > element.clientWidth;
+        const isTooLow = isClipping(overflowY) && element.scrollHeight > element.clientHeight;
+        // A text for screen readers only has a box of one pixel.
+        return element.clientWidth > 1 && (isTooNarrow || isTooLow || hasTextOutside(element));
       })
-      .map((element) => element.textContent),
-  );
+      .map((element) => element.textContent);
+  });
 
 export async function expectHydrated(page: Page) {
   await expect(async () => {
