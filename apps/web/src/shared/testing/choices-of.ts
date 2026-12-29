@@ -2,6 +2,8 @@
 interface Choice {
   readonly argument: string;
   readonly type: 'cardinal' | 'ordinal' | 'select';
+  /** What a plural takes off its count before it chooses a form. */
+  readonly offset: number;
   readonly forms: readonly string[];
 }
 
@@ -31,10 +33,15 @@ export function choicesOf(text: string): Choice[] {
         depth += 1;
       }
     }
+    const offset = /offset:\s*([+-]?\d+)/;
     return {
       argument: match[1] ?? '',
       type: typeOf(match[2]),
-      forms: names.split(/\s+/).filter((name) => name !== '' && !name.startsWith('offset:')),
+      offset: Number(offset.exec(names)?.[1] ?? 0),
+      forms: names
+        .replace(offset, '')
+        .split(/\s+/)
+        .filter((name) => name !== ''),
     };
   });
 }

@@ -8,10 +8,10 @@ type Values = Readonly<Record<string, string | number>>;
 
 /**
  * - `invalid`: Astryx throws where the message is used, or shows a brace.
- * - `language`: no text, or Latin letters.
- * - `choices`: another plural or select, or not exactly the forms that Arabic has.
+ * - `language`: no text, an empty form, or a letter that is not Arabic.
+ * - `choices`: another plural or select, another offset, or not exactly the forms that Arabic has.
  * - `arguments`: a value is missing, or is there more or less often.
- * - `numbers`: a number has another format, or is missing.
+ * - `numbers`: a number has another format, is missing, or is typed into the text.
  */
 export type TranslationProblem = 'invalid' | 'language' | 'choices' | 'arguments' | 'numbers';
 
@@ -29,6 +29,8 @@ const countsInWords = new Set(['0', '1', '2']);
 const mark = 'ضظ';
 /** Names of keys, which stay as they are on the keyboard. */
 const latinNames = /\b(?:Enter|Escape)\b/g;
+/** A letter of a script that Arabic is not written in. */
+const foreignLetter = /[^\P{L}\p{Script_Extensions=Arabic}]/u;
 
 interface ReaderProps {
   readonly cases: readonly Values[];
@@ -85,7 +87,7 @@ function casesOf(arabic: string, english: string): Values[] {
 
 function shapesOf(text: string, formsOf: (choice: ReturnType<typeof choicesOf>[number]) => string) {
   const shapes = choicesOf(text).map(
-    (choice) => `${choice.argument} ${choice.type} ${formsOf(choice)}`,
+    (choice) => `${choice.argument} ${choice.type} ${choice.offset} ${formsOf(choice)}`,
   );
   return [...new Set(shapes)].toSorted().join();
 }
@@ -111,12 +113,35 @@ function argumentsIn(text: string, values: Values): string {
     .join();
 }
 
-function numbersIn(text: string): string {
-  const numbers = text.replace(/\p{Bidi_Control}/gu, '').match(/\d+(?:[.,]\d+)*%?/g) ?? [];
-  return numbers
-    .filter((number) => !countsInWords.has(number))
-    .toSorted()
-    .join(' ');
+/** The items of a list without those of another one, each taken away once. */
+function without(items: readonly string[], others: readonly string[]): string[] {
+  const rest = [...items];
+  for (const other of others) {
+    const index = rest.indexOf(other);
+    if (index !== -1) {
+      rest.splice(index, 1);
+    }
+  }
+  return rest;
+}
+
+/** Numbers in the digits of any script. The formats of both locales write Latin ones (DEC-40). */
+function numbersIn(text: string): string[] {
+  return text.replace(/\p{Bidi_Control}/gu, '').match(/\p{Nd}+(?:[.,]\p{Nd}+)*%?/gu) ?? [];
+}
+
+/** None that the English text does not have, and none missing but a count that Arabic says in words. */
+function haveSameNumbers(arabic: string, english: string): boolean {
+  const [actual, expected] = [numbersIn(arabic), numbersIn(english)];
+  return (
+    without(actual, expected).length === 0 &&
+    without(expected, actual).every((number) => countsInWords.has(number))
+  );
+}
+
+/** The names of the forms without a text, such as `other` in `{side, select, old {Old } other {}}`. */
+function emptyFormsIn(text: string): string[] {
+  return [...text.matchAll(/([^\s{}]+)\s*\{\s*\}/g)].flatMap(([, name]) => name ?? []);
 }
 
 /** What is wrong with the Arabic translation of a message of Astryx. */
@@ -133,19 +158,23 @@ export function translationProblems(arabic: string, english: string): Translatio
   if (!haveSameChoices(arabic, english)) {
     problems.add('choices');
   }
+  if (without(emptyFormsIn(arabic), emptyFormsIn(english)).length > 0) {
+    problems.add('language');
+  }
   for (const [index, values] of cases.entries()) {
     const text = actual[index] ?? '';
     const original = expected[index] ?? '';
     if (/[{}]/.test(text)) {
       problems.add('invalid');
     }
-    if (text.trim() === '' || /\p{Script=Latin}/u.test(text.replace(latinNames, ''))) {
+    const isEmpty = text.replace(/\p{Cf}/gu, '').trim() === '';
+    if (isEmpty || foreignLetter.test(text.replace(latinNames, ''))) {
       problems.add('language');
     }
     if (argumentsIn(text, values) !== argumentsIn(original, values)) {
       problems.add('arguments');
     }
-    if (numbersIn(text) !== numbersIn(original)) {
+    if (!haveSameNumbers(text, original)) {
       problems.add('numbers');
     }
   }

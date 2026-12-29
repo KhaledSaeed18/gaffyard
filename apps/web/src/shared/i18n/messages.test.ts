@@ -97,13 +97,13 @@ it('finds the forms of every plural and select in a message, also of one inside 
   const inner = '{b, plural, one {# {name}} other {#}}';
   expect(
     choicesOf(
-      `{a, plural, =0 {no} one {${inner}} other {#}} {c, selectordinal, few {#rd}} {d, select, yes {{name}} other {}}`,
+      `{a, plural, =0 {no} one {${inner}} other {#}} {c, selectordinal, offset: 1 few {#rd}} {d, select, yes {{name}} other {}}`,
     ),
   ).toEqual([
-    { argument: 'a', type: 'cardinal', forms: ['=0', 'one', 'other'] },
-    { argument: 'b', type: 'cardinal', forms: ['one', 'other'] },
-    { argument: 'c', type: 'ordinal', forms: ['few'] },
-    { argument: 'd', type: 'select', forms: ['yes', 'other'] },
+    { argument: 'a', type: 'cardinal', offset: 0, forms: ['=0', 'one', 'other'] },
+    { argument: 'b', type: 'cardinal', offset: 0, forms: ['one', 'other'] },
+    { argument: 'c', type: 'ordinal', offset: 1, forms: ['few'] },
+    { argument: 'd', type: 'select', offset: 0, forms: ['yes', 'other'] },
   ]);
 });
 
