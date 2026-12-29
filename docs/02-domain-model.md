@@ -321,7 +321,7 @@ order before tax  = Σ lines − line discounts − order discount + damage waiv
 order total       = order before tax + Σ tax of each line and of the waiver
 ```
 
-On 2026-12-27 the owner answered 19 questions about these rules, D1 to D19 (DEC-60), and nothing more. A rule names the answers that it rests on. **†** marks what no answer covers: the code follows it provisionally until the owner confirms it. The list is at the end of the section.
+On 2026-12-27 the owner answered 19 questions about these rules, D1 to D19 (DEC-60), and nothing more. A rule names the answers that it rests on. **†** marks what no answer covers: the code follows it provisionally until the owner confirms it. The list is at the end of the section. Four details have neither a number nor a †, because they follow from what this section said before the 19 questions: tax is on the amount after discounts, sales, services and fees carry no waiver, exactly at the ceiling is allowed, and the lower price of the weekend rule is taken for each line.
 
 A *rental line* is a line for rented gear, of own stock (rental) or of another house (sub-rental). Delivery and labour are services.
 
