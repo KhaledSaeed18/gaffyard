@@ -13,7 +13,7 @@ import { type Buffers, blockedWindow, type RentalPeriod } from './rental-period.
  * - A return that is late has the end that is expected now, not the one that was agreed.
  * - Assets that a customer has got are in `handedOver` of their order, also when they are back at the end
  *   of the rental. One that came back and has to be replaced is taken out of it, and so is one that has
- *   gone out again with another order.
+ *   gone out again, with another order or in another line of the same one.
  * - Units without a name are passed for one reason at a time: not in quarantine or overdue while their
  *   order still counts them. Those that a transfer has brought or taken are either in `owned` or in the
  *   window of the transfer, and the sub-rental of one that leaves early ends then.
@@ -217,6 +217,7 @@ interface AssetRecord {
 
 /** A part of the period, with 1 when the asset is here and for rent, and 0 when not. */
 interface AssetPart extends UnitsForATime {
+  readonly isHere: boolean;
   /** Why it is 0. Empty for an asset that has not come yet, or whose sub-rental is over. */
   readonly takenBy: readonly StockWindow[];
 }
@@ -358,6 +359,7 @@ function partsOf(asset: AssetRecord, period: RentalPeriod): AssetPart[] {
     return {
       start,
       end: starts[index + 1] ?? period.end,
+      isHere,
       units: isHere && idles.length === 0 ? 1 : 0,
       takenBy: isHere ? idles : taken,
     };
@@ -367,7 +369,10 @@ function partsOf(asset: AssetRecord, period: RentalPeriod): AssetPart[] {
 export interface Availability {
   /** The lowest number of free units at any moment: units, whichever they are. */
   readonly available: number;
-  /** When it is that low, and everything that takes units away then. */
+  /**
+   * When it is that low, and everything that takes units away then. An asset that is here, not for rent
+   * and with a customer has two reasons, and is one unit less.
+   */
   readonly lowest: readonly (RentalPeriod & { readonly causes: readonly StockWindow[] })[];
   /**
    * The units that are here and for rent for the whole time, less the most that is claimed at one moment
@@ -393,7 +398,9 @@ export function availabilityFor(
   const steps = stepsOf(stock, assets, period);
   const available = lowestOf(steps);
   const windows = stock.windows.filter((window) => overlaps(window, period));
-  const taken = takenOf(assets);
+  const taken = partsBy(assets, (_asset, { takenBy }) => takenBy);
+  // What a customer has and is not here, for example because its sub-rental is over, is no unit less.
+  const elsewhere = partsBy(assets, ({ holders }, { isHere }) => (isHere ? [] : holders));
   const here = new Set(
     [...assets]
       .filter(([, { parts }]) => parts.every(({ units }) => units === 1))
@@ -405,9 +412,9 @@ export function availabilityFor(
       steps.filter(({ free }) => free === available),
       windows.filter((window) => !comes(window)),
       (window, instant) =>
-        effect[window.kind] === 'claims' ||
-        nameless(window, stock) > 0 ||
-        (taken.get(window) ?? []).some((part) => contains(part, instant)),
+        effect[window.kind] === 'claims'
+          ? window.quantity > (elsewhere.get(window) ?? []).filter(isAt(instant)).length
+          : nameless(window, stock) > 0 || (taken.get(window) ?? []).some(isAt(instant)),
     ),
     freeThroughout: freeThroughout({ ...stock, windows }, assets, period),
     freeAssets: typeof stock.owned === 'number' ? null : unclaimed(here, windows),
@@ -446,17 +453,22 @@ function freeThroughout({ owned, windows }: Stock, assets: Assets, period: Renta
   return Math.max(0, units) + lowestOf(addUp(claims, period));
 }
 
-/** For each window, when it takes away a unit that has a name. */
-function takenOf(assets: Assets): Map<StockWindow, AssetPart[]> {
-  const taken = new Map<StockWindow, AssetPart[]>();
-  for (const part of [...assets.values()].flatMap(({ parts }) => parts)) {
-    for (const window of part.takenBy) {
-      const parts = taken.get(window) ?? [];
-      parts.push(part);
-      taken.set(window, parts);
+/** For each window, the parts of the assets for which `windowsOf` names it. */
+function partsBy(
+  assets: Assets,
+  windowsOf: (asset: Asset, part: AssetPart) => readonly StockWindow[],
+): Map<StockWindow, AssetPart[]> {
+  const byWindow = new Map<StockWindow, AssetPart[]>();
+  for (const asset of assets.values()) {
+    for (const part of asset.parts) {
+      for (const window of windowsOf(asset, part)) {
+        const parts = byWindow.get(window) ?? [];
+        parts.push(part);
+        byWindow.set(window, parts);
+      }
     }
   }
-  return taken;
+  return byWindow;
 }
 
 /**
@@ -527,6 +539,10 @@ export function refuseInvalidWindow(window: StockWindow): void {
 
 function contains({ start, end }: RentalPeriod, instant: number): boolean {
   return start <= instant && instant < end;
+}
+
+function isAt(instant: number): (period: RentalPeriod) => boolean {
+  return (period) => contains(period, instant);
 }
 
 /** Two that only touch do not overlap, and one of no length overlaps nothing. */

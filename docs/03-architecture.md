@@ -14,7 +14,7 @@ Versions are the current stable releases on 2026-12-25. The exact pins are in th
 | Language | TypeScript | 6.0.x, with a tsconfig that is already valid for 7 (section 11) |
 | Framework | Next.js, App Router, Turbopack, Cache Components on | 16.5.x |
 | UI runtime | React, React Compiler on | 19.3.x |
-| Design system | Astryx (doc 04) | 0.7.35, exact |
+| Design system | Astryx (doc 04) | 0.7.36, exact |
 | Own styles | StyleX | 0.19.x |
 | Server state | TanStack Query | 5.x |
 | Forms | TanStack Form + Zod | 1.x + 4.x |
