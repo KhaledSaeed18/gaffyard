@@ -92,7 +92,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 | # | Budget or rule | Enforced by |
 |---|---|---|
 | P1 | Storefront pages: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 on a mid-range phone profile. | `pnpm lighthouse` (DEC-56) |
-| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/lib/page-budgets.ts`, gzip: 70 kB CSS for every page; JavaScript 357 kB for the storefront, 372 kB in Arabic, and 426 kB for the other areas, 441 kB in Arabic; the Locations pages have their own (DEC-37, DEC-42, DEC-45, DEC-52). Fonts have a budget too: 127 kB, 194 kB in Arabic. The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate; that a higher number has a decision: review |
+| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/lib/page-budgets.ts`, gzip: 70 kB CSS for every page; JavaScript 357 kB for the storefront, 372 kB in Arabic, and 426 kB for the other areas, 441 kB in Arabic; the Locations pages and the two pages around signing in have their own (DEC-37, DEC-42, DEC-45, DEC-52, DEC-59). Fonts have a budget too: 127 kB, 194 kB in Arabic. The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate; that a higher number has a decision: review |
 | P3 | Lists over 100 rows are virtualised or paginated. | review |
 | P4 | Heavy modules (charts, rich text editor, availability timeline, scanner) are loaded with dynamic import at the point of use. | bundle check |
 | P5 | Images go through the framework image component with explicit dimensions. | linter |
@@ -205,12 +205,12 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 | I1 | Partly | A GritQL plugin on text in JSX, and on props and object properties with a name such as `label`, `title` or `header`. Types and a unit test: the same messages and arguments in every catalogue, every form in each plural. dependency-cruiser and `server-only`: no catalogue in client code. An end-to-end test: no Latin letters on Arabic pages |
 | I2 | Partly | Biome and a GritQL plugin |
 | I3 | Partly | A GritQL plugin |
-| I4 | Partly | axe on the home page of every area and its 404 page and on the Locations pages, for both demo tenants, in each of their languages, in light and dark, and on each component of `packages/ui` |
+| I4 | Partly | axe on the home page of every area and its 404 page, on the two pages around signing in and on the Locations pages, for both demo tenants, in each of their languages, in light and dark, and on each component of `packages/ui` |
 | I5 | Partly | End-to-end tests of the focus after a navigation, also from the drawer and the command palette. In the Locations slice also after a refused form, after a dialog and after another try, and its main journey with the keyboard. Announcements and other screens are left to review |
 | I6 | Review | — |
-| P1 | Partly | `pnpm lighthouse` on eight pages, with a slowed-down desktop browser; the numbers of CI count (DEC-56). Until 2027-03-31, three pages of the Locations may miss the limits for the blocking time and the performance score. A page whose title comes with its data is not one of them and would not pass. INP is not measured, nor is a real phone |
+| P1 | Partly | `pnpm lighthouse` on ten pages, with a slowed-down desktop browser; the numbers of CI count (DEC-56). Until 2027-03-31, three pages of the Locations may miss the limits for the blocking time and the performance score. A page whose title comes with its data is not one of them and would not pass. INP is not measured, nor is a real phone |
 | P4, P7 | Not yet | P7 at each milestone exit |
-| P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails, and so does a language of a page. Fonts are counted for pages with HTML. Scripts that load later are not counted, except in an end-to-end test of six pages (DEC-54). **Review only:** that a higher number comes with a decision record |
+| P2 | Partly | The `budgets` gate, for every page of the build; a page without a budget fails, and so does a language of a page. Fonts are counted for pages with HTML. Scripts that load later are not counted, except in an end-to-end test of eight pages (DEC-54). **Review only:** that a higher number comes with a decision record |
 | P3, P6 | Review | — |
 | P5 | Partly | Biome rejects `<img>`; dimensions are left to review |
 | G1, G3, G4 | Review | — |
@@ -284,5 +284,6 @@ Confirmed in review and accepted for now. A reviewer looks for them:
 | `apps/web/src/app/[tenant]/[locale]/layout.tsx` | Stylesheet imports | Imports `globals.css` |
 | `apps/web/src/shared/theme/inline-script.tsx` | `dangerouslySetInnerHTML`, restricted elements | The one inline script (DEC-35) |
 | `apps/web/src/shared/theme/color-mode-cookie.ts` | `document.cookie` | Stores the colour mode (DEC-35) |
+| `apps/web/src/shared/auth/mock/demo-user-cookie.ts` | `document.cookie` | Stores the demo user until M8 (DEC-59) |
 | `apps/web/src/features/*/index.ts` | Barrel files | The public entry of a feature (A8) |
 | Everything outside `apps/web/src` and `packages/ui` | Elements, inline styles, style props, `fetch` and `Intl` as bare names | No UI there; `contracts` and `domain` have no `fetch` type |

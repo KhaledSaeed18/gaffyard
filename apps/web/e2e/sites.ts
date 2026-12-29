@@ -9,6 +9,16 @@ const english = {
   newTab: '(opens in new tab)',
   notFound: 'Page not found',
   goHome: 'Go to the start page',
+  signIn: {
+    title: 'Sign in',
+    action: 'Sign in',
+    notice: 'This is a demo. There is no password, and nothing here is protected.',
+    failed: 'You are not signed in',
+    failedDescription:
+      'Your browser does not store cookies for this site. Allow them, then try again.',
+    signedOut: 'You are signed out',
+    signedOutDescription: 'Sign in again to go on with your work.',
+  },
   areas: { account: 'Your account', ops: 'Operations', admin: 'Back office' },
   accountText: 'Your quotes, orders and invoices will be here.',
   signedOut: 'You are not signed in.',
@@ -25,6 +35,16 @@ const arabic = {
   newTab: '(يُفتح في علامة تبويب جديدة)',
   notFound: 'الصفحة غير موجودة',
   goHome: 'الانتقال إلى صفحة البداية',
+  signIn: {
+    title: 'تسجيل الدخول',
+    action: 'تسجيل الدخول',
+    notice: 'هذا عرض تجريبي. لا توجد كلمة مرور، ولا شيء هنا محمي.',
+    failed: 'لم يتم تسجيل دخولك',
+    failedDescription:
+      'متصفحك لا يحفظ ملفات تعريف الارتباط لهذا الموقع. اسمح بها ثم حاول مرة أخرى.',
+    signedOut: 'تم تسجيل خروجك',
+    signedOutDescription: 'سجّل الدخول من جديد لمتابعة عملك.',
+  },
   areas: { account: 'حسابك', ops: 'العمليات', admin: 'الإدارة' },
   accountText: 'ستجد هنا عروض الأسعار والطلبات والفواتير الخاصة بك.',
   signedOut: 'لم تسجّل الدخول.',
@@ -86,6 +106,8 @@ export const sites = [
 ] as const;
 
 export const areas = ['account', 'ops', 'admin'] as const;
+/** The pages around signing in, which have a frame of their own. */
+export const signInPages = ['sign-in', 'signed-out'] as const;
 
 /** The text of a page without the invisible marks around an amount, and with plain spaces. */
 export const plainText = (text: string) =>
@@ -106,6 +128,62 @@ export function collectProblems(page: Page): string[] {
   page.on('pageerror', (error) => problems.push(String(error)));
   return problems;
 }
+
+/**
+ * The texts that are cut off because their box is too small, with or without "…". Such a page does not
+ * scroll sideways, so its width says nothing about them.
+ *
+ * It does not see what `clip-path` or another element hides, nor anything under one pixel, because the
+ * browser gives the sizes of a box in whole pixels. A `line-height` below the height of the font counts as
+ * cut off, although the letters may be whole.
+ */
+export const cutOffTexts = (page: Page) =>
+  page.locator('body *:visible').evaluateAll((elements) => {
+    const isClipping = (overflow: string) => overflow === 'hidden' || overflow === 'clip';
+    const clipsText = (element: Element) => {
+      const { overflowX, overflowY } = getComputedStyle(element);
+      return isClipping(overflowX) || isClipping(overflowY);
+    };
+    /** `scrollWidth` and `scrollHeight` leave out what is before the start of the box or above it. */
+    const hasTextOutside = (box: Element) => {
+      const { overflowX, overflowY } = getComputedStyle(box);
+      const { left, right, top, bottom } = box.getBoundingClientRect();
+      const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const { currentNode } = texts;
+        let nearest = currentNode.parentElement;
+        while (nearest && nearest !== box && !clipsText(nearest)) {
+          nearest = nearest.parentElement;
+        }
+        const range = document.createRange();
+        range.selectNodeContents(currentNode);
+        const lines = nearest === box ? [...range.getClientRects()] : [];
+        const isOutside = lines.some((line) => {
+          // The box of a line is often higher than its letters, so its middle counts.
+          const middle = (line.top + line.bottom) / 2;
+          return (
+            (isClipping(overflowX) && (line.left <= left - 1 || line.right >= right + 1)) ||
+            (isClipping(overflowY) && (middle < top || middle > bottom))
+          );
+        });
+        if (isOutside) {
+          return true;
+        }
+      }
+      return false;
+    };
+    return elements
+      .filter((element) => {
+        const { overflowX, overflowY, textOverflow } = getComputedStyle(element);
+        const isTooNarrow =
+          (textOverflow === 'ellipsis' || isClipping(overflowX)) &&
+          element.scrollWidth > element.clientWidth;
+        const isTooLow = isClipping(overflowY) && element.scrollHeight > element.clientHeight;
+        // A text for screen readers only has a box of one pixel.
+        return element.clientWidth > 1 && (isTooNarrow || isTooLow || hasTextOutside(element));
+      })
+      .map((element) => element.textContent);
+  });
 
 export async function expectHydrated(page: Page) {
   await expect(async () => {

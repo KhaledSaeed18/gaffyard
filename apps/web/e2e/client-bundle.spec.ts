@@ -1,5 +1,6 @@
 import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { demoUsers } from '@gaffyard/mock-api/demo-users';
 import { tenants } from '@gaffyard/mock-api/tenants';
 import { expect, test } from '@playwright/test';
 import { ar } from '../src/shared/i18n/messages/ar';
@@ -21,11 +22,13 @@ function clientScripts(): string {
 /** A list of all tenants in the scripts would tell every visitor who the customers are (DEC-36). */
 test('the scripts for the browser contain no data of a tenant', () => {
   const scripts = clientScripts();
-  const secrets = tenants.flatMap(({ id, name, hosts, theme }) => [
-    id,
-    name,
-    ...hosts,
-    theme.accent,
+  const secrets = tenants.flatMap((tenant) => [
+    tenant.id,
+    tenant.name,
+    ...tenant.hosts,
+    tenant.theme.accent,
+    // The module has those of every tenant (DEC-59).
+    ...demoUsers(tenant).map(({ name }) => name),
   ]);
   expect(secrets.filter((text) => scripts.toLowerCase().includes(text.toLowerCase()))).toEqual([]);
 });

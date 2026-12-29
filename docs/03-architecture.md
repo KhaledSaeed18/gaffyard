@@ -179,7 +179,7 @@ Hosting follows DEC-23. Handlers are plain `Request → Response` functions in o
 
 ## 7. Authentication and authorisation
 
-- `AuthPort` interface (`getSession`, `signIn`, `signOut`, `switchAccount`) with a mock adapter now and a real adapter later; no component knows which is active.
+- `AuthPort` (`signIn`, `signOut`) with a mock adapter now and a real one in M8; no component but the sign-in form knows which is active, and besides `shared/auth` and the hosts of the mock API only the sign-in page imports the mock, for its list of users. The mock session is a cookie with the id of a demo user, and it protects nothing (DEC-59). `switchAccount` comes with the first screen that needs it (DEC-32).
 - Permissions are fine-grained keys in `contracts` (`order.read`, `order.check_out`, `invoice.refund`, …). Roles are named sets of permissions, editable per tenant.
 - Enforcement is layered: `proxy.ts` gates route groups for navigation, `<Can>` and `can()` shape the UI, and the API (mock included) is the authority and returns `403`.
 - Customer accounts have their own roles (owner, manager, crew, accounts payable) scoped to the customer organisation.
@@ -222,7 +222,7 @@ CI on every PR. The locale parts of step 10 arrive with the code they check (doc
 10. End-to-end tests with accessibility checks, in both locales. They include the theme-mode flash test (DEC-20), the test that unknown paths fill no cache (DEC-34), the search for tenant data in the scripts (DEC-36), the check that a `packages/ui` component keeps its styles in a production build (DEC-19) and the two-tab mock store test (DEC-23).
 11. Visual regression (DEC-49): each page and each template of `packages/ui` in the list in `tooling/visual/settings.ts`, compared with a picture in the repository, in light and dark and in both directions. The pages run with step 10, the templates with step 7.
 12. Size budgets for JavaScript, CSS and fonts (`budgets`, DEC-37, DEC-42): for every page of the build, a script adds up, after gzip, what the browser loads first. The home page has a budget for each language. An end-to-end test counts what a browser really loads (DEC-54).
-13. In the job of its own, Lighthouse measures eight pages of the production build three times each, as on a slow phone, and compares the medians with fixed limits (`lighthouse`, DEC-56).
+13. In the job of its own, Lighthouse measures ten pages of the production build three times each, as on a slow phone, and compares the medians with fixed limits (`lighthouse`, DEC-56).
 
 Lint, enforcement and toolchain details are in DEC-24 and DEC-27; what the gates cannot see is in doc 05 section 11. A second workflow runs `pnpm audit --prod` every week and does not block PRs. A preview deployment for each PR needs the owner's Vercel authorisation and is not set up yet (doc 06).
 

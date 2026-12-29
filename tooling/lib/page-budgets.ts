@@ -18,6 +18,19 @@ const workspace: Budget = {
     ar: { js: 441_000, css, font: font.ar },
   },
 };
+// The pages around signing in have a frame without a navigation (DEC-59).
+const signIn: Budget = {
+  byLanguage: {
+    en: { js: 319_000, css, font: font.en },
+    ar: { js: 334_000, css, font: font.ar },
+  },
+};
+const signedOut: Budget = {
+  byLanguage: {
+    en: { js: 309_000, css, font: font.en },
+    ar: { js: 324_000, css, font: font.ar },
+  },
+};
 const unknownInStorefront: Budget = { js: 355_000, css: 58_500, from: 'manifests' };
 const unknownInWorkspace: Budget = { js: 426_000, css: 58_500, from: 'manifests' };
 
@@ -41,6 +54,8 @@ const editLocation: Budget = { js: 633_000, css: 58_500, from: 'manifests' };
 export const budgets: Readonly<Record<string, Budget>> = {
   '/[tenant]/[locale]': storefront,
   '/[tenant]/[locale]/[...path]': unknownInStorefront,
+  '/[tenant]/[locale]/sign-in': signIn,
+  '/[tenant]/[locale]/signed-out': signedOut,
   '/[tenant]/[locale]/account': workspace,
   '/[tenant]/[locale]/account/[...path]': unknownInWorkspace,
   '/[tenant]/[locale]/ops': workspace,
