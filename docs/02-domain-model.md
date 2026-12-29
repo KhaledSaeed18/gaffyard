@@ -209,6 +209,8 @@ As `availability.ts` in `packages/domain` calculates it. Each row is a test. The
 | The same, and it is 1 April, 00:00 | 10 to 12 April | 4 † | The whole time, until the unit has passed |
 | 1 unit, booked until Tue 17:00; a sub-rental covers this booking | All week | 1 | The whole time |
 | 2 units, one of them in quarantine | All week | 1 | The whole time, because of the quarantine |
+| A and B; a customer has A all week, and on Wed 00:00 its mandatory inspection becomes overdue | All week | 1 † | The whole time because of the booking, and from Wed 00:00 on because of the inspection too: two reasons, and one unit less |
+| B; a customer is late with a unit of a supplier, whose sub-rental ended on Wed 10:00 | From Wed 10:00 | 1 | The whole time, and the booking is not a reason: that customer has none of the units of this stock. The same holds for a unit of another location |
 | 1 unit, booked all week; a sub-rental covers a second booking on Tue and Wed, whose buffers are 1 hour before and 4 after | All week | −1 † | In those buffers, if the sub-rental lasts only as long as the rental. It is 0 if it lasts as long as the rental with its buffers |
 | No unit; a sub-rental until Tue 17:00 | All week | 0 | From Tue 17:00 |
 | No unit | All week | 0 | The whole time, for no other reason |
@@ -227,7 +229,7 @@ The number counts units and not certain ones. How many units one rental can keep
 | 2 units of a supplier without a name, all week | All week | 2 | 2 | None that has a name |
 | A and B; A is in quarantine and in repair, both until further notice | All week | 1 | 1 | B. Two reasons, and still one unit less |
 | A and B; A is in repair and allocated to a booking for all week | All week | 0 | 0 | B, and the booking needs it in the place of A † |
-| A and B; a customer has A from 00:00 to 10:00, and at 05:00 its mandatory inspection becomes overdue | 06:00 to 09:00 | 1 | 1 | B. The customer has A already, so the booking needs no other |
+| A and B; a customer has A from 00:00 to 10:00, and at 05:00 its mandatory inspection becomes overdue | 06:00 to 09:00 | 1 | 1 | B. The customer has A already, so the booking needs no other † |
 | A and B; a customer has A from 00:00 to 10:00, brings it back broken at 03:00 and needs another | 04:00 to 09:00 | 0 | 0 | B, and the customer needs it. The order no longer names A as handed over |
 | A and B; a customer brought A back damaged at the end of the rental, on Wed 10:00, and it is in quarantine. The buffer of the booking runs until 14:00 | From Wed 10:00 | 1 | 1 | B. The order still names A as handed over, so its buffer does not take B † |
 
@@ -258,7 +260,7 @@ A unit of a supplier that moves to a second location is a sub-rental there too. 
 - A line of which some units are back is split.
 - A quarantine and a repair are passed without an end. A unit that is cleared is left out.
 - Assets that a customer has got are named as handed over, also when they are back at the end of the rental. The order needs no other in their place, so one that is not for rent any more is missing once. If an asset is not named, the code takes two units away: too few are offered, never too many.
-- An asset that came back and has to be replaced is no longer named as handed over. Neither is one that has gone out again with another order: two orders that have the same asset at once are refused, where both touch the period asked about.
+- An asset that came back and has to be replaced is no longer named as handed over. Neither is one that has gone out again, with another order or in another line of the same one, for example when a unit that came back early goes out as the replacement. Two orders or lines that have the same asset at once are refused, where both touch the period asked about.
 - A transfer has no end either. The way back is another transfer. Two transfers of one asset at the same instant are refused.
 - A return that is late has the end that is expected now.
 - Units without a name are passed for one reason at a time. One that a customer has, or that came back damaged, is not passed as overdue or in quarantine while its order still counts it. Units that a transfer has brought or taken are either in the stock or in the window of the transfer, and the sub-rental of one that leaves early ends then. For assets with a name, the code sees to both.
