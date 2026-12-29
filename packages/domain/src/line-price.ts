@@ -7,34 +7,13 @@ import {
   oneDayRate,
 } from './billing-factor.ts';
 import { addMoney, minorUnits, multiplyMoney, roundingMode } from './money.ts';
+import { PriceError, type PricePlace, priceErrorCode } from './price-error.ts';
 import type { RentalPeriod } from './rental-period.ts';
 
 /*
  * What a line costs before discounts and tax (doc 02, section 5, rules 7 and 12). Rented gear costs a day
  * rate for each day that the billing factor counts, all else a plain price.
  */
-
-export const priceErrorCode = {
-  invalidQuantity: 'invalid_quantity',
-  negativePrice: 'negative_price',
-  emptyKit: 'empty_kit',
-  invalidPercentage: 'invalid_percentage',
-  negativeDiscount: 'negative_discount',
-  discountAbovePrice: 'discount_above_price',
-} as const;
-
-type PriceErrorCode = (typeof priceErrorCode)[keyof typeof priceErrorCode];
-
-/** Thrown when a line or a discount has no price. Callers branch on `code` (rule D8). */
-export class PriceError extends Error {
-  override readonly name = 'PriceError';
-  readonly code: PriceErrorCode;
-
-  constructor(code: PriceErrorCode, message: string) {
-    super(message);
-    this.code = code;
-  }
-}
 
 export const lineKind = {
   rental: 'rental',
@@ -47,8 +26,24 @@ export const lineKind = {
 export type LineKind = (typeof lineKind)[keyof typeof lineKind];
 
 /** Rented gear, of own stock or of another house. */
-export function isRentalLine(kind: LineKind): boolean {
-  return kind === lineKind.rental || kind === lineKind.subRental;
+export function isRentalLine(kind: LineKind, place: PricePlace | null = null): boolean {
+  switch (kind) {
+    case lineKind.rental:
+    case lineKind.subRental:
+      return true;
+    case lineKind.sale:
+    case lineKind.service:
+    case lineKind.fee:
+      return false;
+    default:
+      // The type lets none through, but data that comes from elsewhere can have one. As no rental, it would
+      // get no order discount and escape the ceiling.
+      throw new PriceError(
+        priceErrorCode.unknownLineKind,
+        `There is no kind of line called ${kind satisfies never}`,
+        place,
+      );
+  }
 }
 
 export const gearKind = {
@@ -88,6 +83,8 @@ export interface RentalRules {
 interface RentalPart {
   /** On the whole line, so those of one kit times the number of kits. */
   readonly units: number;
+  /** For one unit. A late day costs this again for each unit. */
+  readonly dayRate: Money;
   readonly billing: BillingFactor;
   readonly price: Money;
 }
@@ -107,16 +104,24 @@ export function rentalPrice(
 ): RentalPrice {
   refuseQuantity(quantity);
   const parts = componentsOf(gear).map((component): RentalPart => {
+    const { dayRate } = component;
     refuseQuantity(component.quantity);
-    refuseNegativePrice(component.dayRate);
+    refuseNegativePrice(dayRate);
     const rules = { ...dayRules, factors: component.factors ?? standardFactors };
     const billing = billingFactor(period, rules, timeZone);
     const units = component.quantity * quantity;
     const days = { numerator: billing.factor * units, denominator: oneDayRate };
+    if (!Number.isSafeInteger(days.numerator)) {
+      throw new PriceError(
+        priceErrorCode.quantityTooLarge,
+        `${units} units are too many to calculate their price exactly`,
+      );
+    }
     return {
       units,
+      dayRate,
       billing,
-      price: multiplyMoney(component.dayRate, days, roundingMode.halfEven),
+      price: multiplyMoney(dayRate, days, roundingMode.halfEven),
     };
   });
   const [first, ...others] = parts;
@@ -143,6 +148,12 @@ function componentsOf(gear: RentedGear): readonly KitComponent[] {
       return [{ dayRate: gear.dayRate, factors: null, quantity: 1 }];
     case gearKind.kitOfComponents:
       return gear.components;
+    default:
+      gear satisfies never;
+      throw new PriceError(
+        priceErrorCode.unknownGearKind,
+        'Rented gear is a model, a kit with a day rate or a kit of components',
+      );
   }
 }
 
@@ -155,11 +166,20 @@ function refuseQuantity(quantity: number): void {
   }
 }
 
-export function refuseNegativePrice(price: Money): void {
+export function refuseNegativePrice(price: Money, place: PricePlace | null = null): void {
+  refuseMissingAmount(price, place);
   if (minorUnits(price) < 0n) {
     throw new PriceError(
       priceErrorCode.negativePrice,
       `A price is not below zero, got ${price.amount} minor units of ${price.currency}`,
+      place,
     );
+  }
+}
+
+/** The type lets none through, but data that comes from elsewhere can lack one. */
+export function refuseMissingAmount(money: Money, place: PricePlace | null): void {
+  if (!money) {
+    throw new PriceError(priceErrorCode.missingAmount, 'An amount of money is missing', place);
   }
 }

@@ -18,6 +18,7 @@ import {
   type RentedGear,
   rentalPrice,
 } from './line-price.ts';
+import { fullPercentage, type Percentage } from './percentage.ts';
 
 /*
  * The slow calculation adds up fractions, unit by unit and day by day, and rounds only where doc 02 says
@@ -64,14 +65,15 @@ const sum = (parts: readonly Fraction[]) => parts.reduce(plus, whole(0));
 /** The largest whole number that is not above a fraction from zero on. */
 const floor = ({ top, bottom }: Fraction) => Number(top / bottom);
 
-/** The nearest whole number, and of two the even one. */
-function nearest(value: Fraction): number {
+/** The nearest whole number, and of two the even one, or for tax the higher one. */
+function nearest(value: Fraction, ofTwo: 'even' | 'higher' = 'even'): number {
   const below = floor(value);
   const [toBelow, toAbove] = [minus(value, whole(below)), minus(whole(below + 1), value)];
   if (isLess(toBelow, toAbove)) {
     return below;
   }
-  return isLess(toAbove, toBelow) || below % 2 === 1 ? below + 1 : below;
+  const isUp = isLess(toAbove, toBelow) || ofTwo === 'higher' || below % 2 === 1;
+  return isUp ? below + 1 : below;
 }
 
 const standard: FactorTable = [100, 175, 250, 300, 325, 350, 350];
@@ -108,8 +110,11 @@ function slowRental(rate: number, factors: FactorTable, units: number, days: num
   return nearest(sum(costs));
 }
 
-/** Rates of a few cents show the rounding, and others are like real ones. */
-const someRate = (next: Next) => next(next(2) === 0 ? 40 : 80_000);
+/** Rates of a few cents show the rounding, others are like real ones, and some are too large for floats. */
+function someRate(next: Next): number {
+  const size = next(5);
+  return size === 0 ? 100_000_000_000 + next(2_000_000_000) * 450 : next(size < 3 ? 40 : 80_000);
+}
 
 interface RentalCase {
   readonly gear: RentedGear;
@@ -149,17 +154,19 @@ function priceOf(gear: RentedGear, units: number, days: number) {
   return rentalPrice(gear, units, { start, end: start + days * dayLength }, house);
 }
 
+const share = (hundredthsOfPercent: number): Percentage => ({ hundredthsOfPercent });
 const percentages = [0, 1, 250, 500, 750, 1_000, 1_250, 2_000, 3_333, 5_000, 9_999, 10_000];
 
 const somePercentage = (next: Next): Discount => ({
   kind: discountKind.percentage,
-  percentage: percentages[next(percentages.length)] ?? 0,
+  percentage: share(percentages[next(percentages.length)] ?? 0),
 });
 
-const someAmount = (next: Next, limit: number): Discount => ({
-  kind: discountKind.amount,
-  amount: usd(next(limit + 1)),
-});
+const off = (amount: number): Discount => ({ kind: discountKind.amount, amount: usd(amount) });
+
+/** Now and then all that there is. */
+const someAmount = (next: Next, limit: number): Discount =>
+  off(next(5) === 0 ? limit : Math.floor(limit / (1 + next(4))) - next(1 + Math.floor(limit / 5)));
 
 /** None, a percentage, or an amount that is not above the limit. */
 function someDiscount(next: Next, limit: number): Discount | null {
@@ -177,7 +184,7 @@ function slowDiscount(price: Fraction, discount: Discount | null): Fraction {
   }
   return discount.kind === discountKind.amount
     ? whole(discount.amount.amount)
-    : times(price, { top: BigInt(discount.percentage), bottom: 10_000n });
+    : times(price, { top: BigInt(discount.percentage.hundredthsOfPercent), bottom: 10_000n });
 }
 
 const kinds = Object.values(lineKind);
@@ -190,12 +197,19 @@ function slowLeft({ price, discount }: DiscountableLine): number {
 const slowBase = (lines: readonly DiscountableLine[]) =>
   floor(sum(lines.filter(isRented).map((line) => whole(slowLeft(line)))));
 
-/** Prices are often the same few cents, so that lines are equal and units are left over. */
+/** Prices are often the same few cents, so that lines are equal and units are left over. Some are huge. */
+function somePrice(next: Next): number {
+  const size = next(9);
+  return size === 0 ? 450_000_000_000_000 - next(2_000_000_000) : next(size < 5 ? 12 : 200_000);
+}
+
 function someOrder(next: Next): DiscountableOrder {
+  // In a third of the orders, all prices are small multiples of one, so that lines lose the same part of a unit.
+  const isEven = next(3) === 0;
   const lines = Array.from({ length: next(7) }, (): DiscountableLine => {
-    const price = next(next(2) === 0 ? 12 : 200_000);
+    const price = isEven ? 500 * (1 + next(4)) : somePrice(next);
     const kind = next(3) === 0 ? (kinds[next(kinds.length)] ?? 'rental') : 'rental';
-    return { kind, price: usd(price), discount: someDiscount(next, price) };
+    return { kind, price: usd(price), discount: isEven ? null : someDiscount(next, price) };
   });
   return { currency: 'USD', lines, discount: someDiscount(next, slowBase(lines)) };
 }
@@ -205,7 +219,10 @@ function orders(count: number, seed: number): DiscountableOrder[] {
   return Array.from({ length: count }, () => someOrder(next));
 }
 
-/** One unit after the other goes to the line whose share is the furthest below its exact one. */
+/**
+ * One unit after the other goes to the line whose share is the furthest below its exact one, and of equal
+ * ones to the line with the most left.
+ */
 function slowShares(discount: number, bases: readonly number[]) {
   const base = floor(sum(bases.map(whole)));
   const exact = bases.map((each) =>
@@ -216,7 +233,10 @@ function slowShares(discount: number, bases: readonly number[]) {
   while (floor(sum(shares.map(whole))) < discount) {
     const missing = exact.map((each, index) => minus(each, whole(shares[index] ?? 0)));
     const most = missing.reduce((a, b) => (isLess(a, b) ? b : a));
-    const first = missing.indexOf(most);
+    const largest = Math.max(...bases.filter((_, index) => !isLess(missing[index] ?? most, most)));
+    const first = missing.findIndex(
+      (each, index) => !isLess(each, most) && bases[index] === largest,
+    );
     shares[first] = (shares[first] ?? 0) + 1;
   }
   return { shares, leftOver };
@@ -259,43 +279,103 @@ describe('the price of generated rentals', () => {
   });
 
   /*
-   * Units of one model on two lines in place of one. Rounding moves an amount by half a unit at most.
+   * Units on two lines in place of one. Rounding moves an amount by half a unit at most. k is the number of
+   * components that are priced by themselves: 1 for a model and for a kit with a rate of its own.
    *
-   * - The price of one line is rounded once, and those of two lines twice: together 3 halves at most, and a
-   *   whole number of units, so 1.
+   * - The price of a component is rounded once for one line, and twice for two lines: together 3 halves at
+   *   most, and a whole number of units, so 1. For all components, that is k.
    * - With a percentage p off each line, what is left of a price P is P × (1 − p), again rounded once or
-   *   twice: 1 × (1 − p) + 3 halves at most, which is 2 in whole units.
-   * - An order discount as a percentage q leaves D × (1 − q) of that difference D, and both totals are
-   *   rounded once: 2 halves more. For q above zero that is less than D + 1, so it adds nothing to D.
+   *   twice: k × (1 − p) + 3 halves at most, which for p above zero is k + 1 in whole units.
+   * - With an amount off the line that is divided over the two lines, the same is taken from both: k. If
+   *   the two lines cost less than the one, they can refuse an amount that the one accepts, by k at most.
+   * - An order discount as a percentage q leaves D × (1 − q) of that difference D, and both order discounts
+   *   are rounded once: 2 halves more. For q above zero that is less than D + 1, so it adds nothing to D.
    */
-  it.each([
-    ['1 without a line discount', 43, false, 1],
-    ['1 without a line discount', 73, false, 1],
-    ['1 without a line discount', 79, false, 1],
-    ['2 with a percentage off each line', 43, true, 2],
-    ['2 with a percentage off each line', 73, true, 2],
-    ['2 with a percentage off each line', 79, true, 2],
-  ])(
-    'changes by no more when units are put on two lines than %s, for 500 from %i',
-    (_name, seed, hasDiscount, limit) => {
+  const splits = [1, 2, 3, 4].flatMap((parts) => [
+    { parts, off: 'nothing', limit: parts },
+    { parts, off: 'a percentage', limit: parts + 1 },
+    { parts, off: 'an amount', limit: parts },
+  ]);
+  it.each(splits.flatMap((split) => [43, 73].map((seed) => ({ ...split, seed }))))(
+    'changes by $limit at most on two lines, for $parts components and $off off, 250 from $seed',
+    ({ parts, off: kind, limit, seed }) => {
       const next = generator(seed);
       let most = 0;
-      for (let index = 0; index < 500; index += 1) {
-        const factors = someFactors(next);
-        const gear: RentedGear = { kind: gearKind.model, dayRate: usd(someRate(next)), factors };
+      for (let index = 0; index < 250; index += 1) {
+        // In half of the cases all components are the same, so that they are rounded in the same direction.
+        const factors: FactorTable = [150, 250, 350, 450, 550, 650, 750];
+        const same = { dayRate: usd(next(40)), factors, quantity: 1 };
+        const isSame = next(2) === 0;
+        const components = Array.from({ length: parts }, () =>
+          isSame
+            ? same
+            : { dayRate: usd(someRate(next)), factors: someFactors(next), quantity: 1 + next(2) },
+        );
+        const gear: RentedGear = { kind: gearKind.kitOfComponents, components };
         const [a, b, days] = [1 + next(5), 1 + next(5), 1 + next(6)];
-        const discount = hasDiscount ? somePercentage(next) : null;
+        const prices = [a, b, a + b].map((units) => priceOf(gear, units, days).price.amount);
+        const [ofA = 0, ofB = 0, ofBoth = 0] = prices;
+        const percentage = kind === 'a percentage' ? somePercentage(next) : null;
+        const amount = kind === 'an amount' ? Math.max(0, ofBoth - next(1 + next(ofBoth + 1))) : 0;
+        if (amount > ofA + ofB) {
+          // No division of it is accepted.
+          expect(amount - ofA - ofB).toBeLessThanOrEqual(limit);
+          continue;
+        }
+        const onA = Math.min(amount, ofA);
         const ofOrder = next(2) === 0 ? null : somePercentage(next);
-        const totalOf = (quantities: number[]) => {
-          const lines = quantities.map((units) => {
-            return { kind: lineKind.rental, price: priceOf(gear, units, days).price, discount };
-          });
+        const totalOf = (split: [price: number, amount: number][]) => {
+          const lines = split.map(([price, part]) => ({
+            kind: lineKind.rental,
+            price: usd(price),
+            discount: kind === 'an amount' ? off(part) : percentage,
+          }));
           return discountOrder({ currency: 'USD', lines, discount: ofOrder }).total.amount;
         };
-        most = Math.max(most, Math.abs(totalOf([a + b]) - totalOf([a, b])));
+        const twoLines = totalOf([
+          [ofA, onA],
+          [ofB, amount - onA],
+        ]);
+        most = Math.max(most, Math.abs(totalOf([[ofBoth, amount]]) - twoLines));
       }
-      // Not only below the limit: it is reached.
-      expect(most).toBe(limit);
+      expect(most).toBeLessThanOrEqual(limit);
+      // The cases come near it, and the tests below reach it.
+      expect(most).toBeGreaterThanOrEqual(parts);
+    },
+  );
+});
+
+describe('units on two lines in place of one', () => {
+  // The components of each kit are all the same, for one day at the factor 1.5.
+  it.each([
+    [1, 5, 500],
+    [2, 1, 1_000],
+    [3, 1, 750],
+    [4, 1, 500],
+  ])(
+    'can change by all of that: %i components at %i, with %i hundredths of a percent off',
+    (parts, rate, hundredths) => {
+      const factors: FactorTable = [150, 150, 150, 150, 150, 150, 150];
+      const components = Array.from({ length: parts }, () => ({
+        dayRate: usd(rate),
+        factors,
+        quantity: 1,
+      }));
+      const gear: RentedGear = { kind: gearKind.kitOfComponents, components };
+      const discount: Discount = {
+        kind: discountKind.percentage,
+        percentage: share(hundredths),
+      };
+      const [one, two] = [1, 2].map((units) => {
+        const line = { kind: lineKind.rental, price: priceOf(gear, units, 1).price };
+        const totalOf = (ofLine: Discount | null) => {
+          const lines = Array.from({ length: 2 / units }, () => ({ ...line, discount: ofLine }));
+          return discountOrder({ currency: 'USD', lines, discount: null }).total.amount;
+        };
+        return { full: totalOf(null), less: totalOf(discount) };
+      });
+      expect((one?.full ?? 0) - (two?.full ?? 0)).toBe(parts);
+      expect((one?.less ?? 0) - (two?.less ?? 0)).toBe(parts + 1);
     },
   );
 });
@@ -309,18 +389,20 @@ describe('the discounts of generated orders', () => {
       const bases = order.lines.map((line, index) => (isRented(line) ? (lefts[index] ?? 0) : 0));
       const discount = nearest(slowDiscount(whole(slowBase(order.lines)), order.discount));
       const { shares, leftOver } = slowShares(discount, bases);
-      const expected = order.lines.map(({ price }, index) => {
-        const [left = 0, share = 0] = [lefts[index], shares[index]];
+      const expected = order.lines.map(({ kind, price }, index) => {
+        const [left = 0, part = 0] = [lefts[index], shares[index]];
         return {
+          kind,
           price,
           lineDiscount: usd(price.amount - left),
-          orderDiscount: usd(share),
-          remaining: usd(left - share),
+          orderDiscountShare: usd(part),
+          remaining: usd(left - part),
         };
       });
       expect(result, label(order)).toEqual({
         lines: expected,
         orderDiscount: usd(discount),
+        rentalTotal: usd(slowBase(order.lines) - discount),
         total: usd(floor(sum(expected.map(({ remaining }) => whole(remaining.amount))))),
       });
       withLeftOver += leftOver > 0 ? 1 : 0;
@@ -329,40 +411,99 @@ describe('the discounts of generated orders', () => {
     expect(withLeftOver).toBeGreaterThan(100);
   });
 
-  it.each(seeds)('are above a ceiling when their exact sum is, for 500 orders from %i', (seed) => {
+  it.each(seeds)('are above a ceiling as doc 02 says, for 500 orders from %i', (seed) => {
     const next = generator(seed + 100);
-    const count = { above: 0, at: 0, below: 0 };
-    for (const order of orders(500, seed)) {
-      const rentals = order.lines.filter(isRented);
+    const count = { above: 0, onlyShown: 0, onlyExact: 0, within: 0 };
+    for (const some of orders(500, seed)) {
+      const ceiling = percentages[next(percentages.length)] ?? 0;
+      const steered = next(3);
+      // In a third of the orders, each line has the percentage of the ceiling, and in another a part of it.
+      const ofLine = share(steered === 0 ? ceiling : Math.floor(ceiling / 3));
+      const same: Discount = { kind: discountKind.percentage, percentage: ofLine };
+      const lines =
+        steered < 2 ? some.lines.map((line) => ({ ...line, discount: same })) : some.lines;
+      const rentals = lines.filter(isRented);
       const price = sum(rentals.map((line) => whole(line.price.amount)));
+      const limit = times(price, { top: BigInt(ceiling), bottom: 10_000n });
+      const base = slowBase(lines);
+      const shownOfLines = floor(price) - base;
+      // In the second third, the document shows as much as the ceiling allows, or a unit more.
+      const most = floor(limit) - shownOfLines + next(2);
+      const reaching = steered === 1 && most >= 0 && most <= base ? off(most) : null;
+      const order = { ...some, lines, discount: steered < 2 ? reaching : some.discount };
+      const shown = shownOfLines + nearest(slowDiscount(whole(base), order.discount));
       const ofLines = sum(
         rentals.map((line) => slowDiscount(whole(line.price.amount), line.discount)),
       );
-      const all = plus(ofLines, slowDiscount(minus(price, ofLines), order.discount));
-      const ceiling = percentages[next(percentages.length)] ?? 0;
-      const limit = times(price, { top: BigInt(ceiling), bottom: 10_000n });
-      expect(isAboveCeiling(order, ceiling), label({ order, ceiling })).toBe(isLess(limit, all));
-      const isAt = !(isLess(limit, all) || isLess(all, limit));
-      count[isAt ? 'at' : isLess(limit, all) ? 'above' : 'below'] += 1;
+      const exact = plus(ofLines, slowDiscount(minus(price, ofLines), order.discount));
+      const [isShown, isExact] = [isLess(limit, whole(shown)), isLess(limit, exact)];
+      expect(isAboveCeiling(order, share(ceiling)), label({ order, ceiling })).toBe(
+        isShown && isExact,
+      );
+      if (isShown) {
+        count[isExact ? 'above' : 'onlyShown'] += 1;
+      } else {
+        count[isExact ? 'onlyExact' : 'within'] += 1;
+      }
     }
     for (const cases of Object.values(count)) {
-      expect(cases).toBeGreaterThan(20);
+      expect(cases, label(count)).toBeGreaterThan(10);
     }
+  });
+
+  it('are never above a ceiling of 100 %, whatever is accepted', () => {
+    let free = 0;
+    for (const order of orders(1_000, 83)) {
+      expect(isAboveCeiling(order, fullPercentage), label(order)).toBe(false);
+      const all = { ...order, discount: off(slowBase(order.lines)) };
+      expect(isAboveCeiling(all, fullPercentage), label(all)).toBe(false);
+      free += slowBase(order.lines) > 0 ? 1 : 0;
+    }
+    expect(free).toBeGreaterThan(500);
+  });
+
+  /*
+   * p off a line and q off what is left are 1 − (1 − p) × (1 − q) = p + q − p × q before rounding, so no more
+   * than p + q. What the document shows can be more.
+   */
+  it('are not above a ceiling when their percentages add up to it', () => {
+    const next = generator(89);
+    let shownAbove = 0;
+    for (const { lines: some } of orders(1_000, 97)) {
+      const [ofLines, ofOrder] = [next(5_001), next(2) === 0 ? 0 : next(5_001)];
+      const lines = some.map((line) => ({
+        ...line,
+        discount: { kind: discountKind.percentage, percentage: share(ofLines) },
+      }));
+      const discount: Discount = { kind: discountKind.percentage, percentage: share(ofOrder) };
+      const order: DiscountableOrder = { currency: 'USD', lines, discount };
+      expect(isAboveCeiling(order, share(ofLines + ofOrder)), label(order)).toBe(false);
+      const price = sum(lines.filter(isRented).map((line) => whole(line.price.amount)));
+      const base = slowBase(lines);
+      const shown = floor(price) - base + nearest(slowDiscount(whole(base), discount));
+      const limit = times(price, { top: BigInt(ofLines + ofOrder), bottom: 10_000n });
+      shownAbove += isLess(limit, whole(shown)) ? 1 : 0;
+    }
+    expect(shownAbove).toBeGreaterThan(50);
   });
 
   it('add up to the minor unit, and no line goes below zero', () => {
     for (const order of orders(1_000, 47)) {
-      const { lines, orderDiscount, total } = discountOrder(order);
+      const { lines, orderDiscount, rentalTotal, total } = discountOrder(order);
       const add = (amounts: Money[]) => amounts.reduce((all, { amount }) => all + amount, 0);
       const sums = {
         prices: add(lines.map(({ price }) => price)),
         lineDiscounts: add(lines.map(({ lineDiscount }) => lineDiscount)),
-        shares: add(lines.map((line) => line.orderDiscount)),
+        shares: add(lines.map((line) => line.orderDiscountShare)),
       };
+      const rentals = lines.filter((_, index) =>
+        order.lines.slice(index, index + 1).some(isRented),
+      );
+      expect(add(rentals.map(({ remaining }) => remaining))).toBe(rentalTotal.amount);
       expect(sums.shares, label(order)).toBe(orderDiscount.amount);
       expect(total.amount, label(order)).toBe(sums.prices - sums.lineDiscounts - sums.shares);
-      for (const { lineDiscount, orderDiscount: share, remaining } of lines) {
-        const least = Math.min(lineDiscount.amount, share.amount, remaining.amount);
+      for (const { lineDiscount, orderDiscountShare, remaining } of lines) {
+        const least = Math.min(lineDiscount.amount, orderDiscountShare.amount, remaining.amount);
         expect(least, label(order)).toBeGreaterThanOrEqual(0);
       }
     }
@@ -370,10 +511,11 @@ describe('the discounts of generated orders', () => {
 
   it('never raise a total when they are higher', () => {
     const next = generator(53);
+    const higher = (than: number) => share(Math.min(10_000, than + 1 + next(400)));
     const more = (discount: Discount | null): Discount | null =>
       discount?.kind === discountKind.percentage
-        ? { ...discount, percentage: Math.min(10_000, discount.percentage + 1 + next(400)) }
-        : { kind: discountKind.percentage, percentage: 1 + next(400) };
+        ? { ...discount, percentage: higher(discount.percentage.hundredthsOfPercent) }
+        : { kind: discountKind.percentage, percentage: higher(0) };
     for (const order of orders(1_000, 59)) {
       const without = discountOrder({ ...order, discount: null }).total.amount;
       expect(discountOrder(order).total.amount, label(order)).toBeLessThanOrEqual(without);
@@ -399,10 +541,7 @@ describe('the discounts of generated orders', () => {
   });
 
   it('of zero are the same as none', () => {
-    const zeros: Discount[] = [
-      { kind: discountKind.percentage, percentage: 0 },
-      { kind: discountKind.amount, amount: usd(0) },
-    ];
+    const zeros: Discount[] = [{ kind: discountKind.percentage, percentage: share(0) }, off(0)];
     for (const order of orders(400, 61)) {
       const lines = order.lines.map((line) => ({ ...line, discount: null }));
       const none = discountOrder({ ...order, lines, discount: null });
@@ -414,32 +553,63 @@ describe('the discounts of generated orders', () => {
     }
   });
 
-  it('give the same total in another order of the lines, and move single units between ties', () => {
-    let moved = 0;
-    for (const order of orders(1_000, 67)) {
-      const before = discountOrder(order);
-      const after = discountOrder({ ...order, lines: order.lines.toReversed() });
-      expect([after.total, after.orderDiscount]).toEqual([before.total, before.orderDiscount]);
-      const bases = order.lines.map((line) => (isRented(line) ? slowLeft(line) : 0));
-      const base = BigInt(slowBase(order.lines));
-      // What rounding down takes from the share of a line. A unit moves only where another line loses the same.
-      const lost = bases.map((each) =>
-        base === 0n ? 0n : (BigInt(before.orderDiscount.amount) * BigInt(each)) % base,
-      );
-      const shareOf = ({ lines }: DiscountedOrder, index: number) =>
-        lines[index]?.orderDiscount.amount ?? Number.NaN;
-      for (const [index, line] of before.lines.entries()) {
-        const other = after.lines.at(-1 - index);
-        expect([other?.price, other?.lineDiscount]).toEqual([line.price, line.lineDiscount]);
-        const change = Math.abs(shareOf(before, index) - (other?.orderDiscount.amount ?? 0));
-        const isTie = lost.filter((each) => each === lost[index]).length > 1;
-        expect(change, label(order)).toBeLessThanOrEqual(isTie ? 1 : 0);
-        moved += change;
+  /*
+   * A unit that is left over goes by the part that a line lost, then by what is left of the line. So lines
+   * that change places for it have the same left, and one unit moves from one to the other: the amounts
+   * that remain are the same ones, and so is the tax on them at one rate.
+   */
+  it.each([67, 101])(
+    'give the same totals and the same tax in another order of the lines, for 500 from %i',
+    (seed) => {
+      const next = generator(seed);
+      const taxOf = ({ lines }: DiscountedOrder, rate: number) =>
+        lines.map(({ remaining }) =>
+          nearest(times(whole(remaining.amount), { top: BigInt(rate), bottom: 10_000n }), 'higher'),
+        );
+      const count = { moved: 0, sameLossOfUnequal: 0 };
+      for (const order of orders(500, seed)) {
+        const before = discountOrder(order);
+        // The lines from one of them on, and then those before it, each part backwards or not.
+        const places = order.lines.map((_, index) => index);
+        const from = next(order.lines.length + 1);
+        const parts = [places.slice(from), places.slice(0, from)];
+        const shuffled = parts.flatMap((part) => (next(2) === 0 ? part : part.toReversed()));
+        const lines = shuffled.flatMap((place) => order.lines.slice(place, place + 1));
+        const after = discountOrder({ ...order, lines });
+        for (const total of ['total', 'orderDiscount', 'rentalTotal'] as const) {
+          expect(after[total], label(order)).toEqual(before[total]);
+        }
+        for (const rate of [500, 1_025]) {
+          const [taxAfter, taxBefore] = [taxOf(after, rate), taxOf(before, rate)];
+          expect(sum(taxAfter.map(whole)), label({ order, shuffled })).toEqual(
+            sum(taxBefore.map(whole)),
+          );
+        }
+        const lefts = order.lines.map((line) => (isRented(line) ? slowLeft(line) : 0));
+        const base = BigInt(slowBase(order.lines));
+        const lost = lefts.map((left) =>
+          base === 0n ? 0n : (BigInt(before.orderDiscount.amount) * BigInt(left)) % base,
+        );
+        for (const [index, place] of shuffled.entries()) {
+          const [one, other] = [before.lines[place], after.lines[index]];
+          expect([other?.price, other?.lineDiscount]).toEqual([one?.price, one?.lineDiscount]);
+          const change = Math.abs(
+            (one?.orderDiscountShare.amount ?? 0) - (other?.orderDiscountShare.amount ?? 0),
+          );
+          const twins = lefts.filter((left) => left === lefts[place]).length;
+          expect(change, label(order)).toBeLessThanOrEqual(twins > 1 ? 1 : 0);
+          count.moved += change;
+          count.sameLossOfUnequal += lost.some(
+            (each, at) => each > 0n && each === lost[place] && lefts[at] !== lefts[place],
+          )
+            ? 1
+            : 0;
+        }
       }
-    }
-    // It does happen, which is why the lines are taken as they stand on the document.
-    expect(moved).toBeGreaterThan(10);
-  });
+      // Both happen. By the first, equal lines with different rates of tax can still change the tax.
+      expect(Math.min(...Object.values(count)), label(count)).toBeGreaterThan(5);
+    },
+  );
 
   it('of an order never fall for more units of the last line', () => {
     for (const order of orders(400, 71)) {

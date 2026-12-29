@@ -4,15 +4,15 @@ import { type DayRules, dayRule, type FactorTable } from './billing-factor.ts';
 import {
   gearKind,
   isRentalLine,
+  type LineKind,
   lineKind,
-  PriceError,
   plainPrice,
-  priceErrorCode,
   type RentalRules,
   type RentedGear,
   rentalPrice,
 } from './line-price.ts';
 import { MoneyError, moneyErrorCode } from './money.ts';
+import { PriceError, priceErrorCode } from './price-error.ts';
 import { instantOf, minuteOf } from './zoned-time.ts';
 
 const threeDayWeek: FactorTable = [100, 200, 300, 300, 300, 300, 300];
@@ -161,6 +161,22 @@ describe('lines before tax (the worked examples of doc 02, section 5)', () => {
       usd(10_006),
     ],
     [
+      'A kit for a weekend, each part at its lower price',
+      dearWeekend,
+      {
+        kind: gearKind.kitOfComponents,
+        components: [
+          // 1.2 by its table, which is less than the weekend.
+          { dayRate: usd(10_000), factors: [100, 110, 120, 130, 130, 130, 130], quantity: 1 },
+          // 1.5 for the weekend, which is less than the table.
+          { dayRate: usd(10_000), factors: null, quantity: 1 },
+        ],
+      },
+      1,
+      weekend,
+      usd(27_000),
+    ],
+    [
       'Three units whose price ends in half a cent',
       dearWeekend,
       model(usd(3_333)),
@@ -191,8 +207,13 @@ describe('rentalPrice', () => {
     expect(rentalPrice(gear, 3, week, northlight)).toEqual({
       price: usd(540_000 + 192_000),
       parts: [
-        { units: 3, billing, price: usd(540_000) },
-        { units: 6, billing: { ...billing, factor: 400 }, price: usd(192_000) },
+        { units: 3, dayRate: usd(60_000), billing, price: usd(540_000) },
+        {
+          units: 6,
+          dayRate: usd(8_000),
+          billing: { ...billing, factor: 400 },
+          price: usd(192_000),
+        },
       ],
     });
   });
@@ -203,6 +224,13 @@ describe('rentalPrice', () => {
       usd(40_000),
     );
     expect(rentalPrice(model(dayRate), 1, week, northlight).price).toEqual(usd(30_000));
+  });
+
+  it('is exact up to the largest amount that can be stored', () => {
+    // 9,007,199,254,740,989.75. In floating point, it would be 989 at the end.
+    const factors: FactorTable = [175, 175, 175, 175, 175, 175, 175];
+    const gear = model(usd(5_146_971_002_709_137), factors);
+    expect(rentalPrice(gear, 1, week, northlight).price).toEqual(usd(9_007_199_254_740_990));
   });
 
   it('can be free', () => {
@@ -222,7 +250,15 @@ describe('plainPrice', () => {
 
 describe('isRentalLine', () => {
   it('is for own gear and that of another house', () => {
-    expect(Object.values(lineKind).filter(isRentalLine)).toEqual(['rental', 'sub_rental']);
+    expect(Object.values(lineKind).filter((kind) => isRentalLine(kind))).toEqual([
+      'rental',
+      'sub_rental',
+    ]);
+  });
+
+  it('refuses a kind that there is not, and names it', () => {
+    const kind: LineKind = JSON.parse('"subrental"');
+    expect(() => isRentalLine(kind)).toThrow('subrental');
   });
 });
 
@@ -251,7 +287,7 @@ describe('prices that are refused', () => {
 
   it('have an error with a name and a message', () => {
     const error = new PriceError(code.emptyKit, 'why');
-    expect([error.name, error.message]).toEqual(['PriceError', 'why']);
+    expect([error.name, error.message, error.place]).toEqual(['PriceError', 'why', null]);
   });
 
   it.each([0, -1, 1.5, Number.NaN, 2 ** 53])('a quantity of %d', (quantity) => {
@@ -275,6 +311,34 @@ describe('prices that are refused', () => {
     expect(() => plainPrice(usd(-1), 1)).toThrow('got -1 minor units of USD');
   });
 
+  it('more units than can be counted exactly, and not because of a factor', () => {
+    const units = 90_071_992_547_409;
+    // At the factor 1, so for one day.
+    const day = periodOf(northlight, ...rentals.northlight[1]);
+    const price = (gear: RentedGear, quantity: number) => () =>
+      rentalPrice(gear, quantity, day, northlight);
+    expect(price(model(usd(100)), units)().price).toEqual(usd(units * 100));
+    for (const refused of [
+      price(model(usd(100)), units + 1),
+      price(model(usd(0)), 2 ** 52),
+      price(kitOf({ dayRate: usd(1), quantity: 2 ** 52 }), 2 ** 52),
+    ]) {
+      expect(codeOf(refused)).toBe(code.quantityTooLarge);
+      expect(refused).toThrow('units are too many');
+    }
+  });
+
+  it('a kind of gear that there is not, and a missing amount', () => {
+    const unknown: RentedGear = JSON.parse(
+      '{"kind":"kit","dayRate":{"amount":1,"currency":"USD"}}',
+    );
+    const noRate: RentedGear = JSON.parse('{"kind":"model","factors":null}');
+    const nothing: Money = JSON.parse('null');
+    expect(codeOf(() => rentalPrice(unknown, 1, week, northlight))).toBe(code.unknownGearKind);
+    expect(codeOf(() => rentalPrice(noRate, 1, week, northlight))).toBe(code.missingAmount);
+    expect(codeOf(() => plainPrice(nothing, 1))).toBe(code.missingAmount);
+  });
+
   it('a kit without components', () => {
     expect(codeOf(() => rentalPrice(kitOf(), 1, week, northlight))).toBe(code.emptyKit);
   });
@@ -285,7 +349,6 @@ describe('prices that are refused', () => {
       rentalPrice(gear, units, week, northlight);
     expect(codeOf(price(mixed, 1))).toBe(moneyErrorCode.currencyMismatch);
     expect(codeOf(price(model(usd(0.5)), 1))).toBe(moneyErrorCode.amountNotInteger);
-    expect(codeOf(price(model(usd(1)), 2 ** 52))).toBe(moneyErrorCode.invalidFactor);
     expect(codeOf(price(model(usd(2 ** 52)), 1))).toBe(moneyErrorCode.amountOutOfRange);
   });
 });
