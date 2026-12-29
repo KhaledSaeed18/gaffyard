@@ -12,11 +12,6 @@ engineStrict: true
 # pnpm does not add one itself.
 minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
-# All @astryxdesign/* packages move together, and 0.7.35 came out on the day it was adopted.
-minimumReleaseAgeExclude:
-  - '@astryxdesign/cli@0.7.35'
-  - '@astryxdesign/core@0.7.35'
-  - '@astryxdesign/theme-neutral@0.7.35'
 
 # Come with next-intl. Neither install script is needed: the binaries are packages of their own, and the
 # scripts only build or check them.
@@ -25,15 +20,15 @@ allowBuilds:
   '@swc/core': false
 
 catalog:
-  '@astryxdesign/cli': 0.7.35
-  '@astryxdesign/core': 0.7.35
-  '@astryxdesign/theme-butter': 0.7.35
-  '@astryxdesign/theme-chocolate': 0.7.35
-  '@astryxdesign/theme-gothic': 0.7.35
-  '@astryxdesign/theme-matcha': 0.7.35
-  '@astryxdesign/theme-neutral': 0.7.35
-  '@astryxdesign/theme-stone': 0.7.35
-  '@astryxdesign/theme-y2k': 0.7.35
+  '@astryxdesign/cli': 0.7.36
+  '@astryxdesign/core': 0.7.36
+  '@astryxdesign/theme-butter': 0.7.36
+  '@astryxdesign/theme-chocolate': 0.7.36
+  '@astryxdesign/theme-gothic': 0.7.36
+  '@astryxdesign/theme-matcha': 0.7.36
+  '@astryxdesign/theme-neutral': 0.7.36
+  '@astryxdesign/theme-stone': 0.7.36
+  '@astryxdesign/theme-y2k': 0.7.36
   '@babel/core': 7.29.7
   '@biomejs/biome': 2.6.12
   '@playwright/test': 1.65.2

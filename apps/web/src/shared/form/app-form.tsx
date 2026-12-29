@@ -62,8 +62,11 @@ function useEntryError() {
  * Without `hasClear` the input puts the last number back when it is emptied, and with `min` or `max` it
  * changes one that is out of range. A person who presses Save then never sees what was stored. So an empty
  * input is `null`, any number is kept, and the schema says what is wrong. The hint names the limits.
+ * `changeAction` is left out, because the form is the only place that a value goes to.
  */
-function NumberField(props: Omit<NumberInputProps, BoundProps | 'hasClear' | 'min' | 'max'>) {
+function NumberField(
+  props: Omit<NumberInputProps, BoundProps | 'changeAction' | 'hasClear' | 'min' | 'max'>,
+) {
   const field = useFieldContext<number | null>();
   const status = useFieldStatus(field.state.meta.errors);
   const onEntryErrorChange = useEntryError();
