@@ -40,6 +40,9 @@ function factorAt({ rules, zone }: House, pickup: string, giveBack: string) {
   return billingFactor({ start: at(pickup, zone), end: at(giveBack, zone) }, rules, zone);
 }
 
+/** 01:20 on 7 November 2027 in Los Angeles, when the clock shows it for the second time. */
+const secondTwentyPastOne = at('2027-11-07 01:20', losAngeles) + 3_600_000;
+
 type Row = [
   name: string,
   house: House,
@@ -54,6 +57,7 @@ const weekendRows = [
   'A weekend',
   'A weekend, back on Saturday',
   'A weekend and one weekday',
+  'A weekend from Saturday, and one weekday',
   'A weekend and a week',
   'A weekend that costs 1.5 days',
 ];
@@ -108,6 +112,14 @@ describe('days and billing factor (the worked examples of doc 02, section 5)', (
       300,
     ],
     [
+      'A weekend from Saturday, and one weekday',
+      northlight,
+      '2027-01-23 10:00',
+      '2027-01-26 10:00',
+      3,
+      200,
+    ],
+    [
       'The same weekend without a weekend rule',
       sahra,
       '2027-01-22 16:00',
@@ -150,6 +162,16 @@ describe('days and billing factor (the worked examples of doc 02, section 5)', (
       factor,
       isWeekendRate: weekendRows.includes(name),
     });
+  });
+
+  it('Back after a cut-off time that the clock shows twice', () => {
+    const rules = { ...calendarHouse, cutOffMinute: 90 };
+    const start = at('2027-11-05 09:00', losAngeles);
+    const days = { chargeableDays: 3, factor: 300, isWeekendRate: false };
+    expect(billingFactor({ start, end: secondTwentyPastOne }, rules, losAngeles)).toEqual(days);
+    // The first 01:20 is before the first 01:30.
+    const first = secondTwentyPastOne - 3_600_000;
+    expect(chargeableDays({ start, end: first }, rules, losAngeles)).toBe(2);
   });
 });
 
@@ -197,6 +219,26 @@ describe('the cut-off time', () => {
   });
 });
 
+describe('a pickup time that the clock skips', () => {
+  const rules = { ...periodHouse, factors: threeDayWeek };
+  const end = at('2027-03-14 03:15', losAngeles);
+
+  it('makes the period end after the gap, so a later pickup can be one period more', () => {
+    // 02:45 does not exist on that Sunday and becomes 03:45.
+    const start = at('2027-03-13 02:45', losAngeles);
+    expect(chargeableDays({ start, end }, rules, losAngeles)).toBe(1);
+    const later = at('2027-03-13 03:00', losAngeles);
+    expect(chargeableDays({ start: later, end }, rules, losAngeles)).toBe(2);
+  });
+
+  it('changes nothing at a house that counts calendar days', () => {
+    for (const pickup of ['2027-03-13 02:45', '2027-03-13 03:00']) {
+      const period = { start: at(pickup, losAngeles), end };
+      expect(chargeableDays(period, calendarHouse, losAngeles)).toBe(1);
+    }
+  });
+});
+
 describe('the weekend rule', () => {
   const monday = '2027-01-25 10:00';
 
@@ -225,6 +267,13 @@ describe('the weekend rule', () => {
       factor: 800,
       isWeekendRate: false,
     });
+  });
+
+  it('can cost less than one day, and then a pickup on Monday is dearer than one on Sunday', () => {
+    const rules = { ...calendarHouse, weekend: { ...weekend, factor: 50 } };
+    const house = { rules, zone: losAngeles };
+    expect(factorAt(house, '2027-01-24 09:00', '2027-01-25 09:30').factor).toBe(50);
+    expect(factorAt(house, '2027-01-25 09:00', '2027-01-25 09:30').factor).toBe(100);
   });
 
   it('is not used when the table is cheaper', () => {

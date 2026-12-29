@@ -35,10 +35,10 @@ interface Shown {
   readonly minutes: number;
 }
 
-const clocks = new Map(
-  [losAngeles, dubai].map((timeZone) => [
-    timeZone,
-    new Intl.DateTimeFormat('en-GB', {
+/** What the clock shows in each quarter of an hour of the year from February 2027 on. */
+const shown = new Map(
+  [losAngeles, dubai].map((timeZone) => {
+    const clock = new Intl.DateTimeFormat('en-GB', {
       timeZone,
       weekday: 'short',
       year: 'numeric',
@@ -47,17 +47,36 @@ const clocks = new Map(
       hour: '2-digit',
       minute: '2-digit',
       hourCycle: 'h23',
-    }),
-  ]),
+    });
+    const first = Date.parse('2027-02-01T00:00Z');
+    const quarters = Array.from({ length: 4 * 24 * 365 }, (_, index) => first + index * quarter);
+    return [
+      timeZone,
+      new Map(quarters.map((instant) => [instant, read(clock.format(instant))])),
+    ] as const;
+  }),
 );
 
-function shownAt(instant: number, timeZone: string): Shown {
-  // `Fri, 22/01/2027, 16:00`
-  const [weekday = '', day = '', time = ''] = (clocks.get(timeZone)?.format(instant) ?? '').split(
-    ', ',
-  );
+/** Such as `Fri, 22/01/2027, 16:00`. */
+function read(text: string): Shown {
+  const [weekday = '', day = '', time = ''] = text.split(', ');
   const [hours, minutes] = time.split(':');
   return { day, weekday, minutes: Number(hours) * 60 + Number(minutes) };
+}
+
+function shownAt(instant: number, timeZone: string): Shown {
+  const now = shown.get(timeZone)?.get(instant);
+  if (!now) {
+    throw new Error(`${new Date(instant).toISOString()} was not read from the clock`);
+  }
+  return now;
+}
+
+/** How much later than on other days a time comes: by an hour, when the clock goes from 02:00 to 03:00. */
+function delayOf(minutes: number, day: string, timeZone: string): number {
+  const isSkipped =
+    timeZone === losAngeles && day === '14/03/2027' && Math.floor(minutes / 60) === 2;
+  return isSkipped ? 60 : 0;
 }
 
 /** The weekday on which each chargeable day begins. */
@@ -68,10 +87,11 @@ function slowDays({ start, end }: RentalPeriod, rules: BillingRules, timeZone: s
   for (let instant = start; instant < end; instant += quarter) {
     // What is shown just after this quarter has begun, when the gear is still away.
     const now = shownAt(instant, timeZone);
+    const limit = rules.dayRule === dayRule.periodsOf24Hours ? pickup.minutes : rules.cutOffMinute;
+    const isOver = now.minutes >= limit + delayOf(limit, now.day, timeZone);
     const counts =
-      rules.dayRule === dayRule.periodsOf24Hours
-        ? now.minutes >= pickup.minutes
-        : now.minutes >= rules.cutOffMinute || shownAt(end - 1, timeZone).day !== now.day;
+      isOver ||
+      (rules.dayRule === dayRule.calendarDays && shownAt(end - quarter, timeZone).day !== now.day);
     if (counts && !seen.has(now.day)) {
       seen.add(now.day);
       days.push(now.weekday);
@@ -130,25 +150,27 @@ function someRules(next: Next): BillingRules {
   }
   return {
     dayRule: dayRule.calendarDays,
-    cutOffMinute: 7 * 60 + 15 * next(24),
+    cutOffMinute: 15 * next(4 * 24),
     weekend:
-      next(4) === 0 ? null : { fromMinute: 12 * 60 + 15 * next(24), factor: 50 + 25 * next(9) },
+      next(4) === 0 ? null : { fromMinute: 12 * 60 + 15 * next(24), factor: 50 + 25 * next(6) },
     factors,
   };
 }
 
-/**
- * From 05:00 to 22:45 on the clock, in the weeks before, in and after a change of the clocks. Half of them
- * are on a Friday, Saturday or Sunday.
- */
+/** The Sundays on which the clocks change in Los Angeles, at 00:00 there. */
+const changes = [
+  { sunday: Date.parse('2027-03-14T08:00Z'), hour: 2 },
+  { sunday: Date.parse('2027-11-07T07:00Z'), hour: 1 },
+] as const;
+
+/** Two weeks before a change of the clocks to two weeks after it. Half of them are from Friday to Sunday. */
 function somePickup(next: Next, timeZone: string): number {
-  const first = Date.parse(next(2) === 0 ? '2027-02-22T00:00Z' : '2027-10-18T00:00Z');
+  const { sunday } = changes[next(2)] ?? changes[0];
   const isOnWeekend = next(2) === 0;
   for (;;) {
-    const instant = first + quarter * next(4 * 24 * 28);
-    const { weekday, minutes } = shownAt(instant, timeZone);
-    const fits = !isOnWeekend || ['Fri', 'Sat', 'Sun'].includes(weekday);
-    if (fits && minutes >= 5 * 60 && minutes < 23 * 60) {
+    const instant = sunday + quarter * (next(4 * 24 * 28) - 4 * 24 * 14);
+    const { weekday } = shownAt(instant, timeZone);
+    if (!isOnWeekend || ['Fri', 'Sat', 'Sun'].includes(weekday)) {
       return instant;
     }
   }
@@ -174,26 +196,51 @@ function cases(count: number, seed: number): Case[] {
   });
 }
 
+/**
+ * Rentals that end on the Sunday of a change by 06:00. The pickup time and the cut-off time are in the hour
+ * that the clock skips or shows twice.
+ */
+function casesAtChange(count: number, seed: number): Case[] {
+  const next = generator(seed);
+  return Array.from({ length: count }, (_, index) => {
+    const change = changes[index % 2] ?? changes[0];
+    const minutes = change.hour * 60 + 15 * next(4);
+    const some = someRules(next);
+    const rules = 'cutOffMinute' in some ? { ...some, cutOffMinute: minutes } : some;
+    const start = change.sunday - 24 * hour * (1 + next(3)) + minutes * 60_000;
+    const end = change.sunday + quarter * (1 + next(4 * 6));
+    const times = [start, end].map((instant) => new Date(instant).toISOString()).join(' to ');
+    const label = `${index}: ${times} ${JSON.stringify(rules)}`;
+    return { rules, timeZone: losAngeles, start, end, label };
+  });
+}
+
+function expectSlowCount({ rules, timeZone, label, ...period }: Case): boolean {
+  const { chargeableDays: days, factor, isWeekendRate } = billingFactor(period, rules, timeZone);
+  expect(days, label).toBe(slowDays(period, rules, timeZone).length);
+  expect(factor, label).toBe(slowFactor(period, rules, timeZone));
+  expect(isWeekendRate, label).toBe(factor < slowSum(days, rules.factors));
+  return isWeekendRate;
+}
+
 describe('the billing factor of generated rentals', () => {
   it('is that of a slow count, for 1,000 rentals, the same on every run', () => {
-    let weekendRates = 0;
-    for (const { rules, timeZone, label, ...period } of cases(1_000, 20_261_227)) {
-      const {
-        chargeableDays: days,
-        factor,
-        isWeekendRate,
-      } = billingFactor(period, rules, timeZone);
-      expect(days, label).toBe(slowDays(period, rules, timeZone).length);
-      expect(factor, label).toBe(slowFactor(period, rules, timeZone));
-      expect(isWeekendRate, label).toBe(factor < slowSum(days, rules.factors));
-      weekendRates += isWeekendRate ? 1 : 0;
-    }
+    const weekendRates = cases(1_000, 20_261_227).filter(expectSlowCount);
     // Otherwise the cases would say little about the rule.
-    expect(weekendRates).toBeGreaterThan(50);
+    expect(weekendRates.length).toBeGreaterThan(50);
   });
 
-  it('never falls when the gear stays away longer', () => {
-    for (const { rules, timeZone, label, start, end } of cases(400, 7)) {
+  it('is that of a slow count on the days on which the clocks change, for 600 rentals', () => {
+    for (const rental of casesAtChange(600, 23)) {
+      expectSlowCount(rental);
+    }
+  });
+
+  it('never falls when the gear comes back later, at every house', () => {
+    for (const { rules, timeZone, label, start, end } of [
+      ...cases(400, 7),
+      ...casesAtChange(200, 29),
+    ]) {
       const now = billingFactor({ start, end }, rules, timeZone);
       for (const more of [quarter, hour, 5 * hour, 24 * hour, 100 * hour]) {
         const longer = billingFactor({ start, end: end + more }, rules, timeZone);
@@ -203,16 +250,25 @@ describe('the billing factor of generated rentals', () => {
     }
   });
 
-  it('never falls when a house that counts calendar days gives the gear out earlier', () => {
-    for (const { rules, timeZone, label, start, end } of cases(400, 11)) {
-      if (rules.dayRule === dayRule.calendarDays) {
+  // Not so with periods of 24 hours: see "a pickup time that the clock skips" in the worked examples. Nor
+  // with a weekend that costs less than one day, which is all that a Monday before the cut-off time costs.
+  it('never falls when the gear is picked up earlier, at a house that counts calendar days', () => {
+    let compared = 0;
+    for (const { rules, timeZone, label, start, end } of [
+      ...cases(400, 11),
+      ...casesAtChange(200, 31),
+    ]) {
+      const isPeriodHouse = rules.dayRule === dayRule.periodsOf24Hours;
+      if (!isPeriodHouse && (rules.weekend === null || rules.weekend.factor >= rules.factors[0])) {
         const now = billingFactor({ start, end }, rules, timeZone).factor;
         for (const more of [quarter, hour, 5 * hour, 24 * hour, 100 * hour]) {
           const longer = billingFactor({ start: start - more, end }, rules, timeZone).factor;
           expect(longer, label).toBeGreaterThanOrEqual(now);
+          compared += 1;
         }
       }
     }
+    expect(compared).toBeGreaterThan(500);
   });
 
   it('is never above that of the full weeks around the rental, and never below that of one day', () => {
