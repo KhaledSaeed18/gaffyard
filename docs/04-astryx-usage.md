@@ -152,7 +152,7 @@ That maps 55 of 58 templates to a real screen: all of them in the client-first p
 
 | Component | Use |
 |---|---|
-| `AppShell`, `SideNav`, `TopNav`, `MobileNav`, `Breadcrumbs` | All shells; `mobileNav` breakpoint for warehouse tablets and phones |
+| `AppShell`, `SideNav`, `TopNav`, `MobileNav` | All shells; `mobileNav` breakpoint for warehouse tablets and phones. The breadcrumbs are our own, from `Link` and `Text`, because `Breadcrumbs` weighs too much (DEC-52) |
 | `Table` + plugin hooks (sorting, filtering, selection, pagination, infinite scroll, grouping, tree data, row expansion, sticky columns, column resize/settings, row and column virtualisation) | Every data grid; `DataTable` in the project's UI package is the shared composition. It has sorting and pagination; the others are added when a screen needs them (DEC-48) |
 | `PowerSearch` | Structured filters on assets, orders, customers |
 | `CommandPalette`, `Kbd` | Global jump-to and actions in the staff apps |

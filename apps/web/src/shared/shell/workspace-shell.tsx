@@ -97,7 +97,11 @@ export async function WorkspaceShell({ area, tools, children }: WorkspaceShellPr
           header={
             <LayoutHeader hasDivider>
               <HStack gap={4} vAlign="center" hAlign="between">
-                <AreaBreadcrumbs area={{ name, href: home }} links={own} />
+                <AreaBreadcrumbs
+                  label={tShell('breadcrumbs')}
+                  area={{ name, href: home }}
+                  links={own}
+                />
                 <CommandMenu
                   label={tShell('search')}
                   emptyText={tShell('noResults')}

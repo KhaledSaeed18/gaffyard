@@ -51,6 +51,7 @@ export const ar = {
     admin: 'الإدارة',
   },
   shell: {
+    breadcrumbs: 'مسار التنقل',
     elsewhere: 'الانتقال إلى',
     signedOut: 'لم تسجّل الدخول.',
     search: 'بحث',
