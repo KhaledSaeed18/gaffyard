@@ -24,6 +24,7 @@ describe('a cookie that is not one of ours', () => {
     'gy-demo-user=usr_1a.99999999999999999999',
     'gy-demo-user=loc_1a.9999999999',
     'gy-demo-user=usr_.9999999999',
+    'gy-demo-user=xusr_1a.9999999999',
     'gy-demo-user=usr_1A.9999999999',
     'gy-demo-user=usr_<script>.9999999999',
     'my-gy-demo-user=usr_1a.9999999999',

@@ -113,3 +113,16 @@ it('can be used again when the browser shows the page that it had kept', async (
   await button.click();
   expect(signIn).toHaveBeenCalledTimes(2);
 });
+
+it('leaves no listener for such a page behind', async () => {
+  const add = vi.spyOn(window, 'addEventListener');
+  const remove = vi.spyOn(window, 'removeEventListener');
+  const listenersOf = (spy: typeof add | typeof remove) =>
+    spy.mock.calls.filter(([type]) => type === 'pageshow').map(([, listener]) => listener);
+  const { screen } = await open();
+  expect(listenersOf(add)).not.toEqual([]);
+  await screen.unmount();
+  expect(listenersOf(remove)).toEqual(listenersOf(add));
+  add.mockRestore();
+  remove.mockRestore();
+});
