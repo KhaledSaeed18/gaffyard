@@ -2,6 +2,7 @@
  * Settings that decide what the gates look at, and that no fixture covers: a gate that is not run, or
  * that ignores a file, reports nothing. They are listed here a second time (doc 05, section 11).
  */
+import path from 'node:path';
 import { agreedListProblems, settingLines } from './agreed-list.ts';
 import type { liftedLimits, unmeasuredPages } from './lighthouse-exceptions.ts';
 
@@ -183,13 +184,16 @@ export function lighthouseExceptionProblems(
 }
 
 /**
- * Text without which Lighthouse would measure something else, or nothing, and one setting of the build
- * that a budget may not notice (DEC-45).
+ * Text without which Lighthouse would measure something else, or nothing, or an exception from its gate
+ * would not end by the clock of the computer (DEC-56), and one setting of the build that a budget may
+ * not notice (DEC-45).
  */
 const agreedText: Readonly<Record<string, readonly string[]>> = {
   'tooling/check-lighthouse.ts': [
     "lighthouse(url, { ...phone, port, onlyCategories, logLevel: 'error' })",
     'const { limits, pages, phone, runs } = lighthouseSettings;',
+    'judge(page, results, limits[kind], exceptionFor(page, now));',
+    'await checkPages(new Date());',
   ],
   'package.json': [
     '"lighthouse": "NEXT_PUBLIC_SITE_URL=http://localhost:3300 DEFAULT_TENANT=northlight turbo run lighthouse",',
@@ -205,6 +209,32 @@ export function agreedTextProblems(read: (file: string) => string): string[] {
       .filter((text) => !content.includes(text))
       .map((text) => `${file}: expected the text \`${text.trim()}\` (${listedIn})`);
   });
+}
+
+/**
+ * What the Lighthouse gate may read from its environment: whether two variables of the build are set.
+ * Anything else could move its limits or its calendar from outside, and leave no trace in the code.
+ */
+const agreedEnvironment =
+  "const missing = ['NEXT_PUBLIC_SITE_URL', 'DEFAULT_TENANT'].filter((name) => !process.env[name]);";
+
+export function gateEnvironmentProblems(read: (file: string) => string): string[] {
+  // A set takes in what is added while it is read, so this follows the imports to their end.
+  const files = new Set(['tooling/check-lighthouse.ts']);
+  const problems: string[] = [];
+  for (const file of files) {
+    const content = read(file);
+    for (const [, module = ''] of content.matchAll(/'(\.[^']*\.ts)'/g)) {
+      files.add(path.posix.join(path.posix.dirname(file), module));
+    }
+    problems.push(
+      ...content
+        .split('\n')
+        .filter((line) => /\benv\b/.test(line) && line !== agreedEnvironment)
+        .map((line) => `${file}: reads the environment in \`${line.trim()}\` (${listedIn})`),
+    );
+  }
+  return problems;
 }
 
 /** A second configuration in a package would change the settings of its tasks. */

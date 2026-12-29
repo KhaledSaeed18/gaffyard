@@ -6,6 +6,7 @@ import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { demoPermissions } from '@/shared/api/mock/demo-permissions';
 import { createQueryClient } from '@/shared/api/query-client';
+import { redrawn } from '@/shared/testing/redrawn';
 import { setMockBehaviour } from '@/shared/testing/set-mock-behaviour';
 import { TestApp } from '@/shared/testing/test-app';
 import { toast } from '@/shared/testing/toast';
@@ -44,13 +45,6 @@ async function renderList({ search = '', permissions = demoPermissions, client }
   /** Not in the whole document, where the live region can still have the count of an earlier test. */
   const count = (total: number) => screen.locator.getByText(new RegExp(` of ${total}$`));
   return { screen, names, count, urlOf: () => new URLSearchParams(query) };
-}
-
-/** React may need several frames for a change, and `requestAnimationFrame` is not stopped with the clock. */
-async function redrawn() {
-  for (let frame = 0; frame < 10; frame += 1) {
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-  }
 }
 
 type Row = Pick<Location, 'id' | 'version' | 'name'>;
