@@ -269,28 +269,35 @@ describe('the price of generated rentals', () => {
    *   rounded once: 2 halves more. For q above zero that is less than D + 1, so it adds nothing to D.
    */
   it.each([
-    ['1 without a line discount', false, 1],
-    ['2 with a percentage off each line', true, 2],
-  ])('changes by no more when units are put on two lines than %s', (_name, hasDiscount, limit) => {
-    const next = generator(43);
-    let most = 0;
-    for (let index = 0; index < 1_500; index += 1) {
-      const factors = someFactors(next);
-      const gear: RentedGear = { kind: gearKind.model, dayRate: usd(someRate(next)), factors };
-      const [a, b, days] = [1 + next(5), 1 + next(5), 1 + next(6)];
-      const discount = hasDiscount ? somePercentage(next) : null;
-      const ofOrder = next(2) === 0 ? null : somePercentage(next);
-      const totalOf = (quantities: number[]) => {
-        const lines = quantities.map((units) => {
-          return { kind: lineKind.rental, price: priceOf(gear, units, days).price, discount };
-        });
-        return discountOrder({ currency: 'USD', lines, discount: ofOrder }).total.amount;
-      };
-      most = Math.max(most, Math.abs(totalOf([a + b]) - totalOf([a, b])));
-    }
-    // Not only below the limit: it is reached.
-    expect(most).toBe(limit);
-  });
+    ['1 without a line discount', 43, false, 1],
+    ['1 without a line discount', 73, false, 1],
+    ['1 without a line discount', 79, false, 1],
+    ['2 with a percentage off each line', 43, true, 2],
+    ['2 with a percentage off each line', 73, true, 2],
+    ['2 with a percentage off each line', 79, true, 2],
+  ])(
+    'changes by no more when units are put on two lines than %s, for 500 from %i',
+    (_name, seed, hasDiscount, limit) => {
+      const next = generator(seed);
+      let most = 0;
+      for (let index = 0; index < 500; index += 1) {
+        const factors = someFactors(next);
+        const gear: RentedGear = { kind: gearKind.model, dayRate: usd(someRate(next)), factors };
+        const [a, b, days] = [1 + next(5), 1 + next(5), 1 + next(6)];
+        const discount = hasDiscount ? somePercentage(next) : null;
+        const ofOrder = next(2) === 0 ? null : somePercentage(next);
+        const totalOf = (quantities: number[]) => {
+          const lines = quantities.map((units) => {
+            return { kind: lineKind.rental, price: priceOf(gear, units, days).price, discount };
+          });
+          return discountOrder({ currency: 'USD', lines, discount: ofOrder }).total.amount;
+        };
+        most = Math.max(most, Math.abs(totalOf([a + b]) - totalOf([a, b])));
+      }
+      // Not only below the limit: it is reached.
+      expect(most).toBe(limit);
+    },
+  );
 });
 
 describe('the discounts of generated orders', () => {
