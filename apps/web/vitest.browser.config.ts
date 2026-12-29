@@ -31,8 +31,13 @@ export default defineConfig({
       'server-only': path.join(import.meta.dirname, 'node_modules/server-only/empty.js'),
     },
   },
-  // Found only when a test loads it, and Vite would then start the page again in the middle of a test.
-  optimizeDeps: { include: ['next/dynamic', 'react/compiler-runtime'] },
+  optimizeDeps: {
+    // Found only when a test loads it, and Vite would then start the page again in the middle of a test.
+    include: ['next/dynamic', 'react/compiler-runtime'],
+    // Search on every run, as CI does. The last result is kept when a new test brings a new import, and
+    // the page then starts again too, with a second React in it.
+    force: true,
+  },
   // As `next.config.ts` does.
   define: { 'process.env.NEXT_PUBLIC_MOCK_API_HOST': JSON.stringify('service-worker') },
   test: {
