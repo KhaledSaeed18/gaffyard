@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { daysFrom, instantOf, isPastMinute, localTimeAt, minuteOf } from './zoned-time.ts';
+import {
+  daysFrom,
+  daysReached,
+  instantOf,
+  isPastMinute,
+  localTimeAt,
+  minuteOf,
+} from './zoned-time.ts';
 
 const losAngeles = 'America/Los_Angeles';
 const dubai = 'Asia/Dubai';
@@ -232,6 +239,58 @@ describe('daysFrom', () => {
     expect(daysFrom('2028-02-28', '2028-03-01')).toHaveLength(3);
     expect(daysFrom('2026-03-08', '2026-03-08')).toEqual(['2026-03-08']);
     expect(daysFrom('2026-03-09', '2026-03-08')).toEqual([]);
+  });
+});
+
+describe('daysReached', () => {
+  const pickup = { day: '2026-03-07', minuteOfDay: minuteOf('02:30') };
+
+  it.each([
+    ['is before the first one', '2026-03-01T00:00:00.000Z', 1],
+    ['is on the first one', '2026-03-07T23:00:00.000Z', 1],
+    // 02:30 is missing on 8 March, so that day is reached at 03:30.
+    ['is at the time of the second', '2026-03-08T10:30:00.000Z', 1],
+    ['is just after it', '2026-03-08T10:30:00.001Z', 2],
+    ['is at the time of the third', '2026-03-09T09:30:00.000Z', 2],
+    ['is just after that', '2026-03-09T09:30:00.001Z', 3],
+  ])('counts the days when the end %s', (_name, end, days) => {
+    expect(daysReached(pickup, at(end), losAngeles)).toBe(days);
+  });
+
+  it('counts a day when the date jumps ahead by a whole one', () => {
+    // Apia had no 30 December 2011. Its 10:00 is that of the 31st, so both are reached at once.
+    const first = { day: '2011-12-28', minuteOfDay: minuteOf('10:00') };
+    const tenOnThe31st = instantOf({ ...first, day: '2011-12-31' }, 'Pacific/Apia');
+    expect(daysReached(first, tenOnThe31st, 'Pacific/Apia')).toBe(2);
+    expect(daysReached(first, tenOnThe31st + 1, 'Pacific/Apia')).toBe(4);
+  });
+
+  it('counts no day that is not reached when the date goes back by a whole one', () => {
+    // Alaska had 18 October 1867 twice, so 10:00 on the 20th is five days after 10:00 on the 16th.
+    const juneau = 'America/Juneau';
+    const first = { day: '1867-10-16', minuteOfDay: minuteOf('10:00') };
+    const tenOnThe20th = instantOf({ ...first, day: '1867-10-20' }, juneau);
+    expect(tenOnThe20th - instantOf(first, juneau)).toBe(5 * 24 * hour);
+    expect(daysReached(first, tenOnThe20th, juneau)).toBe(4);
+    expect(daysReached(first, tenOnThe20th + 1, juneau)).toBe(5);
+  });
+
+  it('reads the clock a few times only, for a period of 8,000 years too', () => {
+    const read = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    const first = { day: '1999-12-31', minuteOfDay: minuteOf('10:00') };
+    const days = daysReached(first, at('9999-12-31T23:59:59.999Z'), 'UTC');
+    const reads = read.mock.calls.length;
+    read.mockRestore();
+    // 20 times 400 years, each of 146,097 days, and the last day.
+    expect(days).toBe(20 * 146_097 + 1);
+    expect(reads).toBeLessThan(30);
+  });
+
+  it('refuses an end outside the years of this module, and a time that is none', () => {
+    expect(() => daysReached(pickup, at('9999-12-31T23:59:59.999Z') + 1, 'UTC')).toThrow('years');
+    expect(() => daysReached(pickup, Number.NaN, 'UTC')).toThrow(RangeError);
+    const noTime = { ...pickup, minuteOfDay: 1440 };
+    expect(() => daysReached(noTime, at('2026-03-08T00:00:00.000Z'), 'UTC')).toThrow('minute');
   });
 });
 

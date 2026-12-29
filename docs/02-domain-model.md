@@ -325,8 +325,8 @@ What the rules above mean for days and times, as `rental-period.ts` and `zoned-t
 | Where | Pickup | Return | Passes | Calendar days it touches | Periods of 24 hours begun |
 |---|---|---|---|---|---|
 | Los Angeles, clocks go forward | Sat 7 Mar 10:00 | Mon 9 Mar 10:00 | 47 h | 3: 7, 8, 9 Mar | 2 |
-| Los Angeles, a day of 23 hours in it | Sat 7 Mar 23:30 | Mon 9 Mar 00:15 | 23 h 45 min | 3: 7, 8, 9 Mar | 2: the second begins on Sun 8 Mar 23:30 (DEC-60). The code gives 1 until the first pricing rules are in it |
-| Los Angeles, clocks go back | Sat 31 Oct 10:00 | Mon 2 Nov 10:00 | 49 h | 3: 31 Oct, 1, 2 Nov | 2 (DEC-60). The code gives 3 until the first pricing rules are in it |
+| Los Angeles, a day of 23 hours in it | Sat 7 Mar 23:30 | Mon 9 Mar 00:15 | 23 h 45 min | 3: 7, 8, 9 Mar | 2: the second begins on Sun 8 Mar 23:30 (DEC-60) |
+| Los Angeles, clocks go back | Sat 31 Oct 10:00 | Mon 2 Nov 10:00 | 49 h | 3: 31 Oct, 1, 2 Nov | 2: from 10:00 to 10:00 is one, also with 25 hours (DEC-60) |
 | Dubai, the same days | Sat 31 Oct 10:00 | Mon 2 Nov 10:00 | 48 h | 3: 31 Oct, 1, 2 Nov | 2 |
 | Los Angeles, over midnight | Fri 6 Mar 17:00 | Sat 7 Mar 09:00 | 16 h | 2: 6, 7 Mar | 1 |
 | Los Angeles, back at midnight | Fri 6 Mar 09:00 | Sat 7 Mar 00:00 | 15 h | 1: 6 Mar, because the end is not part of the period | 1 |
@@ -356,7 +356,7 @@ order before tax  = Σ lines − line discounts − order discount + damage waiv
 order total       = order before tax + Σ tax of each line and of the waiver
 ```
 
-On 2026-12-27 the owner answered 19 questions about these rules, D1 to D19 (DEC-60), and nothing more. A rule names the answers that it rests on. **†** marks what no answer covers: the code follows it provisionally until the owner confirms it. The list is at the end of the section.
+On 2026-12-27 the owner answered 19 questions about these rules, D1 to D19 (DEC-60), and nothing more. A rule names the answers that it rests on. **†** marks what no answer covers: the code follows it provisionally until the owner confirms it. The list is at the end of the section. Four details have neither a number nor a †, because they follow from what this section said before the 19 questions: tax is on the amount after discounts, sales, services and fees carry no waiver, exactly at the ceiling is allowed, and the lower price of the weekend rule is taken for each line.
 
 A *rental line* is a line for rented gear, of own stock (rental) or of another house (sub-rental). Delivery and labour are services.
 
@@ -380,12 +380,12 @@ A *rental line* is a line for rented gear, of own stock (rental) or of another h
 
 In the order in which they apply:
 
-1. **Chargeable days, by the calendar** (D1, D2). Every calendar day of the rental counts, also the day of pickup, however late the pickup is. The day of the return counts only when the gear comes back after the cut-off time.
+1. **Chargeable days, by the calendar** (D1, D2). Every calendar day of the rental counts, also the day of pickup, however late the pickup is. The day of the return counts only when the gear comes back after the cut-off time. That is a moment and not what the clock shows: when the clocks go back, the clock can show an earlier time again although the cut-off time has passed †.
 2. **Chargeable days, by periods of 24 hours** (D9). Each period that has begun counts. From a time on the clock to the same time on the next day is one period, also when the clocks change in that night and 23 or 25 hours pass. A time that the clock skips or shows twice on the next day is read as in DEC-58 †.
 3. **At least one day** (D18). There is no price for half a day. Gear that is picked up and brought back on one morning, before the cut-off time, is one day.
 4. **Billing factor** (D4, D5). The table gives the factor for up to 7 chargeable days. A longer rental is billed as its full weeks, each at the factor of 7 days, and the days that remain start again at the top of the table. There is no price of its own for a month: staff give a discount.
 5. **A part of a week never costs more than the week,** whatever the table says (D3).
-6. **Weekend rule** (D6, D7). It applies to a rental that is picked up on Friday from the set time on, on Saturday or on Sunday. Its days up to Sunday are billed together at the factor of the weekend, also when the gear comes back before Monday. Days from Monday on start at the top of the table. Each line is billed at the lower of this and rule 4. A weekend in the middle of a longer rental changes nothing. The weekend ends at the cut-off time on Monday †, is Saturday and Sunday for every house †, and the rule goes with calendar days only †.
+6. **Weekend rule** (D6, D7). It applies to a rental that is picked up on Friday from the set time on, which is a moment like the cut-off time †, on Saturday or on Sunday. Its days up to Sunday are billed together at the factor of the weekend, also when the gear comes back before Monday. Days from Monday on start at the top of the table. Each line is billed at the lower of this and rule 4. A weekend in the middle of a longer rental changes nothing. The weekend ends at the cut-off time on Monday †, is Saturday and Sunday for every house †, and the rule goes with calendar days only †.
 7. **Lines** †. Only rental lines are multiplied by the billing factor. Sales, services and fees have a plain price. Each fee is a line of its own.
 8. **Discounts** (D10, D12). The discounts of the lines come first. The order discount is a percentage of what is then left of the rental lines, or an amount. Other lines can have only a discount of their own. The order discount is shared among the rental lines in proportion to what is left of each †. The shares add up to it exactly: each is rounded down to the minor unit, and the units left over go, one each, to the lines that lost the largest part of a unit, and among equals to the first †.
 9. **Ceiling** (D11). All discounts together must not be above the tenant's ceiling. Exactly at the ceiling is allowed. Above it, the permission for it is needed (section 7). It is judged on the rental lines: their own discounts and the order discount, against their price before any discount †. Discounts on other lines are not judged yet, which is a known gap †.
@@ -413,7 +413,7 @@ In the order in which they apply:
 
 ### Pricing: worked examples
 
-Each row becomes a test of the same name when its rule is written. All dates are in 2027. The clocks in Los Angeles go back on 7 November 2027.
+Each row of the first table is a test of the same name, as `billing-factor.ts` in `packages/domain` calculates it. The rows of the others become tests when their rules are written. All dates are in 2027. The clocks in Los Angeles go back on 7 November 2027.
 
 | Days and billing factor | House | Pickup | Return | Chargeable days | Billing factor |
 |---|---|---|---|---|---|
@@ -518,7 +518,7 @@ A deposit of $2,500 is held as well and is not in the total.
 | Cancelled on the evening before | The same, later than that | $600.00 before tax |
 | Cancelled on the evening before, five units | Five panels at $80 for a week, so $1,200.00 before tax | $80 × 5 = $400.00 before tax |
 
-**No row yet.** These come with the code of their rule: the limit on the cancellation fee, the replacement value after many late days, a deposit as a percentage, terms of a customer, the largest order value for the waiver, and an order whose lines have different factor tables.
+**No row yet.** These come with the code of their rule: the limit on the cancellation fee, the replacement value after many late days, a deposit as a percentage, terms of a customer, the largest order value for the waiver, a late return after a late pickup, and an order whose lines have different factor tables.
 
 ### † Open until the owner confirms
 
@@ -533,8 +533,9 @@ About the demo houses, so data and not rules:
 
 About days and factors:
 
-- **A clock time on the next day that the clock skips** ends the period after the gap: 02:45 becomes 03:45. **Of one that it shows twice,** the first one ends the period. Both are as in DEC-58. The cut-off time is read in the same way.
-- **The weekend rule** goes with calendar days only. It ends at the cut-off time on Monday and has no time of its own.
+- **A clock time on the next day that the clock skips** ends the period after the gap: 02:45 becomes 03:45. **Of one that it shows twice,** the first one ends the period. Both are as in DEC-58. The cut-off time is read in the same way, and a return is compared with that moment. `isPastMinute`, which opening hours use, compares what the clock shows. It would count 2 days instead of 3 for a return at the second 01:20 with a cut-off at 01:30.
+- **A date that is there twice,** because the clock goes back over midnight: the count begins with the date that the clock shows at the pickup, and a later date counts from the first time that it is reached. So a rental is never free, and a later return never costs less, also when the gear is back on the date before the pickup. A pickup that is later, but on the date before, can cost a day more. St John's in Canada did this until 2011. No time zone does it from 2026 to 2036, as the zones are known today.
+- **The weekend rule** goes with calendar days only. It ends at the cut-off time on Monday and has no time of its own. The time on Friday from which it applies is a moment, like the cut-off time. In Amman, the clock went back from 01:00 to 00:00 on Friday 25 October 2019. With a weekend from 00:30, a pickup at the second 00:15 is in the weekend, because the first 00:30 has passed.
 - **The days of the weekend** are Saturday and Sunday for every house. The alternative is a setting, for houses whose weekend is Friday and Saturday.
 - **A factor and a weekend factor** have at most two decimals. The factors for 1 to 6 days must not fall.
 - **Factor tables:** each line uses the table of its model or category. A kit with a rate of its own uses the tenant's standard table, and a kit priced as the sum of its components prices each one by itself.
