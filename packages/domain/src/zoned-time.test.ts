@@ -235,6 +235,20 @@ describe('daysFrom', () => {
   });
 });
 
+describe('the formatter of a zone', () => {
+  it('is made once, however often the zone is asked about', () => {
+    const made = vi.spyOn(Intl, 'DateTimeFormat');
+    const zones = ['Asia/Tokyo', 'Europe/Lisbon'];
+    const times = [1, 2, 3].map(() =>
+      zones.map((zone) => localTimeAt(at('2026-03-06T20:00:00.000Z'), zone).minuteOfDay),
+    );
+    const asked = made.mock.calls.map(([, options]) => options?.timeZone);
+    made.mockRestore();
+    expect(asked).toEqual(zones);
+    expect(times).toEqual([1, 2, 3].map(() => [5 * 60, 20 * 60]));
+  });
+});
+
 describe('on a machine in another zone', () => {
   afterEach(() => {
     vi.unstubAllEnvs();

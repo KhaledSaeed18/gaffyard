@@ -187,7 +187,31 @@ function boughtElsewhereStory(next: Next, asset: string): Story {
   return story;
 }
 
-const supplierStories = [visitorStory, boughtStory, boughtElsewhereStory];
+/**
+ * An asset that a transfer brought and another one took away, and that the house hired again later. It
+ * stays after that only if the house owns it by then, which the stock says.
+ */
+function hiredAgainStory(next: Next, asset: string): Story {
+  const story = emptyStory(asset, next(3) > 0);
+  const assetIds = [asset];
+  const arrives = next(40) - 25;
+  const leaves = arrives + 1 + next(15);
+  const start = leaves + 1 + next(15);
+  const end = start + 1 + next(20);
+  story.windows.push(
+    windowOf(`${asset} in`, kind.transferIn, arrives, forever, { assetIds }),
+    windowOf(`${asset} out`, kind.transferOut, leaves, forever, { assetIds }),
+    windowOf(`${asset} again`, kind.subRental, start, end, { assetIds }),
+  );
+  for (const now of everyHour) {
+    const isHere =
+      (now >= arrives && now < leaves) || (now >= start && (now < end || story.isOwned));
+    tell(story, now, isHere, now >= leaves && now < start ? `${asset} out` : '');
+  }
+  return story;
+}
+
+const supplierStories = [visitorStory, boughtStory, boughtElsewhereStory, hiredAgainStory];
 
 function emptyStory(asset: string, isOwned: boolean): Story {
   return { asset, isOwned, isHere: new Map(), takenBy: new Map(), windows: [] };
@@ -200,18 +224,35 @@ function tell(story: Story, now: number, isHere: boolean, takenBy: string): void
   }
 }
 
-const idleKinds = [kind.quarantine, kind.repair, kind.inFixedKit];
+const idleKinds = [kind.quarantine, kind.repair, kind.inFixedKit, kind.inspectionOverdue];
 const claimKinds = [kind.order, kind.quoteHold, kind.pendingLines];
 
 /** Bookings, repairs and the like, some with names and some without. */
 function otherWindows(next: Next, assets: readonly string[]): StockWindow[] {
+  /** For each asset, the hours in which a customer has it: only one at a time. */
+  const taken = new Set<string>();
   return Array.from({ length: next(9) }, (_, index) => {
     const start = next(70) - 12;
     const end = next(8) === 0 ? forever : start + next(30);
     const assetIds = assets.filter(() => next(4) === 0);
     const quantity = Math.max(1, assetIds.length + next(2));
-    const kinds = next(2) === 0 ? idleKinds : claimKinds;
-    return windowOf(`w${index}`, kinds[next(3)] ?? kind.order, start, end, { quantity, assetIds });
+    const window = { quantity, assetIds };
+    if (next(2) === 0) {
+      return windowOf(`w${index}`, idleKinds[next(4)] ?? kind.repair, start, end, window);
+    }
+    const hours = everyHour.filter((now) => now >= start && now < end);
+    const handedOver = assetIds.filter(
+      (asset) => next(2) === 0 && !hours.some((now) => taken.has(`${asset} ${now}`)),
+    );
+    for (const asset of handedOver) {
+      for (const now of hours) {
+        taken.add(`${asset} ${now}`);
+      }
+    }
+    return windowOf(`w${index}`, claimKinds[next(3)] ?? kind.order, start, end, {
+      ...window,
+      handedOver,
+    });
   });
 }
 
@@ -274,7 +315,7 @@ describe('against what happens hour by hour', () => {
         : [
             houseStory(next, 'a', next(2) === 0),
             houseStory(next, 'b', next(2) === 0),
-            supplierStories[next(3)]?.(next, 'c') ?? visitorStory(next, 'c'),
+            supplierStories[next(supplierStories.length)]?.(next, 'c') ?? visitorStory(next, 'c'),
           ];
       // `x` is an asset of which nothing is known but its name.
       const windows = [
@@ -290,6 +331,9 @@ describe('against what happens hour by hour', () => {
       const isForRent = ({ asset, isHere }: Story, now: number) =>
         isHere.get(now) === true &&
         !windows.some((w) => isIdle(w) && covers(w, now) && w.assetIds.includes(asset));
+      const withCustomer = (w: StockWindow) => (isBulk ? [] : (w.handedOver ?? []));
+      const isFor = (asset: string, now: number) =>
+        stories.some((story) => story.asset === asset && isForRent(story, now));
       const rest = (w: StockWindow) => (isBulk ? w.quantity : w.quantity - w.assetIds.length);
       const hours = asked.map((now) => {
         const current = windows.filter((w) => covers(w, now));
@@ -299,7 +343,11 @@ describe('against what happens hour by hour', () => {
           stories.filter((story) => isForRent(story, now)).length +
           sum(current.filter(comes), rest) -
           sum(goes, rest) -
-          sum(current.filter(isClaim), ({ quantity }) => quantity);
+          sum(
+            current.filter(isClaim),
+            // What the customer has and nobody could rent is not missing a second time.
+            (w) => w.quantity - withCustomer(w).filter((asset) => !isFor(asset, now)).length,
+          );
         const present = stories.filter(({ isHere }) => isHere.get(now)).map(({ asset }) => asset);
         const takers = stories.map(({ takenBy }) => takenBy.get(now));
         const causes = current.filter(
@@ -320,9 +368,46 @@ describe('against what happens hour by hour', () => {
         ),
       );
 
+      // The units that stay are put on a shelf, and those that go are taken from it: the worst case.
+      const during = windows.filter((w) => asked.some((now) => covers(w, now)));
+      const staying = stories.filter((story) => asked.every((now) => isForRent(story, now)));
+      const always = during.filter((w) => comes(w) && asked.every((now) => covers(w, now)));
+      const shelf = Array.from({ length: bulk + staying.length + sum(always, rest) }, () => 'unit');
+      const going = sum(
+        during.filter((w) => !(isClaim(w) || comes(w))),
+        rest,
+      );
+      const isPossible = going <= shelf.length;
+      for (let unit = 0; unit < going; unit += 1) {
+        shelf.pop();
+      }
+      // Each booking gets the first unit that is not booked in any of its hours.
+      const booked: Set<number>[] = [];
+      for (const claim of during.filter(isClaim).toSorted((a, b) => a.start - b.start)) {
+        const others = withCustomer(claim).filter(
+          (asset) => !staying.some((story) => story.asset === asset),
+        );
+        const claimed = asked.filter((now) => covers(claim, now));
+        for (let unit = others.length; unit < claim.quantity; unit += 1) {
+          const isFree = (hoursOfUnit: Set<number>) => !claimed.some((now) => hoursOfUnit.has(now));
+          let place = booked.find(isFree);
+          if (!place) {
+            place = new Set();
+            booked.push(place);
+          }
+          for (const now of claimed) {
+            place.add(now);
+          }
+        }
+      }
+
       const label = `run ${run}`;
       const answer = availabilityFor({ owned, windows }, rental, buffers);
       const steps = stockSteps({ owned, windows }, period);
+      expect(answer.freeThroughout, label).toBe(shelf.length - booked.length);
+      if (isPossible) {
+        expect(answer.freeThroughout, label).toBeLessThanOrEqual(answer.available);
+      }
       for (const [index, part] of answer.lowest.entries()) {
         const before = answer.lowest[index - 1];
         if (before?.end === part.start) {
@@ -373,7 +458,10 @@ describe('against what happens hour by hour', () => {
       if (isTwice || (isGone && !back)) {
         continue;
       }
-      const claims = otherWindows(next, ['a', 'b', 'c']).filter(isClaim);
+      const claims = otherWindows(next, ['a', 'b', 'c'])
+        .filter(isClaim)
+        // Only a name can say that a customer has a unit that is not here any more.
+        .map((claim) => ({ ...claim, handedOver: [] }));
       const windows = [...houses, visitor].flatMap((story) => story.windows).concat(claims);
       const named = {
         owned: houses.filter(({ isOwned }) => isOwned).map(({ asset }) => asset),
@@ -382,7 +470,7 @@ describe('against what happens hour by hour', () => {
       const unnamed = {
         // Those that were here before the first of their transfers.
         owned: houses.filter(({ isHere }) => isHere.get(firstHour)).length,
-        windows: windows.map((window) => ({ ...window, assetIds: [] })),
+        windows: windows.map((window) => ({ ...window, assetIds: [], handedOver: [] })),
       };
       expect(availabilityFor(named, rental, buffers).available, `run ${run}`).toBe(
         availabilityFor(unnamed, rental, buffers).available,
