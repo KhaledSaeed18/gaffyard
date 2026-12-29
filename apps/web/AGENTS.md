@@ -3,7 +3,7 @@
 Project rules and commands are in the root `AGENTS.md`. The block below is written by `pnpm exec astryx init`, run in this folder; do not edit it.
 
 <!-- ASTRYX:START -->
-Astryx v0.7.35 · 180 components
+Astryx v0.7.36 · 180 components
 CLI: run every command as `pnpm exec astryx <cmd>` (shown below as `astryx ...`).
 
 SETUP (once, in app entry e.g. main.tsx) — without these, components render unstyled:

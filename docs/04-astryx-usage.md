@@ -1,6 +1,6 @@
 # 04 — Astryx usage plan
 
-How this project uses Astryx, feature by feature. Facts here were read from `meta/astryx` at commit `247afec` (2026-12-25, release 0.7.35). The M0 spikes then ran the CLI, the themes and the integration package at the same release; their results are in doc 07 section 6.
+How this project uses Astryx, feature by feature. Facts here were read from `meta/astryx` at commit `247afec` (2026-12-25, release 0.7.35). The M0 spikes then ran the CLI, the themes and the integration package at the same release; their results are in doc 07 section 6. The project is on 0.7.36 since the start of M1; what that changed is in DEC-31.
 
 ## 1. Packages and version policy
 
@@ -51,7 +51,7 @@ Rules:
 
 ## 4. Internationalisation
 
-- Astryx component strings: `InternationalizationProvider` from `@astryxdesign/core/i18n` with the shipped locale catalogs. The Arabic catalog ships as `ar-SA` and is registered under the project's locale key, `messages={{ ar: arSA }}`; registered as `ar-SA` with locale `ar`, it silently falls back to English (DEC-28). It is a script of its own, which only Arabic pages load. In 0.7.35 it lacks 8 of the 716 messages, which Astryx would show in English without a warning. They are in `shared/i18n/arabic-astryx-overrides.ts`; a unit test compares the catalogues, so an upgrade shows which to add or drop.
+- Astryx component strings: `InternationalizationProvider` from `@astryxdesign/core/i18n` with the shipped locale catalogs. The Arabic catalog ships as `ar-SA` and is registered under the project's locale key, `messages={{ ar: arSA }}`; registered as `ar-SA` with locale `ar`, it silently falls back to English (DEC-28). It is a script of its own, which only Arabic pages load. In 0.7.36 it lacks 15 of the 723 messages, which Astryx would show in English without a warning. They are in `shared/i18n/arabic-astryx-overrides.ts`; a unit test compares the catalogues, so an upgrade shows which to add or drop.
 - Direction: Astryx derives `rtl` from the locale and mirrors layout, icons, arrow keys and overlay sides once `<html dir>` matches. `lang` and `dir` are set on `<html>` on the server.
 - Two things do not follow the locale by themselves (DEC-28). The fonts of the presets have no Arabic letters, so the theme of a tenant gets the Arabic font Fustat in every font stack but that of code when the page is Arabic (DEC-41). Recharts does not mirror, so the chart wrapper owns right-to-left.
 - Product copy comes from the project's own catalogues through next-intl (doc 03); the two systems share one locale value. A server component reads the text with `getTranslations` and passes it to a client component as a prop (DEC-39).
