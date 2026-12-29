@@ -464,24 +464,29 @@ describe('the discounts of generated orders', () => {
 
   /*
    * p off a line and q off what is left are 1 − (1 − p) × (1 − q) = p + q − p × q before rounding, so no more
-   * than p + q. What the document shows can be more.
+   * than p + q. Lines with less than p off make it less. What the document shows can be more.
    */
   it('are not above a ceiling when their percentages add up to it', () => {
     const next = generator(89);
     let shownAbove = 0;
     for (const { lines: some } of orders(1_000, 97)) {
-      const [ofLines, ofOrder] = [next(5_001), next(2) === 0 ? 0 : next(5_001)];
-      const lines = some.map((line) => ({
-        ...line,
-        discount: { kind: discountKind.percentage, percentage: share(ofLines) },
-      }));
+      // Whole percents, so that p × q is a whole number of hundredths of a percent.
+      const [ofLines, ofOrder] = [100 * next(51), next(2) === 0 ? 0 : 100 * next(51)];
+      const together = ofLines + ofOrder - (ofLines * ofOrder) / 10_000;
+      const areAlike = next(2) === 0;
+      const lines = some.map((line) => {
+        const percentage = share(areAlike ? ofLines : next(ofLines + 1));
+        return { ...line, discount: { kind: discountKind.percentage, percentage } };
+      });
       const discount: Discount = { kind: discountKind.percentage, percentage: share(ofOrder) };
       const order: DiscountableOrder = { currency: 'USD', lines, discount };
-      expect(isAboveCeiling(order, share(ofLines + ofOrder)), label(order)).toBe(false);
+      for (const ceiling of [together, ofLines + ofOrder]) {
+        expect(isAboveCeiling(order, share(ceiling)), label(order)).toBe(false);
+      }
       const price = sum(lines.filter(isRented).map((line) => whole(line.price.amount)));
       const base = slowBase(lines);
       const shown = floor(price) - base + nearest(slowDiscount(whole(base), discount));
-      const limit = times(price, { top: BigInt(ofLines + ofOrder), bottom: 10_000n });
+      const limit = times(price, { top: BigInt(together), bottom: 10_000n });
       shownAbove += isLess(limit, whole(shown)) ? 1 : 0;
     }
     expect(shownAbove).toBeGreaterThan(50);

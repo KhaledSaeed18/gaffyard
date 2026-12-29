@@ -319,11 +319,11 @@ describe('discounts near the largest amount that can be stored', () => {
 
 describe('isAboveCeiling', () => {
   it.each([
-    // 10 % and then 10 % are 19 % together.
+    // 10 % and then 10 % are 19 % together: 6.3365, for which the document shows 3.34 and 3.00.
     ['exactly at it', 1_900, false],
     ['a hundredth of a percent below', 1_899, true],
   ])('judges a line and an order discount together: a ceiling %s', (_name, limit, isAbove) => {
-    const both = order([line(usd(3_333), percent(1_000))], percent(1_000));
+    const both = order([line(usd(3_335), percent(1_000))], percent(1_000));
     expect(isAboveCeiling(both, share(limit))).toBe(isAbove);
   });
 
