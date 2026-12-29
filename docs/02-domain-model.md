@@ -290,8 +290,8 @@ What the rules above mean for days and times, as `rental-period.ts` and `zoned-t
 | Where | Pickup | Return | Passes | Calendar days it touches | Periods of 24 hours begun |
 |---|---|---|---|---|---|
 | Los Angeles, clocks go forward | Sat 7 Mar 10:00 | Mon 9 Mar 10:00 | 47 h | 3: 7, 8, 9 Mar | 2 |
-| Los Angeles, a day of 23 hours in it | Sat 7 Mar 23:30 | Mon 9 Mar 00:15 | 23 h 45 min | 3: 7, 8, 9 Mar | 2: the second begins on Sun 8 Mar 23:30 (DEC-60). The code gives 1 until the first pricing rules are in it |
-| Los Angeles, clocks go back | Sat 31 Oct 10:00 | Mon 2 Nov 10:00 | 49 h | 3: 31 Oct, 1, 2 Nov | 2 (DEC-60). The code gives 3 until the first pricing rules are in it |
+| Los Angeles, a day of 23 hours in it | Sat 7 Mar 23:30 | Mon 9 Mar 00:15 | 23 h 45 min | 3: 7, 8, 9 Mar | 2: the second begins on Sun 8 Mar 23:30 (DEC-60) |
+| Los Angeles, clocks go back | Sat 31 Oct 10:00 | Mon 2 Nov 10:00 | 49 h | 3: 31 Oct, 1, 2 Nov | 2: from 10:00 to 10:00 is one, also with 25 hours (DEC-60) |
 | Dubai, the same days | Sat 31 Oct 10:00 | Mon 2 Nov 10:00 | 48 h | 3: 31 Oct, 1, 2 Nov | 2 |
 | Los Angeles, over midnight | Fri 6 Mar 17:00 | Sat 7 Mar 09:00 | 16 h | 2: 6, 7 Mar | 1 |
 | Los Angeles, back at midnight | Fri 6 Mar 09:00 | Sat 7 Mar 00:00 | 15 h | 1: 6 Mar, because the end is not part of the period | 1 |
@@ -378,7 +378,7 @@ In the order in which they apply:
 
 ### Pricing: worked examples
 
-Each row becomes a test of the same name when its rule is written. All dates are in 2027. The clocks in Los Angeles go back on 7 November 2027.
+Each row of the first table is a test of the same name, as `billing-factor.ts` in `packages/domain` calculates it. The rows of the others become tests when their rules are written. All dates are in 2027. The clocks in Los Angeles go back on 7 November 2027.
 
 | Days and billing factor | House | Pickup | Return | Chargeable days | Billing factor |
 |---|---|---|---|---|---|

@@ -38,7 +38,7 @@ describe('the days of a period (the worked examples of doc 02)', () => {
       end: '2026-11-02 10:00',
       hours: 49,
       days: ['2026-10-31', '2026-11-01', '2026-11-02'],
-      periods: 3,
+      periods: 2,
     },
     {
       name: 'three days in less than 24 hours, because one of them has 23',
@@ -47,7 +47,7 @@ describe('the days of a period (the worked examples of doc 02)', () => {
       end: '2026-03-09 00:15',
       hours: 23.75,
       days: ['2026-03-07', '2026-03-08', '2026-03-09'],
-      periods: 1,
+      periods: 2,
     },
     {
       name: 'Dubai on the same days, where no clock changes',
@@ -116,7 +116,7 @@ describe('the days of a period (the worked examples of doc 02)', () => {
     const period = { start: at(start, zone), end: at(end, zone) };
     expect((period.end - period.start) / (60 * minute)).toBeCloseTo(hours, 9);
     expect(calendarDaysOf(period, zone)).toEqual(days);
-    expect(count24HourPeriods(period)).toBe(periods);
+    expect(count24HourPeriods(period, zone)).toBe(periods);
   });
 
   it('are exact to the millisecond', () => {
@@ -127,8 +127,35 @@ describe('the days of a period (the worked examples of doc 02)', () => {
       '2026-03-06',
       '2026-03-07',
     ]);
-    expect(count24HourPeriods({ start, end: midnight })).toBe(1);
-    expect(count24HourPeriods({ start, end: midnight + 1 })).toBe(2);
+    expect(count24HourPeriods({ start, end: midnight }, dubai)).toBe(1);
+    expect(count24HourPeriods({ start, end: midnight + 1 }, dubai)).toBe(2);
+    // Also when the pickup is not on a full minute.
+    expect(count24HourPeriods({ start: start + 30_001, end: midnight + 30_001 }, dubai)).toBe(1);
+    expect(count24HourPeriods({ start: start + 30_001, end: midnight + 30_002 }, dubai)).toBe(2);
+  });
+
+  it.each([
+    ['a week with 169 hours', '2027-11-01 10:00', '2027-11-08 10:00', 0, 7],
+    ['a minute more than that', '2027-11-01 10:00', '2027-11-08 10:01', 0, 8],
+    ['a week with 167 hours', '2027-03-08 10:00', '2027-03-15 10:00', 0, 7],
+    ['a minute more than that', '2027-03-08 10:00', '2027-03-15 10:01', 0, 8],
+    // Missing on Sunday, so the second period begins at 03:30.
+    ['a pickup time that is missing on the next day', '2027-03-13 02:30', '2027-03-14 03:30', 0, 1],
+    ['a minute more than that', '2027-03-13 02:30', '2027-03-14 03:31', 0, 2],
+    // There twice on Sunday, and the first one begins the second period.
+    ['a pickup time that is there twice', '2027-11-06 01:30', '2027-11-07 01:30', 0, 1],
+    ['the second time of the two', '2027-11-06 01:30', '2027-11-07 01:30', 60, 2],
+  ])('count 24 hours by the clock: %s', (_name, from, to, moreMinutes, periods) => {
+    const start = at(from, losAngeles);
+    const end = at(to, losAngeles) + moreMinutes * minute;
+    expect(count24HourPeriods({ start, end }, losAngeles)).toBe(periods);
+  });
+
+  it('are one period for a rental within the hour that is there twice', () => {
+    const second = at('2027-11-07 01:30', losAngeles) + 60 * minute;
+    expect(count24HourPeriods({ start: second, end: second + 1 }, losAngeles)).toBe(1);
+    expect(count24HourPeriods({ start: second, end: second }, losAngeles)).toBe(0);
+    expect(count24HourPeriods({ start: second - 30 * minute, end: second }, losAngeles)).toBe(1);
   });
 
   it.each([
@@ -138,7 +165,7 @@ describe('the days of a period (the worked examples of doc 02)', () => {
     [Number.POSITIVE_INFINITY, 0],
   ])('throw for a period from %d to %d', (start, end) => {
     expect(() => calendarDaysOf({ start, end }, dubai)).toThrow(RangeError);
-    expect(() => count24HourPeriods({ start, end })).toThrow(RangeError);
+    expect(() => count24HourPeriods({ start, end }, dubai)).toThrow(RangeError);
   });
 
   it('are those of the zone that was asked for', () => {
@@ -154,6 +181,7 @@ describe('the days of a period (the worked examples of doc 02)', () => {
     for (const zone of [losAngeles, dubai, 'Africa/Cairo']) {
       // Not made with our own module: the day on a calendar in the zone, as Intl writes it.
       const calendar = new Intl.DateTimeFormat('en-CA', { timeZone: zone });
+      const clock = new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeStyle: 'short' });
       for (let index = 0; index < 100; index += 1) {
         const start = Date.parse('2026-01-01T00:00:00.000Z') + index * 5_279 * minute;
         const end = start + (1 + ((index * 1_009) % 9_000)) * minute;
@@ -163,12 +191,16 @@ describe('the days of a period (the worked examples of doc 02)', () => {
         }
         days.add(calendar.format(end - 1));
         let periods = 0;
-        for (let instant = start; instant < end; instant += day) {
-          periods += 1;
+        for (let passed = start; passed < end + 60 * minute; passed += day) {
+          // The clocks change by an hour at most once in such a period.
+          const begins = [passed - 60 * minute, passed, passed + 60 * minute].find(
+            (instant) => clock.format(instant) === clock.format(start),
+          );
+          periods += (begins ?? passed) < end ? 1 : 0;
         }
         const label = `${zone} ${new Date(start).toISOString()} ${new Date(end).toISOString()}`;
         expect(calendarDaysOf({ start, end }, zone), label).toEqual([...days]);
-        expect(count24HourPeriods({ start, end }), label).toBe(periods);
+        expect(count24HourPeriods({ start, end }, zone), label).toBe(periods);
       }
     }
   });
