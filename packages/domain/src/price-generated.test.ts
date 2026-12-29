@@ -260,9 +260,9 @@ describe('the price of generated rentals', () => {
     },
   );
 
-  it('is never lower for more units, at the same rate', () => {
-    const next = generator(41);
-    for (let index = 0; index < 400; index += 1) {
+  it.each([41, 107])('is never lower for more units, for 200 rentals from %i', (seed) => {
+    const next = generator(seed);
+    for (let index = 0; index < 200; index += 1) {
       const { gear, units, days } = someRental(next);
       const discount = somePercentage(next);
       const totalOf = (quantity: number) => {
@@ -291,17 +291,15 @@ describe('the price of generated rentals', () => {
    * - An order discount as a percentage q leaves D × (1 − q) of that difference D, and both order discounts
    *   are rounded once: 2 halves more. For q above zero that is less than D + 1, so it adds nothing to D.
    */
-  const splits = [1, 2, 3, 4].flatMap((parts) => [
-    { parts, off: 'nothing', limit: parts },
-    { parts, off: 'a percentage', limit: parts + 1 },
-    { parts, off: 'an amount', limit: parts },
-  ]);
-  it.each(splits.flatMap((split) => [43, 73].map((seed) => ({ ...split, seed }))))(
-    'changes by $limit at most on two lines, for $parts components and $off off, 250 from $seed',
-    ({ parts, off: kind, limit, seed }) => {
+  const splits = [1, 2, 3, 4].flatMap((parts) =>
+    [43, 73, 79, 83, 89, 97, 101, 103].map((seed) => ({ parts, seed })),
+  );
+  it.each(splits)(
+    'changes on two lines by 1 for each component at most, and by 1 more with a percentage off, for 100 kits of $parts from $seed',
+    ({ parts, seed }) => {
       const next = generator(seed);
-      let most = 0;
-      for (let index = 0; index < 250; index += 1) {
+      const most = { nothing: 0, percentage: 0, amount: 0 };
+      for (let index = 0; index < 100; index += 1) {
         // In half of the cases all components are the same, so that they are rounded in the same direction.
         const factors: FactorTable = [150, 250, 350, 450, 550, 650, 750];
         const same = { dayRate: usd(next(40)), factors, quantity: 1 };
@@ -315,32 +313,36 @@ describe('the price of generated rentals', () => {
         const [a, b, days] = [1 + next(5), 1 + next(5), 1 + next(6)];
         const prices = [a, b, a + b].map((units) => priceOf(gear, units, days).price.amount);
         const [ofA = 0, ofB = 0, ofBoth = 0] = prices;
-        const percentage = kind === 'a percentage' ? somePercentage(next) : null;
-        const amount = kind === 'an amount' ? Math.max(0, ofBoth - next(1 + next(ofBoth + 1))) : 0;
-        if (amount > ofA + ofB) {
-          // No division of it is accepted.
-          expect(amount - ofA - ofB).toBeLessThanOrEqual(limit);
-          continue;
-        }
-        const onA = Math.min(amount, ofA);
         const ofOrder = next(2) === 0 ? null : somePercentage(next);
-        const totalOf = (split: [price: number, amount: number][]) => {
-          const lines = split.map(([price, part]) => ({
-            kind: lineKind.rental,
-            price: usd(price),
-            discount: kind === 'an amount' ? off(part) : percentage,
-          }));
+        const totalOf = (split: [price: number, discount: Discount | null][]) => {
+          const lines = split.map(([price, discount]) => {
+            return { kind: lineKind.rental, price: usd(price), discount };
+          });
           return discountOrder({ currency: 'USD', lines, discount: ofOrder }).total.amount;
         };
-        const twoLines = totalOf([
-          [ofA, onA],
-          [ofB, amount - onA],
-        ]);
-        most = Math.max(most, Math.abs(totalOf([[ofBoth, amount]]) - twoLines));
+        const change = (one: Discount | null, onA: Discount | null, onB: Discount | null) => {
+          const oneLine = totalOf([[ofBoth, one]]);
+          const twoLines = totalOf([
+            [ofA, onA],
+            [ofB, onB],
+          ]);
+          return Math.abs(oneLine - twoLines);
+        };
+        const percentage = somePercentage(next);
+        const amount = Math.max(0, ofBoth - next(1 + next(ofBoth + 1)));
+        const onA = Math.min(amount, ofA);
+        most.nothing = Math.max(most.nothing, change(null, null, null));
+        most.percentage = Math.max(most.percentage, change(percentage, percentage, percentage));
+        // When the two lines cost less than the amount, they refuse it, however it is divided.
+        const excess = amount - ofA - ofB;
+        const changed = excess > 0 ? excess : change(off(amount), off(onA), off(amount - onA));
+        most.amount = Math.max(most.amount, changed);
       }
-      expect(most).toBeLessThanOrEqual(limit);
-      // The cases come near it, and the tests below reach it.
-      expect(most).toBeGreaterThanOrEqual(parts);
+      expect(most.nothing).toBeLessThanOrEqual(parts);
+      expect(most.percentage).toBeLessThanOrEqual(parts + 1);
+      expect(most.amount).toBeLessThanOrEqual(parts);
+      // The cases come near the limits, and the tests below reach them.
+      expect(Math.min(...Object.values(most)), label(most)).toBeGreaterThanOrEqual(parts);
     },
   );
 });
