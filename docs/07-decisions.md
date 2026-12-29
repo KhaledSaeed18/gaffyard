@@ -1172,7 +1172,7 @@ Zod did need a change. It tries `new Function()` as soon as an object schema is 
 **Consequences.**
 
 - A change that can be seen needs new pictures from both systems (DEC-51).
-- 126 pictures for each system, 90 of pages and 36 of components: 3.7 MB for Linux and 4.1 MB for macOS, the largest 100 kB. Git keeps every old version: a change of all of them adds about 4 MB, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
+- 162 pictures for each system, 126 of pages and 36 of components: 4.8 MB for Linux and 5.4 MB for macOS, the largest 100 kB. Git keeps every old version: a change of all of them adds about 5 MB for each system, of one component about 0.14 MB. Each new page adds 36 pictures, 18 for each system. Before M2, a page needs a way to say which looks are pictured.
 - The form of the Locations was left out at first, because its pictures were not the same every time. The cause is known now, and it is in (DEC-50).
 - A page in a shell scrolls inside the shell, so its picture ends at the lower edge of the window. Of the form, the pictures show the first part.
 - A new version of the browser, of macOS or of the runner image can change them all.
@@ -1629,7 +1629,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
 - **The carrier is a cookie that the browser writes,** `gy-demo-user`, with the id of a demo user and the second at which the session ends: `Path=/`, `SameSite=Lax`, `Secure` on https, for one host only and so for one tenant. **It protects nothing,** and the sign-in page says so: anyone can write another id into it, which is no more than the page offers. It has no name, role or permission in it; readers look those up. A damaged value is no session, and no error. The same will hold for the id of another tenant: today `readDemoUser` returns any id of the right form, and the lookup comes with the first reader that needs the user, in the next pull requests.
 - **A session lasts eight hours and is not made longer by use.** The length is one constant, `sessionSeconds`. The end is in the value as well as in `Max-Age`, so that the reader in the browser checks it against a clock that a test can move.
-- **The server never checks the end,** only that the value has the right form and that the tenant has this user. The browser writes the end by its own clock. If that clock is nine hours slow, each session would already be over for the server, and it would send the visitor back to the sign-in page for ever, without a message. So the end is kept by `Max-Age` and by the reader in the browser, which go by the same clock. A visitor can write a later end by hand. That is accepted for a cookie that allows nothing by itself.
+- **The server never checks the end.** No code on the server reads the cookie yet; that starts with the third pull request for signing in (the proxy), and this holds from then on. It checks only that the value has the right form and that the tenant has this user. The browser writes the end by its own clock. If that clock is nine hours slow, each session would already be over for the server, and it would send the visitor back to the sign-in page for ever, without a message. So the end is kept by `Max-Age` and by the reader in the browser, which go by the same clock. A visitor can write a later end by hand. That is accepted for a cookie that allows nothing by itself.
 - `document.cookie` is allowed in a second file for this, `shared/auth/mock/demo-user-cookie.ts` (DEC-35 has the first). The adapter reads the cookie back after writing it, because a browser that refuses one does not say so.
 - **The demo users** are in `packages/mock-api`, one for each role of doc 02 section 7. `demoUsers` takes one tenant, so a page names those of its own tenant only. **The module has those of all tenants, so it stays on the server:** the mock API in the service worker host will get the users of its tenant from the page, as data, and never by import. dependency-cruiser refuses the import (`demo-users-only-on-server`), and an end-to-end test looks for the names in the built scripts.
 - **`AuthPort` has `signIn` and `signOut`.** What a person signs in with is a type parameter, so M8 replaces the adapter and the form together. Only `shared/auth`, the hosts of the mock API and the sign-in page may import `shared/auth/mock`; dependency-cruiser checks it.
@@ -1645,6 +1645,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
 - In this step nothing links to the pages, and no area asks for a session yet. The proxy, the mock API and the shells follow in the next pull requests.
 - The names of the demo users are in the HTML of a public page. They are invented.
+- The two pages have budgets for JavaScript of their own, the measured size and 2.5%: 319 kB for `/sign-in` and 309 kB for `/signed-out`, in Arabic 334 and 324 kB. They are far under the 357 kB of the storefront, so its budget would not notice if they grew. No other budget changed.
 
 **Evidence.**
 
