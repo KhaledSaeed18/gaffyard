@@ -616,7 +616,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 - `useTheme` reads the tenant's values, not those of the brand theme as DEC-21 says.
 - The HTML grows by about 5 kB, gzip, because it contains the theme object.
 - The icons are imported from the main entry of `@astryxdesign/theme-neutral`, which adds 9 kB of JavaScript for a theme that is not used. The smaller entry `/built` is only accepted by doctor together with the theme's CSS (DEC-22).
-- For a tenant, the accent replaces the amber of the brand theme, which is all the brand theme changes today. So the presets `gaffyard` and `neutral` look the same with the same accent.
+- For a tenant, the accent replaces the amber of the brand theme. Beside it, the brand theme changes only the outline of controls, which has too little contrast in `neutral`. So with the same accent, the presets `gaffyard` and `neutral` look the same except for that outline.
 
 **Evidence.**
 
