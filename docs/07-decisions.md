@@ -1619,6 +1619,51 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
 **Evidence.** `packages/domain/src/zoned-time.test.ts` and `rental-period.test.ts`, also run under several zones of the machine. For the limit: `process.versions.tz` and `Intl.DateTimeFormat` in Node.js 24.15.0, compared with `date` under the zone data 2026f of macOS.
 
+### DEC-60 — How a price is built
+
+**Date.** 2026-12-27
+
+**Context.** Doc 02 section 5 named the pricing rules, but not the order in which they apply or what happens at their edges. Parts of it could not be calculated: the formula had no place for a discount on the order, it multiplied sales and services by the days, and a cut-off time that "adds a day" had nothing to add to when every calendar day counts already. The owner was shown 20 worked prices, with two possible readings and a recommendation for each open question.
+
+**Decision.** Decided by the owner on 2026-12-27, all 19 as recommended:
+
+| # | Question | Answer | Not chosen |
+|---|---|---|---|
+| D1 | The gear is back by the cut-off time. Does that day count? | No | Yes, every calendar day counts |
+| D2 | The gear is picked up late in the afternoon. Does that day count? | Yes, always | No, from 15:00 on it is free |
+| D3 | Can six days cost more than a week? | No, never | Yes, only a full week has the price of a week |
+| D4 | What do the days after a full week cost? | They start again at the top of the factor table | Every week that has begun is billed in full |
+| D5 | Is there a price of its own for a month? | No, staff give a discount | Yes, four weeks for the price of three |
+| D6 | What does a weekend rental cost that is back before Monday? | No more than the whole weekend | The days that it took |
+| D7 | Does the weekend rule help a rental that goes on after the weekend? | Yes: the factor of the weekend, and the other days by the table, if that is cheaper | No |
+| D8 | How is a late day charged? | The full day rate, on top | The rental is priced again |
+| D9 | How long is a period of 24 hours when the clocks change? | From a time on the clock to the same time on the next day | 24 hours that pass |
+| D10 | What is an order discount a percentage of? | Of what is left after the line discounts | Of the price before discounts |
+| D11 | What must stay within the discount ceiling? | All discounts together | Each discount by itself |
+| D12 | Which lines get the order discount? | Rental lines only | All lines |
+| D13 | Is the damage waiver calculated before or after discounts? | After | Before |
+| D14 | Does sub-rented gear carry the waiver? | Yes | No |
+| D15 | Is the waiver taxed at Northlight? | Yes, until an accountant has answered | No |
+| D16 | Where is tax rounded? | On each line | Once, on the total |
+| D17 | Which way does tax go that ends in exactly half a minor unit? | Up | To the even neighbour |
+| D18 | Is there a price for half a day? | No, one day is the minimum | Yes, up to four hours |
+| D19 | What does a cancellation in the last 24 hours cost? | One day rate for each unit | Half of the rental price |
+
+The owner answered these questions and no others. Doc 02 section 5 has the rules that follow, each with the numbers of its answers, and the worked examples. What the rules need beyond the answers is marked † there and is provisional.
+
+**Consequences.**
+
+- **D9 changes code that is merged.** `count24HourPeriods` in `packages/domain` counts hours that pass, and gives 3 for Saturday 10:00 to Monday 10:00 when the clocks go back. It has to give 2, and needs the time zone for that. When the clocks go forward, it is the other way round: Saturday 23:30 to Monday 00:15 are 23 hours and 45 minutes, and now two periods, because the second one begins on Sunday at 23:30. The first pull request with pricing code changes the function, its tests and both rows in doc 02 section 4.
+- **D1 needs a minimum of one day.** Gear that is picked up and brought back on one morning before the cut-off time would have no chargeable day at all. A return at midnight needs care as well: the day that ends then counts in full, and the cut-off time belongs to the day that begins.
+- **D17 departs from the rounding of prices.** Prices and discounts keep the even neighbour. The money helpers already ask each caller for its mode, so nothing changes there.
+- **D3, D4, D6 and D7 together:** at a house that counts calendar days, a rental that lies within a longer one never costs more than the longer one, as long as the factors for 1 to 6 days do not fall and the factor of the weekend is not below that of one day. A test can state this without knowing a single price. It does not hold for a house that counts periods of 24 hours, when the clock skips the pickup time on a later day. In Los Angeles, a rental from Sat 13 Mar 2027 02:45 to Sun 14 Mar 03:15 is one period, because 02:45 does not exist on that Sunday and becomes 03:45. Picked up later, at 03:00, it is two. What holds at every house: with the same pickup, a later return never costs less.
+- **D11 needs all rental lines** to judge one discount. That the ceiling is judged on them alone is provisional, and so discounts on other lines are not judged yet.
+- D2 is not what every house does. At least two rental houses in the US bill nothing for the day of an afternoon pickup. It can become a setting later without changing a price of today.
+- What the owner has not decided is marked † in doc 02: the settings of the demo houses, such as the discount ceiling of 20 % and the deposit of $2,500, and the readings that the rules need. Three of them matter most: what a late day is, what the ceiling is a share of, and whether the days of the weekend are a setting.
+- **To ask a tax adviser before a real house uses this:** whether a waiver is taxed in California, and D16 and D17 for the Emirates. Guides to the VAT rules there describe rounding on each line. The guideline of the Ministry of Finance for electronic invoices speaks of rounding on the total of the invoice and not on the line.
+
+**Evidence.** Each price was calculated twice, with the money helpers and the rental periods of `packages/domain` and with a separate script that shares no code with them. The second one also compared 14,028 rentals within three weeks at Northlight and found none that costs more than a longer one around it. Market practice: published price lists and terms of rental houses, and notices of the tax offices (section 9). No published terms of a house in the Gulf were found, so the four-day week of Sahra is plausible and not proven.
+
 ## 6. Spike results (M0)
 
 Two spikes ran on 2026-12-25 on macOS with Node 24.15.0 and headless Chromium. The core spike was then verified by an independent re-run; where the report and the verification disagree, the verification is used.
@@ -1768,6 +1813,8 @@ nuqs: https://nuqs.dev/docs/adapters · next-intl: https://next-intl.dev/docs/ro
 
 Rental software: https://help.booqable.com/en/articles/3845244-the-booqable-order-workflow · https://help.booqable.com/en/articles/3461344-glossary · https://help.current-rms.com/articles/660518-how-is-availability-calculated · https://support.rentman.io/hc/en-us/articles/23361953107346-Difference-between-Project-Status-and-Equipment-Status-in-the-Warehouse · https://www.flexrentalsolutions.com/event-rental-software-features/warehouse-logistics/manifest-management/ · https://www.hirehop.com/api_documentation/
 
-Rental houses' terms: https://www.abelcine.com/help-center/rental-policies-and-procedures · https://www.rule.com/?p=2339 · https://www.lensrentals.com/rental-agreement · https://procam.com/pages/rentals-faq · https://www.vistek.ca/rentals/policies
+Rental houses' terms: https://www.abelcine.com/help-center/rental-policies-and-procedures · https://www.rule.com/?p=2339 · https://www.lensrentals.com/rental-agreement · https://procam.com/pages/rentals-faq · https://www.vistek.ca/rentals/policies · https://camerarentalsnyc.com/pricing_insurance · https://samys.com/images/pdf/Rental_Catalog_March2017.pdf
+
+Tax: https://cdtfa.ca.gov/formspubs/l1037.pdf · https://cdtfa.ca.gov/industry/rental-companies/industry-topics.htm · https://mof.gov.ae/wp-content/uploads/2026/10/UAE-Electronic-Invoicing-Guidelines_En.pdf · https://exceldatapro.com/vat-public-clarification-tax-invoices
 
 Payments and safety: https://docs.stripe.com/payments/place-a-hold-on-a-payment-method · https://www.pcisecuritystandards.org/faqs/1438/ · https://www.hse.gov.uk/electricity/faq-portable-appliance-testing.htm
