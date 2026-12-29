@@ -72,8 +72,9 @@ export const lighthouseSettings = {
     },
   },
   /**
-   * By tenant and path: every home page, the heavier shell in each language, and the first pages with
-   * data or a form. Those whose title comes with the data are not here yet (DEC-56).
+   * By tenant and path: every home page, the heavier shell in each language, the page for signing in,
+   * and the first pages with data or a form. Those whose title comes with the data are not here yet
+   * (DEC-56).
    */
   pages: {
     'northlight/en': 'public',
@@ -81,6 +82,8 @@ export const lighthouseSettings = {
     'sahra/ar': 'public',
     'northlight/en/ops': 'private',
     'sahra/ar/account': 'private',
+    'northlight/en/sign-in': 'private',
+    'sahra/ar/sign-in': 'private',
     'northlight/en/admin/locations': 'private',
     'sahra/ar/admin/locations': 'private',
     'northlight/en/admin/locations/new': 'private',

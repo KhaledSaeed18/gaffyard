@@ -8,6 +8,8 @@ import type { LocationId } from '@gaffyard/contracts/location';
  */
 export const routes = {
   home: '/',
+  signIn: '/sign-in',
+  signedOut: '/signed-out',
   account: '/account',
   ops: '/ops',
   admin: '/admin',

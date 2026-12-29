@@ -60,6 +60,8 @@ export const pictureModes = ['light', 'dark'] as const;
 /** Name of each page and its path below the language. */
 export const picturePages = {
   home: '',
+  'sign-in': '/sign-in',
+  'signed-out': '/signed-out',
   ops: '/ops',
   locations: '/admin/locations',
   'new-location': '/admin/locations/new',

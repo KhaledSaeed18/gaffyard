@@ -50,10 +50,10 @@ Risks for the next PRs:
 - **PR 4, mock API:** the Route Handler host lets anyone write until it has a session, so no build with it may be public before (DEC-43).
 - **Every PR with a page:** add the page to `PagePath` and `routes` in `shared/lib/routes.ts`, to `navigation` in `shared/shell/areas.ts` with its text in both catalogues, and give its route a budget. The shell has the landmark `main` and the padding already. A page with a param that the build does not know needs `export const instant = false` (DEC-53).
 - **PR 6, mock sign-in (item 7)** waits for PR 4, because the users, their roles and the session are data of the mock API, and the API takes the tenant and the permissions from the session. Nothing of it is in PR 5: the side bar says that nobody is signed in, and there is no `AuthPort`, because no component needs one yet (DEC-32). The steps:
-  1. `contracts`: the schemas of the session and of the permission keys, and the endpoints to sign in, sign out and switch the account.
-  2. `mock-api`: seeded users for each role of both tenants, the session in the store, and `401` and `403` in the handlers. The service worker cannot see an `httpOnly` cookie, so the session needs another carrier in this phase; decide which one.
+  1. `contracts`: the kinds of user and their roles. There are no endpoints to sign in and out before M8, because the browser writes the mock session (DEC-59).
+  2. `mock-api`: seeded users for each role of both tenants, and `401` and `403` in the handlers. The service worker cannot see an `httpOnly` cookie, so the session is only in a cookie that the browser writes, and not in the store (DEC-59).
   3. `shared/auth`: `AuthPort`, its mock adapter, `can()` and `<Can>`.
-  4. The route group `(auth)` with a form in the shell of the storefront, and in the shells the name and the menu of the user in place of the sentence.
+  4. The route group `(auth)` with a form in a frame of its own, without the shell of the storefront (DEC-59), and in the shells the name and the menu of the user in place of the sentence.
   5. The navigation takes the permission of each item from `areas.ts`; the proxy redirects a visitor without a session. The API stays the authority.
 
   Before the first signed-in page is merged, **all** of these must hold:
@@ -98,6 +98,10 @@ Not in PR 4, and due before the first command that changes two records: `Store.c
 - **A sign that a page is on its way.** On a slow phone nothing happens for about 3.5 seconds after a tap on a link of the shell (DEC-54).
 - **A question of our own before a link takes unsaved changes away.** Today only *Cancel*, *Load the latest version* and the browser ask. `Link` of Next.js has `onNavigate`, whose `preventDefault()` stops the navigation, so our link components could ask too. Back and Forward stay without a question, because Next.js has no hook for them (DEC-46).
 - **Messages that are compiled in the build.** next-intl sends its parser for messages to the browser, 7.5 kB.
+- **The demo locations of all tenants are in a script for the browser.** `createSeed` takes one tenant, but its module has the names of all, such as "Burbank Main", and the worker host of the mock API imports it. The demo users are kept out in another way (DEC-59).
+- **The outline of a radio button that is not chosen is too weak at Northlight:** about 1.5:1 in light and 2.2:1 in dark, where WCAG 1.4.11 asks for 3:1. It is `--color-border-control` of `theme-neutral`. A pull request of its own for the theme.
+- **The error page inside a shell cuts off its button at 320 px** at Sahra in Arabic: 5.0 px of the text are missing at 320 px, 3.2 at 325 and 1.3 at 330; from 335 px on it fits. English is not cut off. It should be fixed soon, because rule I4 asks for WCAG 2.2 AA, and criterion 1.4.10 (reflow) is about a width of 320 px. In the frame for signing in the page is compact, which solves it there (DEC-59). The four areas need the same, with new pictures if one shows it.
+- **Without JavaScript nothing says so.** The form for signing in stays disabled, and no page of the app has a `<noscript>`. A decision for the whole app.
 - **Zod in the browser** is 32.9 kB on every page with data. `jitless` does not make it smaller. It is also much of the longest task when such a page starts. On the slow kinds of computer, which CI gave to 14 of 32 jobs, the list and the form of the Locations are over the limit for the blocking time, which an exception allows for now. Loading it with the first request was built and measured: 20% less blocking time for the list and 3% for the form, but the rows in Arabic came 0.3 seconds later, so it was not kept (DEC-56). With the real server, the 96 kB of the mock API are gone, and it is worth another look.
 - **The top bar of a phone comes late in the staff areas.** Operations and back office have no top bar on a wide screen, so the HTML of the server has none, for a phone neither. The side bar is in that HTML and hidden by CSS. When React starts, `AppShell` removes the side bar and adds a bar of 48 px with the button of the drawer, which pushes the page down. That is the whole layout shift of 0.058. The portal has a bar from the start and shifts by 0.005. Starting the hidden side bar costs about 9% of the work of a page that is only the shell, and next to nothing on the list (DEC-56). To do in a small pull request of its own after PR 4, because it changes every page of the staff areas: room for the 48 px on narrow screens from the start, which should take the whole shift away. A `TopNav` for them, as in the portal, is the other way. No way out is `mobileNav.defaultIsMobile`: the pages are made in the build, one for every width, and with it the wide screens jump by 0.20 to 0.22.
 - **`SideNav` brings the code for changing its width,** which no area uses: 26 of the 103 kB of `AppShell` and `SideNav` bundled alone, with the animations it needs.
@@ -105,6 +109,8 @@ Not in PR 4, and due before the first command that changes two records: `Store.c
 
 Due with sign-in (PR 6):
 
+- **Two tabs share one session,** because it is one cookie. Somebody who signs in as another user in one tab changes the user of the other.
+- **`demo-session-only-from-auth` does not list `src/proxy.ts`,** which will need the session. The rule and its fixtures change together with the proxy.
 - **The pages of the back office can be kept by a shared cache today** (`s-maxage`), because they hold no data. With a session they must become private and dynamic.
 - Sign-in replaces `demoPermissions` in the four pages, in `mock-worker.ts` and in `mock-route.server.ts`, all at once. It handles `401`, and clears the query cache when somebody signs out.
 
@@ -184,6 +190,8 @@ The front end changes in these places only:
 - server prefetch on storefront routes;
 - the source of the tenant records, from seed data to the server (DEC-21): `shared/tenant/tenants.server.ts`, which supplies the host map, the prerendered tenants, the stylesheet settings and the site URL of a tenant, and `env.schema.ts`, which checks `DEFAULT_TENANT`;
 - removal of the mock worker from production builds.
+
+The form for signing in needs one thing that the mock cannot show: a real request takes time, and its answer can come after the visitor has left the page. It must not take them anywhere then, as DEC-46 asks of every form.
 
 What the server must honour, because the front end relies on it and the mock already does it (DEC-44):
 

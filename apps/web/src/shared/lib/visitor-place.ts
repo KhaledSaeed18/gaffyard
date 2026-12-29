@@ -109,8 +109,9 @@ const longestWait = 10_000;
 /**
  * For work that is done and ends by opening another page, such as a form that was saved. Until that page
  * is there, what was done stays busy, so that nobody does it twice. `release` ends that: when the page
- * is left, when it turns out that no other page comes, or after ten seconds, whatever has happened. It
- * must be safe while the next page is still on its way.
+ * is left, when it turns out that no other page comes, when the browser shows the page again that it had
+ * kept, or after ten seconds, whatever has happened. It must be safe while the next page is still on its
+ * way.
  *
  * Returns what to call when the work is done, with what opens the page. A visitor who has asked for
  * another page gets that one, and `goOn` runs only if they are still here when that has ended.
@@ -142,9 +143,18 @@ export function useGoOn(release: () => void): (goOn: () => void) => void {
     };
     stayListeners.add(stay);
     const stopListening = onSamePageAgain(end);
+    // The browser can keep a whole document that was left, with its timers standing still, and shows it
+    // again after Back. What was busy then waits for a page that has already come.
+    const shownAgain = ({ persisted }: PageTransitionEvent) => {
+      if (persisted) {
+        end();
+      }
+    };
+    window.addEventListener('pageshow', shownAgain);
     return () => {
       stayListeners.delete(stay);
       stopListening();
+      window.removeEventListener('pageshow', shownAgain);
     };
   }, [end]);
   return (goOn) => {

@@ -58,6 +58,32 @@ export const en = {
     search: 'Search',
     noResults: 'Nothing found',
   },
+  signIn: {
+    title: 'Sign in',
+    notice: 'This is a demo. There is no password, and nothing here is protected.',
+    users: 'Continue as',
+    action: 'Sign in',
+    failed: 'You are not signed in',
+    failedDescription:
+      'Your browser does not store cookies for this site. Allow them, then try again.',
+  },
+  signedOut: {
+    title: 'You are signed out',
+    description: 'Sign in again to go on with your work.',
+    signIn: 'Sign in',
+    home: 'Go to the start page',
+  },
+  roles: {
+    owner: 'Owner',
+    rental_agent: 'Rental agent',
+    warehouse: 'Warehouse',
+    service: 'Service',
+    finance: 'Finance',
+    account_owner: 'Customer, account owner',
+    account_manager: 'Customer, manager',
+    account_crew: 'Customer, crew',
+    accounts_payable: 'Customer, accounts payable',
+  },
   error: {
     title: 'Something went wrong',
     description: 'This page could not be shown. Try again, or go back to the start page.',

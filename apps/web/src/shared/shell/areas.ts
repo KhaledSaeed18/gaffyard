@@ -47,8 +47,8 @@ export interface NavigationLink {
   readonly leavesArea: boolean;
 }
 
-/** The area of a page, by the first segment of its path. */
-export function areaOf(page: PagePath): Area {
+/** The area of a page, also of an unknown one, by the first segment of its path. */
+export function areaOf(page: string): Area {
   const area = page.split('/')[1] ?? '';
   return area === 'account' || area === 'ops' || area === 'admin' ? area : 'storefront';
 }
