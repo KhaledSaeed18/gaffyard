@@ -157,6 +157,21 @@ describe('virtual kits (the worked examples of doc 02)', () => {
     expect(kitOf({ ...charging, beforeMinutes: 120 })).toBe(1);
   });
 
+  it('count the units of a component, whichever they are, although one may have to be changed', () => {
+    const visits = [
+      windowOf('first supplier', stockWindowKind.subRental, 1, hours(-1, 24)),
+      windowOf('second supplier', stockWindowKind.subRental, 1, hours(24, 50)),
+    ];
+    const answer = availabilityOfKit(
+      [{ itemId: 'lens', quantityPerKit: 1 }],
+      [],
+      stocksOf({ lens: [1, visits] }),
+      rental,
+    );
+    expect(answer.available).toBe(2);
+    expect(answer.scarcest[0]?.availability.freeThroughout).toBe(1);
+  });
+
   it('count a component that is listed twice with the sum', () => {
     const twice = [
       { itemId: 'lens', quantityPerKit: 2 },
