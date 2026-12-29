@@ -622,7 +622,10 @@ describe('against a slow count', () => {
     expect(Math.min(complete, 1_000 - complete)).toBeGreaterThan(200);
   });
 
-  /** A unit on a shelf, with the hours in which it is there. */
+  /** Everything happens in steps of 4 hours, and the rental takes 12 of them. */
+  const steps = (start: number, end: number) => hours(4 * start, 4 * end);
+
+  /** A unit on a shelf, with the steps in which it is there. */
   interface Unit {
     readonly from: number;
     readonly until: number;
@@ -630,16 +633,16 @@ describe('against a slow count', () => {
 
   /** The house's own units, those of suppliers for some time, and what others have promised to them. */
   function randomShelf() {
-    const [before, after] = [next(2) * next(5), next(2) * next(5)];
+    const [before, after] = [next(2) * next(3), next(2) * next(3)];
     const owned = next(15);
     const visits = Array.from({ length: next(4) }, () => {
-      const start = next(50) - 8;
+      const start = next(12) - 2;
       const units = 1 + next(6);
-      return { start, end: start + 1 + next(70), units };
+      return { start, end: start + 1 + next(17), units };
     });
     const bookings = Array.from({ length: next(4) }, () => {
-      const start = next(60) - 8;
-      return { start, end: start + 1 + next(20), units: 1 + next(3) };
+      const start = next(15) - 2;
+      return { start, end: start + 1 + next(5), units: 1 + next(3) };
     });
     const units: Unit[] = [
       ...Array.from({ length: owned }, () => ({ from: -100, until: 200 })),
@@ -649,81 +652,90 @@ describe('against a slow count', () => {
     ];
     const windows = [
       ...visits.map((visit, index) =>
-        windowOf(`v${index}`, 'sub_rental', visit.units, hours(visit.start, visit.end)),
+        windowOf(`v${index}`, 'sub_rental', visit.units, steps(visit.start, visit.end)),
       ),
       ...bookings.map((some, index) =>
-        windowOf(`b${index}`, 'order', some.units, hours(some.start, some.end)),
+        windowOf(`b${index}`, 'order', some.units, steps(some.start, some.end)),
       ),
     ];
-    const buffers = { beforeMinutes: 60 * before, afterMinutes: 60 * after };
-    /** The hours in which a rental of 48 hours needs its units, with the time to prepare and to clean. */
-    const needed = Array.from({ length: 48 + before + after }, (_, index) => index - before);
-    /** Whether so many units can be handed out in each hour, after the others have got theirs. */
-    const has = (count: number, from: readonly Unit[]) =>
-      needed.every((hourOfRental) => {
-        const shelf = from.filter((unit) => unit.from <= hourOfRental && hourOfRental < unit.until);
-        for (const booking of bookings) {
-          if (booking.start <= hourOfRental && hourOfRental < booking.end) {
-            for (let unit = 0; unit < booking.units; unit += 1) {
-              if (!shelf.pop()) {
-                return false;
-              }
-            }
+    const buffers = { beforeMinutes: 240 * before, afterMinutes: 240 * after };
+    /** The steps in which the rental needs its units, with the time to prepare and to clean. */
+    const needed = Array.from({ length: 12 + before + after }, (_, index) => index - before);
+    /** What is left on the shelf in each step, after the others have got theirs one by one. */
+    const leftOf = (from: readonly Unit[]) =>
+      needed.map((step) => {
+        const isIn = ({ start, end }: { start: number; end: number }) =>
+          start <= step && step < end;
+        const shelf = from.filter((unit) => isIn({ start: unit.from, end: unit.until }));
+        let owed = 0;
+        for (const booking of bookings.filter(isIn)) {
+          for (let unit = 0; unit < booking.units; unit += 1) {
+            owed += shelf.pop() ? 0 : 1;
           }
         }
-        return count <= shelf.length;
+        return owed > 0 ? null : shelf.length;
       });
-    const staying = units.filter((unit) => needed.every((h) => unit.from <= h && h < unit.until));
+    const canGive = (count: number, left: readonly (number | null)[]) =>
+      left.every((units) => units !== null && count <= units);
+    const all = leftOf(units);
+    /** Of those that are there in every step. Nobody has to bring one back to get another one. */
+    const staying = leftOf(
+      units.filter((unit) => needed.every((step) => unit.from <= step && step < unit.until)),
+    );
     return {
       records: [owned, windows, buffers] satisfies [number, StockWindow[], Buffers],
-      has: (count: number) => has(count, units),
-      /** The same, and nobody has to bring a unit back to get another one. */
-      hasThroughout: (count: number) => has(count, staying),
+      has: (count: number) => canGive(count, all),
+      hasThroughout: (count: number) => canGive(count, staying),
     };
   }
 
-  it('finds as many kits as fit, and as many that keep their units, when one is added at a time, in 4,000 cases', () => {
-    const seen = { none: 0, some: 0, changed: 0, notByTheScarcest: 0, several: 0 };
-    for (let run = 0; run < 4_000; run += 1) {
-      const lines = randomLines().slice(next(3));
-      const others = lines.flatMap(layOut);
-      const shelves = new Map(items.map((item) => [item, randomShelf()]));
-      const stocks = stocksOf(
-        Object.fromEntries([...shelves].map(([item, { records }]) => [item, records])),
-      );
-      const components = randomComponents();
-      // Only the items of the kit decide, whether the rest of the order fits or not.
-      const inKit = [...new Set(components.map(({ itemId }) => itemId))];
-      const unitsOf = (item: string, kits: number) =>
-        [...others, ...layOut({ id: 'kit', quantity: kits, components })].filter(
-          ({ itemId }) => itemId === item,
-        ).length;
-      const addKits = (fits: (item: string, units: number) => boolean | undefined) => {
-        let kits = 0;
-        while (inKit.every((item) => fits(item, unitsOf(item, kits + 1)))) {
-          kits += 1;
-        }
-        return { kits, stoppedBy: inKit.filter((item) => !fits(item, unitsOf(item, kits + 1))) };
-      };
-      const all = addKits((item, units) => shelves.get(item)?.has(units));
-      const throughout = addKits((item, units) => shelves.get(item)?.hasThroughout(units));
+  it.each([20_261_229, 20_261_230])(
+    'finds as many kits as fit, and as many that keep their units, in 2,500 cases from %d',
+    (seed) => {
+      state = seed;
+      const seen = { none: 0, some: 0, changed: 0, notByTheScarcest: 0, several: 0 };
+      for (let run = 0; run < 2_500; run += 1) {
+        const lines = randomLines().slice(next(3));
+        const others = lines.flatMap(layOut);
+        const components = randomComponents();
+        // Only the items of the kit decide, whether the rest of the order fits or not.
+        const inKit = [...new Set(components.map(({ itemId }) => itemId))];
+        const shelves = new Map(inKit.map((item) => [item, randomShelf()]));
+        const stocks = stocksOf(
+          Object.fromEntries([...shelves].map(([item, { records }]) => [item, records])),
+        );
+        const unitsOf = (item: string, kits: number) =>
+          [...others, ...layOut({ id: 'kit', quantity: kits, components })].filter(
+            ({ itemId }) => itemId === item,
+          ).length;
+        // One kit is added at a time, until the next does not fit.
+        const addKits = (fits: (item: string, units: number) => boolean | undefined) => {
+          let kits = 0;
+          while (inKit.every((item) => fits(item, unitsOf(item, kits + 1)))) {
+            kits += 1;
+          }
+          return { kits, stoppedBy: inKit.filter((item) => !fits(item, unitsOf(item, kits + 1))) };
+        };
+        const all = addKits((item, units) => shelves.get(item)?.has(units));
+        const throughout = addKits((item, units) => shelves.get(item)?.hasThroughout(units));
 
-      const answer = availabilityOfKit(components, lines, stocks, rental);
-      expect(
-        { ...answer, scarcest: answer.scarcest.map(({ itemId }) => itemId) },
-        `run ${run}`,
-      ).toEqual({
-        available: all.kits,
-        availableThroughout: throughout.kits,
-        scarcest: all.stoppedBy,
-      });
-      seen.none += all.kits === 0 ? 1 : 0;
-      seen.some += all.kits > 0 ? 1 : 0;
-      seen.several += all.stoppedBy.length > 1 ? 1 : 0;
-      seen.changed += throughout.kits < all.kits ? 1 : 0;
-      const isSeen = throughout.stoppedBy.some((item) => all.stoppedBy.includes(item));
-      seen.notByTheScarcest += throughout.kits < all.kits && !isSeen ? 1 : 0;
-    }
-    expect(Math.min(...Object.values(seen))).toBeGreaterThan(20);
-  });
+        const answer = availabilityOfKit(components, lines, stocks, rental);
+        expect(
+          { ...answer, scarcest: answer.scarcest.map(({ itemId }) => itemId) },
+          `run ${run}`,
+        ).toEqual({
+          available: all.kits,
+          availableThroughout: throughout.kits,
+          scarcest: all.stoppedBy,
+        });
+        seen.none += all.kits === 0 ? 1 : 0;
+        seen.some += all.kits > 0 ? 1 : 0;
+        seen.several += all.stoppedBy.length > 1 ? 1 : 0;
+        seen.changed += throughout.kits < all.kits ? 1 : 0;
+        const isSeen = throughout.stoppedBy.some((item) => all.stoppedBy.includes(item));
+        seen.notByTheScarcest += throughout.kits < all.kits && !isSeen ? 1 : 0;
+      }
+      expect(Math.min(...Object.values(seen))).toBeGreaterThan(20);
+    },
+  );
 });
