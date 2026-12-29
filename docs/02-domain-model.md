@@ -16,7 +16,7 @@ One word per concept, used in code, API and UI copy.
 | Production | A customer's project that groups quotes and orders | project, job |
 | Quote | A priced offer; does not hold stock unless a hold is placed | estimate, quotation |
 | Order | A confirmed booking that reserves stock | job, opportunity |
-| Line | One row of an order: rental, sale, service or sub-rental | |
+| Line | One row of an order. Its kind is rental, sub-rental, sale, service (such as delivery or labour) or fee (such as a late fee) | |
 | Allocation | The link between a rental line and the specific asset fulfilling it | |
 | Pick list | The warehouse document for one pickup of an order | pull sheet, packing list |
 | Manifest | The record of what actually left and what is due back | |
@@ -303,13 +303,15 @@ What the rules above mean for days and times, as `rental-period.ts` and `zoned-t
 A price is computed from the rental period and the tenant's rules. Inputs and outputs are stored on the line, so a quote never changes silently.
 
 ```
-rental line       = day rate × billing factor(period) × units
-other line        = price × quantity          (sale, delivery, labour, fee)
+rental line       = day rate × billing factor(period) × units     (rental, sub-rental)
+other line        = price × quantity                              (sale, service, fee)
 order before tax  = Σ lines − line discounts − order discount + damage waiver
 order total       = order before tax + Σ tax of each line and of the waiver
 ```
 
-What the rules mean where several apply was decided by the owner on 2026-12-27 (DEC-60). **†** marks what is provisional until the owner confirms it; the list is at the end of the section.
+On 2026-12-27 the owner answered 19 questions about these rules, D1 to D19 (DEC-60), and nothing more. A rule names the answers that it rests on. **†** marks what no answer covers: the code follows it provisionally until the owner confirms it. The list is at the end of the section.
+
+A *rental line* is a line for rented gear, of own stock (rental) or of another house (sub-rental). Delivery and labour are services.
 
 ### What a house can set
 
@@ -323,29 +325,29 @@ What the rules mean where several apply was decided by the owner on 2026-12-27 (
 | Kit price | For each kit: the sum of its components, or a kit rate of its own | |
 | Damage waiver | Percentage of rental charges with a deductible, applied when no verified COI covers the order; never covers theft or loss unless the tenant says so | One house charges 15 % of rental with a $2,500 deductible; others cap liability at 10 % of replacement cost |
 | Deposit | Fixed amount, percentage of replacement value, or the COI deductible | From a small minimum up to full replacement value |
-| Late fee | A day rate for each late day, optionally capped; replacement value after a set number of days unreturned | |
-| Cancellation | Free until a set time before pickup, then a fee | Free until 24 hours before, then one day rate |
-| Tax | A rate for each type of line; a location may have rates of its own. Customers with a verified exemption certificate pay none | |
+| Late fee | A day rate for each late day, without a cap †; replacement value after a set number of days unreturned | |
+| Cancellation | One limit before pickup: free until then, and a fee after it. Several tiers by notice period are left out of the first version † | Free until 24 hours before, then one day rate or more |
+| Tax | A rate for each kind of line and for the waiver; a location may have rates of its own †. Customers with a verified exemption certificate pay none | |
 
 ### Rules
 
 In the order in which they apply:
 
-1. **Chargeable days, by the calendar.** Every calendar day of the rental counts, also the day of pickup, however late the pickup is. The day of the return counts only when the gear comes back after the cut-off time.
-2. **Chargeable days, by periods of 24 hours.** Each period that has begun counts. From a time on the clock to the same time on the next day is one period, also when the clocks change in that night and 23 or 25 hours pass.
-3. **At least one day.** There is no price for half a day. Gear that is picked up and brought back on one morning, before the cut-off time, is one day.
-4. **Billing factor.** The table gives the factor for up to 7 chargeable days. A longer rental is billed as its full weeks, each at the factor of 7 days, and the days that remain start again at the top of the table. There is no price of its own for a month: staff give a discount.
-5. **A part of a week never costs more than the week,** whatever the table says.
-6. **Weekend rule.** It applies to a rental that is picked up on Friday from the set time on, on Saturday or on Sunday. Its days up to Sunday are billed together at the factor of the weekend, also when the gear comes back before Monday. Days from Monday on start at the top of the table. The customer pays the lower of this and rule 4. A weekend in the middle of a longer rental changes nothing.
-7. **Lines.** Only rental lines, of own stock and of sub-rented gear, are multiplied by the billing factor. A sale, a delivery, labour and a fee have a plain price.
-8. **Discounts.** The discounts of the lines come first. The order discount is a percentage of what is then left of the rental lines, or an amount, and is shared among them in proportion. Lines of other types can have only a discount of their own.
-9. **Ceiling.** All discounts of an order together, as a share of the price before any discount, must not be above the tenant's ceiling. Exactly at the ceiling is allowed. Above it, the permission for it is needed (section 7).
-10. **Damage waiver.** The percentage is taken from the rental lines after all discounts, with those of sub-rented gear. Sales, delivery, labour and fees carry none.
-11. **Tax.** Prices are shown without tax, and tax has a line of its own. It is calculated for each line and for the waiver, on the amount after discounts.
-12. **Rounding.** Each amount is rounded once, to the minor unit, when it is calculated: the price of a line for all its units, each discount, the waiver, and the tax of each line. A discount is rounded first and then subtracted. An exact half goes to the even neighbour, but for tax it goes up. Totals are sums of rounded amounts and are never rounded again.
-13. **Deposit.** It is not part of the price. It is held, and released or captured (section 3).
-14. **Late return.** Each late day costs the full day rate for each unit, on top of the agreed price. A rental that staff extend in time is not late: it is priced again as one longer rental.
-15. **Cancellation.** Inside the set time before pickup, the fee is one day rate for each unit.
+1. **Chargeable days, by the calendar** (D1, D2). Every calendar day of the rental counts, also the day of pickup, however late the pickup is. The day of the return counts only when the gear comes back after the cut-off time.
+2. **Chargeable days, by periods of 24 hours** (D9). Each period that has begun counts. From a time on the clock to the same time on the next day is one period, also when the clocks change in that night and 23 or 25 hours pass. A time that the clock skips or shows twice on the next day is read as in DEC-58 †.
+3. **At least one day** (D18). There is no price for half a day. Gear that is picked up and brought back on one morning, before the cut-off time, is one day.
+4. **Billing factor** (D4, D5). The table gives the factor for up to 7 chargeable days. A longer rental is billed as its full weeks, each at the factor of 7 days, and the days that remain start again at the top of the table. There is no price of its own for a month: staff give a discount.
+5. **A part of a week never costs more than the week,** whatever the table says (D3).
+6. **Weekend rule** (D6, D7). It applies to a rental that is picked up on Friday from the set time on, on Saturday or on Sunday. Its days up to Sunday are billed together at the factor of the weekend, also when the gear comes back before Monday. Days from Monday on start at the top of the table. Each line is billed at the lower of this and rule 4. A weekend in the middle of a longer rental changes nothing. The weekend ends at the cut-off time on Monday †, is Saturday and Sunday for every house †, and the rule goes with calendar days only †.
+7. **Lines** †. Only rental lines are multiplied by the billing factor. Sales, services and fees have a plain price. Each fee is a line of its own.
+8. **Discounts** (D10, D12). The discounts of the lines come first. The order discount is a percentage of what is then left of the rental lines, or an amount. Other lines can have only a discount of their own. The order discount is shared among the rental lines in proportion to what is left of each †. The shares add up to it exactly: each is rounded down to the minor unit, and the units left over go, one each, to the lines that lost the largest part of a unit, and among equals to the first †.
+9. **Ceiling** (D11). All discounts together must not be above the tenant's ceiling. Exactly at the ceiling is allowed. Above it, the permission for it is needed (section 7). It is judged on the rental lines: their own discounts and the order discount, against their price before any discount †. Discounts on other lines are not judged yet, which is a known gap †.
+10. **Damage waiver** (D13, D14). The percentage is taken from the rental lines after all discounts, with those of sub-rented gear. Sales, services and fees carry none.
+11. **Tax** (D15, D16). Prices are shown without tax, and tax has a line of its own †. It is calculated for each line and for the waiver, on the amount after discounts.
+12. **Rounding** (D16, D17). Each amount is rounded once, to the minor unit, when it is calculated: the price of a line for all its units together †, each discount, the waiver, and the tax of each line. A discount is rounded first and then subtracted †. An exact half goes to the even neighbour, but for tax it goes up. Totals are sums of rounded amounts and are never rounded again.
+13. **Deposit** †. It is not part of the price. It is held, and released or captured (section 3).
+14. **Late return** (D8). Each late day costs the full day rate for each unit, on top of the agreed price. The late days are the chargeable days up to the real return minus those of the agreed period, both counted from the agreed pickup with the same day rule and cut-off time, and never below zero †. So a day that is paid already is not charged twice. The day rate is the one before discounts, the fee has no cap and carries no waiver †. After the set number of days, the replacement value takes the place of the late fees †. A rental that staff extend in time is not late: it is priced again as one longer rental †.
+15. **Cancellation** (D19). In the last 24 hours before pickup, the fee is one day rate for each unit. There is one limit and no tiers †. The 24 hours are time that passes and not time on the clock, like a buffer †. The fee is never more than the price of the rental †.
 
 ### The two demo houses
 
@@ -353,10 +355,10 @@ In the order in which they apply:
 |---|---|---|
 | Currency | USD | AED |
 | Day rule | Calendar days, cut-off 10:00 † | Periods of 24 hours † |
-| Factors for 1, 2, 3, 4, 5, 6 and 7 days | 1, 2, 3, 3, 3, 3, 3 | 1, 2, 3, 4, 4, 4, 4 |
-| Weekend rule | From Friday 15:00 † to Monday, 1 day | None |
-| Damage waiver | 15 % | None in the examples |
-| Tax | 10.25 % † on rentals, sales, the waiver and late fees; none on delivery and labour † | 5 % on every line † |
+| Factors for 1, 2, 3, 4, 5, 6 and 7 days | 1, 2, 3, 3, 3, 3, 3 † | 1, 2, 3, 4, 4, 4, 4 † |
+| Weekend rule | From Friday 15:00, with a factor of 1 † | None † |
+| Damage waiver | 15 % † | None in the examples |
+| Tax | 10.25 % on rental lines, sales, the waiver and late fees; none on services †. That the waiver is taxed is D15 | 5 % on every line † |
 | Discount ceiling | 20 % † | 20 % † |
 | Deposit | $2,500 † | None in the examples |
 
@@ -386,6 +388,7 @@ Each row becomes a test of the same name when its rule is written. All dates are
 | A weekend | Northlight | Fri 22 Jan 16:00 | Mon 25 Jan 10:00 | 3 | 1: the table gives 3 |
 | A weekend, back on Saturday | Northlight | Fri 22 Jan 16:00 | Sat 23 Jan 12:00 | 2 | 1: no more than for the whole weekend |
 | A weekend, picked up on Friday morning | Northlight | Fri 22 Jan 09:00 | Mon 25 Jan 10:00 | 3 | 3: the weekend rule begins at 15:00 |
+| A weekend from Saturday, and one weekday | Northlight | Sat 23 Jan 10:00 | Tue 26 Jan 10:00 | 3 | 2: 1 + 1. The table gives 3 |
 | The same weekend without a weekend rule | Sahra | Fri 22 Jan 16:00 | Mon 25 Jan 10:00 | 3: the third period has begun | 3 |
 | A weekend and one weekday | Northlight | Fri 22 Jan 16:00 | Tue 26 Jan 10:00 | 4 | 2: 1 + 1. The table gives 3 |
 | A weekend and two weekdays | Northlight | Fri 22 Jan 16:00 | Wed 27 Jan 10:00 | 5 | 3: 1 + 2, and as much by the table |
@@ -393,6 +396,7 @@ Each row becomes a test of the same name when its rule is written. All dates are
 | A weekend that costs 1.5 days | Northlight, with that factor | Fri 22 Jan 16:00 | Mon 25 Jan 10:00 | 3 | 1.5 |
 | The week in which the clocks go back | Northlight | Mon 1 Nov 10:00 | Mon 8 Nov 10:00 | 7 | 3 |
 | The same week in periods of 24 hours | Los Angeles, with the day rule of Sahra and the factors of Northlight | Mon 1 Nov 10:00 | Mon 8 Nov 10:00 | 7, although 169 hours pass | 3 |
+| Back after a cut-off time that the clock shows twice † | Northlight, with the cut-off 01:30 | Fri 5 Nov 09:00 | Sun 7 Nov 01:20, the second one | 3: the first 01:30 is the cut-off, and it is over | 3 |
 
 | Lines | Calculation | Before tax | Tax | Total |
 |---|---|---|---|---|
@@ -409,6 +413,11 @@ Each row becomes a test of the same name when its rule is written. All dates are
 | Five light stands with a discount that ends in half a fils | Sahra, three days: AED 45 × 3 × 5 = 675.00. 7.5 % of it is 50.625, rounded to the even 50.62 | AED 624.38 | AED 31.22 | AED 655.60 |
 | A kit with a rate of its own | Northlight, two days: $880 × 2 | $1,760.00 | $180.40 | $1,940.40 |
 | The same kit as the sum of its parts | Camera $600, lens $240, tripod $60, two panels at $80: $1,060 × 2 | $2,120.00 | $217.30 | $2,337.30 |
+| Three units whose price ends in half a cent † | Northlight, a weekend with the factor 1.5: $33.33 × 1.5 × 3 = 149.985, rounded to the even 149.98. Rounded for each unit, it would be 150.00 | $149.98 | $15.37 | $165.35 |
+| A line discount that goes up to the even neighbour | Northlight, one day: $33.35, less 10 %, which is 3.335, rounded to the even 3.34 | $30.01 | $3.08 | $33.09 |
+| A sale with a discount of its own | Northlight: four rolls of tape, $24 × 4 = $96.00, less 25 % | $72.00 | $7.38 | $79.38 |
+| A customer with a verified exemption | Northlight: a camera for one day, $600 × 1 | $600.00 | $0.00 | $600.00 |
+| A location with a rate of its own † | Northlight, a location with 11 %: a camera for one day, $600 × 1 | $600.00 | $66.00 | $666.00 |
 
 **Discounts that reach the ceiling.** Northlight, two days: a slider at $500 a day with a line discount of 20 %, five panels at $80 a day each, and an order discount of 10 %.
 
@@ -421,6 +430,12 @@ Each row becomes a test of the same name when its rule is written. All dates are
 | Tax: 10.25 % of $720.00, twice | $73.80 + $73.80 = $147.60 |
 | Total | $1,440.00 + $147.60 = $1,587.60 |
 
+**An order discount as an amount.** Northlight, one day: a camera at $600 and a lens set at $400, and $50.00 off the order. The shares are $30.00 and $20.00, so $570.00 and $380.00 are left. With tax of $58.43 and $38.95, the total is $1,047.38.
+
+**Shares with a cent left over †.** Northlight, one day: three different lines of $33.35 each, and an order discount of 10 %. It is 10 % of $100.05, which is 10.005, rounded to the even $10.00. A third of it is 3.33 and a third of a cent, so the shares are $3.34, $3.33 and $3.33.
+
+**A ceiling that a delivery does not lift †.** Northlight: a rental for $1,000.00 with a line discount of 25 %, and a delivery for $1,000.00. The discount is 25 % of the rental lines, so it is above the ceiling of 20 % and needs the permission. Of the whole order it would be 12.5 %.
+
 **A mixed order with a waiver.** Northlight, two days. There is no COI, and the order discount is 10 %.
 
 | Line | Price | Order discount | Waiver of 15 % on | Tax of 10.25 % |
@@ -428,8 +443,8 @@ Each row becomes a test of the same name when its rule is written. All dates are
 | Camera, $600 × 2 | $1,200.00 | $120.00 | $1,080.00 | $110.70 |
 | Sub-rented crane, $400 × 2 | $800.00 | $80.00 | $720.00 | $73.80 |
 | Four rolls of tape, sold, $24 × 4 | $96.00 | — | — | $9.84 |
-| Delivery | $120.00 | — | — | — |
-| Camera assistant | $480.00 | — | — | — |
+| Delivery, a service | $120.00 | — | — | — |
+| Camera assistant, a service | $480.00 | — | — | — |
 | Damage waiver, 15 % of $1,800.00 | $270.00 | — | — | $27.68 |
 | Total: $2,766.00 + $222.02 = **$2,988.02** | $2,966.00 | $200.00 | $1,800.00 | $222.02 |
 
@@ -446,8 +461,17 @@ A deposit of $2,500 is held as well and is not in the total.
 | Afterwards | What happened | Result |
 |---|---|---|
 | Two days late | Northlight: a camera at $600, agreed from Mon 11 Jan 09:00 to Thu 14 Jan 10:00 for $1,800.00. It came back on Fri 15 Jan at 15:00, so Thursday and Friday are late | A late fee of $600 × 2 = $1,200.00. With tax, $3,307.50 in total. Without the late fee, the five days would have cost as much as the three |
+| Two days late, five units | Northlight: five panels at $80, with the same times | A late fee of $80 × 2 × 5 = $800.00 before tax |
+| Late on a day that is paid already † | Northlight: agreed from Mon 11 Jan 09:00 to Thu 14 Jan 14:00, which is 4 days. Back on Fri 15 Jan at 15:00, which makes 5 | 1 late day |
+| Late, but before the cut-off time † | Northlight: agreed from Mon 11 Jan 09:00 to Thu 14 Jan 09:00, which is 3 days. Back on that Thursday at 09:30, which is still 3 | No late day |
+| Late within the period that is paid † | Sahra: agreed on Thu 14 Jan from 10:00 to 14:00, which is 1 period. Back at 16:00, which is still 1 | No late day |
+| Late into the next period † | Sahra: agreed from Thu 14 Jan 10:00 to Fri 15 Jan 10:00, which is 1 period. Back on that Friday at 11:00, which makes 2 | 1 late day |
+| Extended in time † | The camera of the first row. On Wednesday, staff extend the rental to Fri 15 Jan 15:00 | No late fee. 5 chargeable days, factor 3, so still $1,800.00 before tax |
 | Cancelled in time | The camera for a week, for $1,800.00 before tax, 24 hours before pickup | No fee |
 | Cancelled on the evening before | The same, later than that | $600.00 before tax |
+| Cancelled on the evening before, five units | Five panels at $80 for a week, so $1,200.00 before tax | $80 × 5 = $400.00 before tax |
+
+**No row yet.** These come with the code of their rule: the limit on the cancellation fee, the replacement value after many late days, a deposit as a percentage, terms of a customer, the largest order value for the waiver, and an order whose lines have different factor tables.
 
 ### † Open until the owner confirms
 
@@ -456,21 +480,37 @@ The code will do what is written here, provisionally.
 About the demo houses, so data and not rules:
 
 - Which house counts days in which way, and the times 10:00 and 15:00.
-- The discount ceiling of 20 % and the deposit of $2,500.
-- Which lines are taxed at which rate. An accountant must check this before a real house uses it. That holds above all for the waiver in California, and for the place where tax is rounded in the Emirates.
+- The factors of both houses, that Northlight has a weekend rule with a factor of 1, and that Sahra has none.
+- The waiver of 15 %, the discount ceiling of 20 % and the deposit of $2,500.
+- Which lines are taxed at which rate, but for the waiver at Northlight (D15). An accountant must check this before a real house uses it. That holds above all for the waiver in California, and for the place where tax is rounded in the Emirates.
 
-About the rules:
+About days and factors:
 
-- **A clock time that is there twice** when the clocks go back: the first one ends the day, as in DEC-58.
-- **The weekend rule** goes with calendar days only. It ends at the cut-off time on Monday and has no time of its own. The weekend is Saturday and Sunday for every house.
+- **A clock time on the next day that the clock skips** ends the period after the gap: 02:45 becomes 03:45. **Of one that it shows twice,** the first one ends the period. Both are as in DEC-58. The cut-off time is read in the same way.
+- **The weekend rule** goes with calendar days only. It ends at the cut-off time on Monday and has no time of its own.
+- **The days of the weekend** are Saturday and Sunday for every house. The alternative is a setting, for houses whose weekend is Friday and Saturday.
 - **A factor and a weekend factor** have at most two decimals. The factors for 1 to 6 days must not fall.
-- **Late fees:** the day rate is the one before discounts, there is no waiver on it, and the replacement value takes the place of the late fees and is not added to them.
-- **The cancellation fee** is never more than the price of the rental. Whether it is taxed is open.
-- **An early return** gives no money back. Staff can give a discount.
-- **Customer terms** do not count toward the discount ceiling, because they were agreed before.
 - **Factor tables:** each line uses the table of its model or category. A kit with a rate of its own uses the tenant's standard table, and a kit priced as the sum of its components prices each one by itself.
+
+About amounts:
+
+- **Plain prices:** sales, services and fees are not multiplied by the billing factor, and each fee is a line of its own.
+- **The order discount** is shared in proportion, and units left over go as rule 8 says.
+- **The base of the ceiling** is the rental lines. **A known gap:** a discount on a sale, a service or a fee needs no permission, however high it is, until the owner decides.
+- **Customer terms** do not count toward the discount ceiling, because they were agreed before.
+- **Prices are shown without tax,** and a location may have tax rates of its own.
+- **Rounding:** the price of a line is rounded for all its units together and not for each unit. A discount is rounded first and then subtracted.
+- **The deposit** is not part of the price. That of an order with a waiver can be the deductible of the waiver, as that of an order with a COI can be the deductible of the COI.
 - **The largest order value for which the waiver is allowed** (section 6) is a setting of the tenant.
-- **The deposit of an order with a waiver** can be the deductible of the waiver, as that of an order with a COI can be the deductible of the COI.
+
+About what happens afterwards:
+
+- **Late days** are the chargeable days up to the real return minus those of the agreed period. Both are counted from the agreed pickup, so that a late pickup does not hide a late return.
+- **Late fees:** the day rate is the one before discounts, there is no waiver on it and no cap, and the replacement value takes the place of the late fees and is not added to them.
+- **An extension in time** is priced again as one longer rental.
+- **An early pickup:** whether it costs anything is open.
+- **An early return** gives no money back. Staff can give a discount.
+- **The cancellation fee** has one limit before pickup and no tiers. Its 24 hours are time that passes. It is never more than the price of the rental. Whether it is taxed is open.
 
 ## 6. Insurance and release rules
 

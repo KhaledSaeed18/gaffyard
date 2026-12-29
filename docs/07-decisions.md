@@ -1649,17 +1649,17 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 | D18 | Is there a price for half a day? | No, one day is the minimum | Yes, up to four hours |
 | D19 | What does a cancellation in the last 24 hours cost? | One day rate for each unit | Half of the rental price |
 
-Doc 02 section 5 has the rules that follow from this and the worked examples.
+The owner answered these questions and no others. Doc 02 section 5 has the rules that follow, each with the numbers of its answers, and the worked examples. What the rules need beyond the answers is marked † there and is provisional.
 
 **Consequences.**
 
 - **D9 changes code that is merged.** `count24HourPeriods` in `packages/domain` counts hours that pass, and gives 3 for Saturday 10:00 to Monday 10:00 when the clocks go back. It has to give 2, and needs the time zone for that. When the clocks go forward, it is the other way round: Saturday 23:30 to Monday 00:15 are 23 hours and 45 minutes, and now two periods, because the second one begins on Sunday at 23:30. The first pull request with pricing code changes the function, its tests and both rows in doc 02 section 4.
 - **D1 needs a minimum of one day.** Gear that is picked up and brought back on one morning before the cut-off time would have no chargeable day at all. A return at midnight needs care as well: the day that ends then counts in full, and the cut-off time belongs to the day that begins.
 - **D17 departs from the rounding of prices.** Prices and discounts keep the even neighbour. The money helpers already ask each caller for its mode, so nothing changes there.
-- **D3, D4, D6 and D7 together:** at one house, a rental that lies within a longer one never costs more than the longer one, as long as the factors for 1 to 6 days do not fall. A test can state this without knowing a single price.
-- **D11 needs the whole order** to judge one discount.
+- **D3, D4, D6 and D7 together:** at a house that counts calendar days, a rental that lies within a longer one never costs more than the longer one, as long as the factors for 1 to 6 days do not fall. A test can state this without knowing a single price. It does not hold for a house that counts periods of 24 hours, when the clock skips the pickup time on a later day. In Los Angeles, a rental from Sat 13 Mar 2027 02:45 to Sun 14 Mar 03:15 is one period, because 02:45 does not exist on that Sunday and becomes 03:45. Picked up later, at 03:00, it is two. What holds at every house: with the same pickup, a later return never costs less.
+- **D11 needs all rental lines** to judge one discount. That the ceiling is judged on them alone is provisional, and so discounts on other lines are not judged yet.
 - D2 is not what every house does. At least two rental houses in the US bill nothing for the day of an afternoon pickup. It can become a setting later without changing a price of today.
-- What the owner has not decided is marked † in doc 02: the figures of the demo houses, such as the discount ceiling of 20 % and the deposit of $2,500, and the smaller readings that the rules need.
+- What the owner has not decided is marked † in doc 02: the settings of the demo houses, such as the discount ceiling of 20 % and the deposit of $2,500, and the readings that the rules need. Three of them matter most: what a late day is, what the ceiling is a share of, and whether the days of the weekend are a setting.
 - **To ask a tax adviser before a real house uses this:** whether a waiver is taxed in California, and D16 and D17 for the Emirates. Guides to the VAT rules there describe rounding on each line. The guideline of the Ministry of Finance for electronic invoices speaks of rounding on the total of the invoice and not on the line.
 
 **Evidence.** Each price was calculated twice, with the money helpers and the rental periods of `packages/domain` and with a separate script that shares no code with them. The second one also compared 14,028 rentals within three weeks at Northlight and found none that costs more than a longer one around it. Market practice: published price lists and terms of rental houses, and notices of the tax offices (section 9). No published terms of a house in the Gulf were found, so the four-day week of Sahra is plausible and not proven.
