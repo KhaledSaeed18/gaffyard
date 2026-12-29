@@ -1,6 +1,7 @@
 import type { Locale } from '@gaffyard/contracts/locale';
 import { createTranslator } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
+import { choicesOf } from '@/shared/testing/choices-of';
 
 // Next.js replaces this package in a build. On its own it only throws.
 vi.mock('server-only', () => ({}));
@@ -64,32 +65,6 @@ function argumentsOf(locale: Locale, text: string): string[] {
     .map(([name]) => name);
 }
 
-/** Each plural of a message, with the names of its forms. */
-function pluralsOf(text: string): { type: 'cardinal' | 'ordinal'; forms: string[] }[] {
-  return [...text.matchAll(/\{\s*\w+\s*,\s*(plural|selectordinal)\s*,/g)].map((match) => {
-    let depth = 0;
-    let names = '';
-    for (const character of text.slice(match.index + match[0].length)) {
-      if (character === '}') {
-        depth -= 1;
-      }
-      if (depth < 0) {
-        break;
-      }
-      if (depth === 0) {
-        names += character === '}' ? ' ' : character.replace('{', ' ');
-      }
-      if (character === '{') {
-        depth += 1;
-      }
-    }
-    return {
-      type: match[1] === 'plural' ? 'cardinal' : 'ordinal',
-      forms: names.split(/\s+/).filter((name) => name !== '' && !name.startsWith('offset:')),
-    };
-  });
-}
-
 describe('the catalogues', () => {
   const [english, arabic] = locales.map((locale) => new Map(messagesOf(config(locale).messages)));
 
@@ -106,7 +81,9 @@ describe('the catalogues', () => {
 
   it.each(locales)('have every form in each plural of the language: %s', (locale) => {
     const plurals = messagesOf(config(locale).messages).flatMap(([key, text]) =>
-      pluralsOf(text).map(({ type, forms }) => ({ key, type, forms })),
+      choicesOf(text).flatMap(({ type, forms }) =>
+        type === 'select' ? [] : [{ key, type, forms }],
+      ),
     );
     expect(plurals).not.toEqual([]);
     for (const { key, type, forms } of plurals) {
@@ -116,14 +93,17 @@ describe('the catalogues', () => {
   });
 });
 
-it('finds the forms of every plural in a message, also of one inside another', () => {
+it('finds the forms of every plural and select in a message, also of one inside another', () => {
   const inner = '{b, plural, one {# {name}} other {#}}';
   expect(
-    pluralsOf(`{a, plural, =0 {no} one {${inner}} other {#}} {c, selectordinal, few {#rd}}`),
+    choicesOf(
+      `{a, plural, =0 {no} one {${inner}} other {#}} {c, selectordinal, few {#rd}} {d, select, yes {{name}} other {}}`,
+    ),
   ).toEqual([
-    { type: 'cardinal', forms: ['=0', 'one', 'other'] },
-    { type: 'cardinal', forms: ['one', 'other'] },
-    { type: 'ordinal', forms: ['few'] },
+    { argument: 'a', type: 'cardinal', forms: ['=0', 'one', 'other'] },
+    { argument: 'b', type: 'cardinal', forms: ['one', 'other'] },
+    { argument: 'c', type: 'ordinal', forms: ['few'] },
+    { argument: 'd', type: 'select', forms: ['yes', 'other'] },
   ]);
 });
 
