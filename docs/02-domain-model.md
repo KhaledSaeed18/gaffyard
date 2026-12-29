@@ -261,6 +261,7 @@ A unit of a supplier that moves to a second location is a sub-rental there too. 
 - A return that is late has the end that is expected now.
 - Units without a name are passed for one reason at a time. One that a customer has, or that came back damaged, is not passed as overdue or in quarantine while its order still counts it. Units that a transfer has brought or taken are either in the stock or in the window of the transfer, and the sub-rental of one that leaves early ends then. For assets with a name, the code sees to both.
 - A unit of a supplier that moves to another location is passed there as a sub-rental from its arrival to its end, and not as a transfer. One that would arrive at the end or later is not passed.
+- The stock lists a unit of a supplier only when the house owns it. One whose first hire is still to come is not listed. If it is listed, and a transfer takes it away during that hire, it counts as here before the hire too, and is offered although it has never been here.
 - The sub-rental for a booking lasts as long as the booking with its buffers.
 
 **† Open until the owner confirms.** The rules above do not settle these. The code does what is written here, provisionally:

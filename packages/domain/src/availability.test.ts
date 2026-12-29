@@ -643,6 +643,20 @@ describe('assets of serialised stock', () => {
     expect(assetsFor(['a'], [came, left, again], asked).freeAssets).toEqual(['a']);
   });
 
+  it('is here before its first hire when the stock lists it, which only the caller can know', () => {
+    const hired = windowOf('hired', kind.subRental, from('Tue 09:00', 'Fri 09:00'), {
+      assetIds: ['a'],
+    });
+    const windows = [
+      hired,
+      moveOf('left', kind.transferOut, 'Wed 09:00', 'a'),
+      moveOf('back', kind.transferIn, 'Fri 17:00', 'a'),
+    ];
+    const before = from('Mon 09:00', 'Mon 17:00');
+    expect(assetsFor(['a'], windows, before).available).toBe(1);
+    expect(assetsFor([], windows, before).available).toBe(0);
+  });
+
   it('has a unit of a supplier at a second location only from its arrival to its end', () => {
     const named = { assetIds: ['theirs'] };
     const recorded = windowOf('recorded', kind.subRental, from('Tue 09:00', 'Thu 09:00'), named);

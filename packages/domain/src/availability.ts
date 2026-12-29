@@ -20,6 +20,8 @@ import { type Buffers, blockedWindow, type RentalPeriod } from './rental-period.
  * - A unit of a supplier that moves to another location is passed there as a sub-rental from its arrival
  *   to its end, and not as a transfer, which would bring it for good. One that would arrive at the end or
  *   later is not passed.
+ * - `owned` lists a unit of a supplier only when the house owns it, and not before its first hire. If it is
+ *   listed and leaves during that hire, it counts as here before the hire too.
  * - The sub-rental for a booking lasts as long as the booking with its buffers.
  */
 
