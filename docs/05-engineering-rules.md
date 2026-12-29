@@ -223,7 +223,7 @@ These have none: `typecheck`, `knip`, `astryx integration check` and `verify`, t
 
 ### Elements without an Astryx equivalent
 
-Checked with `astryx component` and `astryx search` in 0.7.35. These stay allowed because Astryx has no component for them:
+Checked with `astryx component` and `astryx search` in 0.7.35; 0.7.36 has the same components. These stay allowed because Astryx has no component for them:
 
 - `form`, in `shared/form/form.tsx` only (rule F5): Astryx's own docs for `FormLayout` say to wrap it in a native `<form>`. `fieldset` and `legend` for a group of controls that is not one component.
 - `article`, `address`, `search`, `hgroup`, `figure` and `figcaption`: Astryx renders no such element for general use.

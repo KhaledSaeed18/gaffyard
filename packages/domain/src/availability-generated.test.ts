@@ -349,10 +349,14 @@ describe('against what happens hour by hour', () => {
             (w) => w.quantity - withCustomer(w).filter((asset) => !isFor(asset, now)).length,
           );
         const present = stories.filter(({ isHere }) => isHere.get(now)).map(({ asset }) => asset);
+        // A customer who only has assets that are not here now has none of the units of this stock.
+        const isHolding = (w: StockWindow) =>
+          withCustomer(w).some((asset) => present.includes(asset)) ||
+          withCustomer(w).length < w.quantity;
         const takers = stories.map(({ takenBy }) => takenBy.get(now));
         const causes = current.filter(
           (w) =>
-            isClaim(w) ||
+            (isClaim(w) && isHolding(w)) ||
             (!comes(w) && rest(w) > 0) ||
             takers.includes(w.id) ||
             (isIdle(w) && w.assetIds.some((asset) => present.includes(asset))),
