@@ -785,6 +785,69 @@ describe('assets of serialised stock', () => {
     });
   });
 
+  it('blames no customer who has none of the units of this stock', () => {
+    const answerOf = (owned: string[], windows: StockWindow[], rental: RentalPeriod) => {
+      const { available, lowest, freeAssets } = assetsFor(owned, windows, rental);
+      return {
+        available,
+        freeAssets,
+        lowest: lowest.map(({ start, end, causes }) => [start, end, causes.map(({ id }) => id)]),
+      };
+    };
+    const hired = windowOf('hired', kind.subRental, { start: 0, end: 10 }, { assetIds: ['s'] });
+    const late = order('late', { start: 0, end: 15 }, { assetIds: ['s'], handedOver: ['s'] });
+    // The sub-rental of `s` is over, and the customer is late with it.
+    const after = { start: 11, end: 14 };
+    const nobody = { available: 1, freeAssets: ['b'], lowest: [[11, 14, []]] };
+    expect(answerOf(['b'], [hired, late], after)).toEqual(nobody);
+    expect(answerOf(['b'], [hired], after)).toEqual(nobody);
+    // The same with an asset of another location.
+    expect(answerOf(['b'], [late], after)).toEqual(nobody);
+    // Until the sub-rental ends, the customer has a unit of this stock.
+    expect(answerOf(['b'], [hired, late], { start: 5, end: 14 }).lowest).toEqual([
+      [5, 10, ['late']],
+      [10, 14, []],
+    ]);
+    // With one unit more than those that it has, the order takes that one from here.
+    const two = { ...late, quantity: 2 };
+    expect(answerOf(['b'], [hired, two], after)).toMatchObject({
+      available: 0,
+      lowest: [[11, 14, ['late']]],
+    });
+    // An asset that the customer has not got yet needs another one in its place.
+    const reserved = { ...late, handedOver: [] };
+    expect(answerOf(['b'], [hired, reserved], after)).toMatchObject({
+      available: 0,
+      lowest: [[11, 14, ['late']]],
+    });
+    // One that a transfer has taken away, with the customer or not, is missing because of that.
+    const left = windowOf(
+      'left',
+      kind.transferOut,
+      { start: 11, end: Number.POSITIVE_INFINITY },
+      { assetIds: ['s'] },
+    );
+    expect(answerOf(['b', 's'], [late, left], after)).toEqual({
+      ...nobody,
+      lowest: [[11, 14, ['left']]],
+    });
+  });
+
+  it('names both reasons for an asset that a customer has and that is not for rent', () => {
+    const out = order('out', week, { assetIds: ['a'], handedOver: ['a'] });
+    const wednesday = { start: at('Wed 00:00'), end: Number.POSITIVE_INFINITY };
+    for (const windowKind of [kind.inspectionOverdue, kind.repair, kind.quarantine]) {
+      const idle = windowOf('idle', windowKind, wednesday, { assetIds: ['a'] });
+      expect(assetsFor(['a', 'b'], [out, idle], week)).toMatchObject({
+        available: 1,
+        lowest: [
+          { start: week.start, end: wednesday.start, causes: [out] },
+          { start: wednesday.start, end: week.end, causes: [out, idle] },
+        ],
+      });
+    }
+  });
+
   it('needs another unit when a customer brings an asset back and still needs one', () => {
     const rented = order('rented', { start: 0, end: 10 }, { assetIds: ['a'], handedOver: ['a'] });
     const broken = windowOf(
@@ -826,6 +889,9 @@ describe('assets of serialised stock', () => {
     expect(assetsFor(['a'], [first, nothing], { start: 0, end: 20 }).available).toBe(0);
     const later = { ...second, start: 10 };
     expect(assetsFor(['a'], [later, first], { start: 0, end: 20 }).available).toBe(0);
+    // Two lines of one order are two claims too, when a unit goes out again as the replacement.
+    const otherLine = { ...second, id: first.id };
+    expect(() => assetsFor(['a'], [first, otherLine], all)).toThrow(RangeError);
     // One of them may have it, and the other one be allocated to it.
     const allocated = { ...second, handedOver: [] };
     expect(assetsFor(['a'], [first, allocated], { start: 0, end: 20 }).available).toBe(-1);
