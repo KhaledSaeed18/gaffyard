@@ -765,12 +765,12 @@ describe('against a slow count', () => {
     };
   }
 
-  it.each([20_261_229, 20_261_230])(
-    'finds as many kits as fit, and as many that keep their units, in 4,000 cases from %d',
+  it.each([20_261_229, 20_261_230, 20_261_231, 20_261_232])(
+    'finds as many kits as fit, and as many that keep their units, in 2,000 cases from %d',
     (seed) => {
       state = seed;
       const seen = { none: 0, some: 0, changed: 0, notByTheScarcest: 0, several: 0 };
-      for (let run = 0; run < 4_000; run += 1) {
+      for (let run = 0; run < 2_000; run += 1) {
         const lines = randomLines().slice(next(3));
         const others = lines.flatMap(layOut);
         const components = randomComponents();
@@ -811,7 +811,7 @@ describe('against a slow count', () => {
         const isSeen = throughout.stoppedBy.some((item) => all.stoppedBy.includes(item));
         seen.notByTheScarcest += throughout.kits < all.kits && !isSeen ? 1 : 0;
       }
-      expect(Math.min(...Object.values(seen))).toBeGreaterThan(20);
+      expect(Math.min(...Object.values(seen))).toBeGreaterThan(10);
     },
   );
 });
