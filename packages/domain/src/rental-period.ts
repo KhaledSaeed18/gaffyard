@@ -2,7 +2,7 @@ import type { Weekday } from '@gaffyard/contracts/opening-hours';
 import { daysFrom, isPastMinute, localTimeAt } from './zoned-time.ts';
 
 /** Half-open (rule T8): the equipment is back at `end`. Both are instants as in `zoned-time.ts`. */
-interface RentalPeriod {
+export interface RentalPeriod {
   readonly start: number;
   readonly end: number;
 }
@@ -97,7 +97,7 @@ function refuseEndless({ start, end }: RentalPeriod): void {
 }
 
 /** Time before and after a rental in which its equipment is cleaned, charged and inspected (doc 02). */
-interface Buffers {
+export interface Buffers {
   readonly beforeMinutes: number;
   readonly afterMinutes: number;
 }
@@ -110,5 +110,12 @@ export function blockedWindow(
   { start, end }: RentalPeriod,
   { beforeMinutes, afterMinutes }: Buffers,
 ): RentalPeriod {
+  if (![beforeMinutes, afterMinutes].every((minutes) => minutes >= 0 && Number.isFinite(minutes))) {
+    throw new RangeError('A buffer is a number of minutes');
+  }
+  // Its buffers could hide such a rental: 01:00 to 00:00 would block 01:00 to 04:00.
+  if (!(end > start)) {
+    throw new RangeError('A rental period ends after its start');
+  }
   return { start: start - beforeMinutes * 60_000, end: end + afterMinutes * 60_000 };
 }
