@@ -483,7 +483,7 @@ A deposit of $2,500 is held as well and is not in the total.
 | Cancelled on the evening before | The same, later than that | $600.00 before tax |
 | Cancelled on the evening before, five units | Five panels at $80 for a week, so $1,200.00 before tax | $80 × 5 = $400.00 before tax |
 
-**No row yet.** These come with the code of their rule: the limit on the cancellation fee, the replacement value after many late days, a deposit as a percentage, terms of a customer, the largest order value for the waiver, and an order whose lines have different factor tables.
+**No row yet.** These come with the code of their rule: the limit on the cancellation fee, the replacement value after many late days, a deposit as a percentage, terms of a customer, the largest order value for the waiver, a late return after a late pickup, and an order whose lines have different factor tables.
 
 ### † Open until the owner confirms
 
