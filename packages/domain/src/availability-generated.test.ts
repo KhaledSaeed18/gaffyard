@@ -187,7 +187,31 @@ function boughtElsewhereStory(next: Next, asset: string): Story {
   return story;
 }
 
-const supplierStories = [visitorStory, boughtStory, boughtElsewhereStory];
+/**
+ * An asset that a transfer brought and another one took away, and that the house hired again later. It
+ * stays after that only if the house owns it by then, which the stock says.
+ */
+function hiredAgainStory(next: Next, asset: string): Story {
+  const story = emptyStory(asset, next(3) > 0);
+  const assetIds = [asset];
+  const arrives = next(40) - 25;
+  const leaves = arrives + 1 + next(15);
+  const start = leaves + 1 + next(15);
+  const end = start + 1 + next(20);
+  story.windows.push(
+    windowOf(`${asset} in`, kind.transferIn, arrives, forever, { assetIds }),
+    windowOf(`${asset} out`, kind.transferOut, leaves, forever, { assetIds }),
+    windowOf(`${asset} again`, kind.subRental, start, end, { assetIds }),
+  );
+  for (const now of everyHour) {
+    const isHere =
+      (now >= arrives && now < leaves) || (now >= start && (now < end || story.isOwned));
+    tell(story, now, isHere, now >= leaves && now < start ? `${asset} out` : '');
+  }
+  return story;
+}
+
+const supplierStories = [visitorStory, boughtStory, boughtElsewhereStory, hiredAgainStory];
 
 function emptyStory(asset: string, isOwned: boolean): Story {
   return { asset, isOwned, isHere: new Map(), takenBy: new Map(), windows: [] };
@@ -291,7 +315,7 @@ describe('against what happens hour by hour', () => {
         : [
             houseStory(next, 'a', next(2) === 0),
             houseStory(next, 'b', next(2) === 0),
-            supplierStories[next(3)]?.(next, 'c') ?? visitorStory(next, 'c'),
+            supplierStories[next(supplierStories.length)]?.(next, 'c') ?? visitorStory(next, 'c'),
           ];
       // `x` is an asset of which nothing is known but its name.
       const windows = [
