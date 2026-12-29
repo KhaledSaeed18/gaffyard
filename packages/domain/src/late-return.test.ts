@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   availabilityFor,
   type Reservation,
@@ -31,6 +31,9 @@ function orderOf(id: string, start: number, end: number, more: Partial<Order> = 
 /** Due back on Monday at 10:00. */
 const due = orderOf('due', at('Mon 08:00'), at('Mon 10:00'));
 
+/** Its units were picked up when it began, unless it says otherwise. */
+const out = (order: Order): Order => ({ wentOutAt: order.rental.start, ...order });
+
 /** What the late order collides with. */
 function ask(
   others: readonly Reservation[],
@@ -42,7 +45,7 @@ function ask(
   }: { now?: number; owned?: number | string[]; buffers?: Buffers; order?: Order } = {},
 ) {
   const stock = { owned, windows: reservedWindows(others, buffers, now) };
-  const answer = lateReturnOf({ order, stock, buffers, now });
+  const answer = lateReturnOf({ order: out(order), stock, buffers, now });
   return {
     collisions: answer?.collisions.map(({ window, from, missing }) => [window.id, from, missing]),
     toReallocate: answer?.toReallocate.map(({ id }) => id),
@@ -60,42 +63,97 @@ describe('an order that is out (the worked examples of doc 02)', () => {
     ['Mon 15:00', noBuffers, at('Mon 15:00') + 1, true],
   ])('at %s', (local, buffers, end, isLate) => {
     const now = at(local);
-    const [window] = reservedWindows([{ ...due, isOut: true }], buffers, now);
+    const [window] = reservedWindows([out(due)], buffers, now);
     expect(window).toMatchObject({ start: at('Mon 08:00'), end, isServed: true });
-    const answer = lateReturnOf({ order: due, stock: { owned: 1, windows: [] }, buffers, now });
+    const stock = { owned: 1, windows: [] };
+    const answer = lateReturnOf({ order: out(due), stock, buffers, now });
     expect(answer).toEqual(isLate ? { blockedUntil: end, collisions: [], toReallocate: [] } : null);
-    // Once it is back, it blocks what was agreed.
-    const [back] = reservedWindows([due], buffers, now);
-    expect(back?.end).toBe(at('Mon 10:00') + buffers.afterMinutes * 60_000);
+    // Once it is back, its buffer runs from that moment on.
+    const [back] = reservedWindows([{ ...out(due), cameBackAt: now }], buffers, now + 60_000);
+    expect(back).toMatchObject({ end: now + buffers.afterMinutes * 60_000, isServed: true });
+  });
+
+  it.each([
+    ['is still out', undefined, 'Mon 15:00', 'Mon 19:00', 0],
+    ['is late and being cleaned', 'Mon 15:00', 'Mon 15:01', 'Mon 19:00', 0],
+    ['is late and clean again', 'Mon 15:00', 'Mon 19:00', 'Mon 19:00', 1],
+    ['came back early', 'Mon 08:30', 'Mon 09:00', 'Mon 12:30', 0],
+    ['came back early and is clean again', 'Mon 08:30', 'Mon 12:30', 'Mon 12:30', 1],
+  ])('%s: blocked until its return and the buffer', (_case, back, local, until, free) => {
+    const now = at(local);
+    const order = { ...out(due), ...(back ? { cameBackAt: at(back) } : {}) };
+    const windows = reservedWindows([order], fourHoursAfter, now);
+    expect(windows).toMatchObject([{ start: at('Mon 08:00'), end: at(until) }]);
+    const rental = { start: now, end: at('Tue 15:00') };
+    expect(availabilityFor({ owned: 1, windows }, rental, noBuffers).available).toBe(free);
+  });
+
+  it('refuses real times that cannot be', () => {
+    const now = at('Mon 15:00');
+    const [before, after] = [now - 1, now + 1];
+    for (const real of [
+      { cameBackAt: before },
+      { wentOutAt: after },
+      { wentOutAt: Number.NaN },
+      { wentOutAt: before, cameBackAt: after },
+      { wentOutAt: now, cameBackAt: before },
+      { wentOutAt: before, cameBackAt: Number.NaN },
+    ]) {
+      expect(() => reservedWindows([{ ...due, ...real }], noBuffers, now)).toThrow('went out');
+    }
+    for (const real of [{ wentOutAt: now }, { wentOutAt: now, cameBackAt: now }]) {
+      expect(() => reservedWindows([{ ...due, ...real }], noBuffers, now)).not.toThrow();
+    }
+  });
+
+  it('is an order: what expires cannot have gone out', () => {
+    type Expiring = Extract<Reservation, { expiresAt: number }>;
+    expectTypeOf<Expiring['kind']>().toEqualTypeOf<'quote_hold' | 'pending_lines'>();
+    expectTypeOf<Expiring['wentOutAt'] | Expiring['cameBackAt']>().toEqualTypeOf<undefined>();
   });
 
   it('is late from the first moment after the agreed end', () => {
-    const lateAt = (now: number) =>
-      lateReturnOf({ order: due, stock: { owned: 1, windows: [] }, buffers: noBuffers, now });
+    const stock = { owned: 1, windows: [] };
+    const lateAt = (now: number, order = out(due)) =>
+      lateReturnOf({ order, stock, buffers: noBuffers, now });
     expect(lateAt(at('Mon 10:00'))).toBeNull();
     expect(lateAt(at('Mon 10:00') + 1)).not.toBeNull();
+    // One that is back, or that was never fetched, is not late any more.
+    const now = at('Mon 15:00');
+    expect(lateAt(now, { ...out(due), cameBackAt: now })).toBeNull();
+    expect(lateAt(now, due)).toBeNull();
   });
 
   it('is not here now, so nobody else can have it now', () => {
     const now = at('Mon 15:00');
-    const windows = reservedWindows([{ ...due, isOut: true }], noBuffers, now);
+    const windows = reservedWindows([out(due)], noBuffers, now);
     const rental = { start: now, end: at('Tue 15:00') };
     expect(availabilityFor({ owned: 1, windows }, rental, noBuffers).available).toBe(0);
   });
 
   it('blocks its units from now on when it went out before its rental', () => {
-    const early = orderOf('early', at('Tue 09:00'), at('Tue 17:00'), { isOut: true });
+    const wentOutAt = at('Mon 14:00');
+    const early = orderOf('early', at('Tue 09:00'), at('Tue 17:00'), { wentOutAt });
     const now = at('Mon 15:00');
     const windows = reservedWindows([early], noBuffers, now);
-    expect(windows).toMatchObject([{ start: now, end: at('Tue 17:00') }]);
+    expect(windows).toMatchObject([{ start: wentOutAt, end: at('Tue 17:00') }]);
     const free = (start: string, end: string) =>
       availabilityFor({ owned: 1, windows }, { start: at(start), end: at(end) }, noBuffers)
         .available;
     expect(free('Mon 15:00', 'Mon 17:00')).toBe(0);
     expect(free('Tue 17:00', 'Wed 17:00')).toBe(1);
-    // One that went out in time keeps its start, also when that is over.
-    const [inTime] = reservedWindows([early], noBuffers, at('Tue 10:00'));
-    expect(inTime).toMatchObject({ start: at('Tue 09:00') });
+    // One that went out during its buffer, or later than agreed, keeps its start.
+    const oneHourBefore = { beforeMinutes: 60, afterMinutes: 0 };
+    for (const local of ['Tue 08:30', 'Tue 09:30']) {
+      const inTime = { ...early, wentOutAt: at(local) };
+      const [window] = reservedWindows([inTime], oneHourBefore, at('Tue 10:00'));
+      expect(window).toMatchObject({ start: at('Tue 08:00') });
+    }
+    // It came back on the same day, long before its rental.
+    const back = { ...early, cameBackAt: now };
+    expect(reservedWindows([back], fourHoursAfter, now)).toMatchObject([
+      { start: wentOutAt, end: at('Mon 19:00') },
+    ]);
   });
 });
 
@@ -152,8 +210,8 @@ describe('what a late order collides with (the worked examples of doc 02)', () =
     const now = at('Mon 12:30');
     expect(ask([orderOf('other', at('Mon 08:00'), at('Mon 09:30'))], { now })).toEqual(none);
     // This one has brought its unit back, which is being cleaned until 15:00.
-    const back = orderOf('back', at('Mon 08:00'), at('Mon 11:00'));
-    expect(ask([back], { now }).collisions).toEqual([]);
+    const back = out(orderOf('back', at('Mon 08:00'), at('Mon 11:00')));
+    expect(ask([{ ...back, cameBackAt: at('Mon 11:00') }], { now }).collisions).toEqual([]);
     const longer = orderOf('other', at('Mon 08:00'), at('Mon 13:00'));
     expect(ask([longer], { now }).collisions).toEqual([['other', at('Mon 14:00'), 1]]);
   });
@@ -176,7 +234,7 @@ describe('what a late order collides with (the worked examples of doc 02)', () =
   });
 
   it('is nothing for an asset that became overdue for its inspection while it was out', () => {
-    const order = { ...due, assetIds: ['a'], handedOver: ['a'] };
+    const order = { ...out(due), assetIds: ['a'], handedOver: ['a'] };
     const now = at('Mon 15:00');
     const overdue: StockWindow = {
       id: 'overdue',
@@ -192,15 +250,15 @@ describe('what a late order collides with (the worked examples of doc 02)', () =
   });
 
   it('is a hold too, and never an order that is out or something that no customer waits for', () => {
+    const { id, quantity, assetIds, rental } = next('Mon 18:00');
     const hold: Reservation = {
-      ...next('Mon 18:00'),
-      kind: stockWindowKind.quoteHold,
-      expiresAt: at('Tue 09:00'),
+      ...{ id, quantity, assetIds, rental },
+      ...{ kind: stockWindowKind.quoteHold, expiresAt: at('Tue 09:00') },
     };
     expect(ask([hold]).collisions).toHaveLength(1);
-    const out = orderOf('out', at('Mon 08:00'), at('Mon 12:00'), { isOut: true });
-    expect(ask([out]).collisions).toEqual([]);
-    expect(ask([out, next('Mon 18:00')], { owned: 2 }).collisions).toEqual([
+    const another = out(orderOf('another', at('Mon 08:00'), at('Mon 12:00')));
+    expect(ask([another]).collisions).toEqual([]);
+    expect(ask([another, next('Mon 18:00')], { owned: 2 }).collisions).toEqual([
       ['Mon 18:00', at('Mon 18:00'), 1],
     ]);
     const now = at('Mon 15:00');
@@ -213,7 +271,9 @@ describe('what a late order collides with (the worked examples of doc 02)', () =
       end: Number.POSITIVE_INFINITY,
     };
     const stock = { owned: 1, windows: [broken] };
-    expect(lateReturnOf({ order: due, stock, buffers: noBuffers, now })?.collisions).toEqual([]);
+    expect(lateReturnOf({ order: out(due), stock, buffers: noBuffers, now })?.collisions).toEqual(
+      [],
+    );
   });
 
   it('refuses a rental, buffers or a moment that make no sense', () => {
@@ -221,10 +281,11 @@ describe('what a late order collides with (the worked examples of doc 02)', () =
     const now = at('Mon 15:00');
     const reversed = orderOf('due', at('Mon 10:00'), at('Mon 08:00'));
     const wrong = { beforeMinutes: 0, afterMinutes: Number.NaN };
+    const order = out(due);
     expect(() => lateReturnOf({ order: reversed, stock, buffers: noBuffers, now })).toThrow();
-    expect(() => lateReturnOf({ order: due, stock, buffers: wrong, now })).toThrow(RangeError);
+    expect(() => lateReturnOf({ order, stock, buffers: wrong, now })).toThrow(RangeError);
     for (const never of [Number.NaN, Number.POSITIVE_INFINITY]) {
-      expect(() => lateReturnOf({ order: due, stock, buffers: noBuffers, now: never })).toThrow(
+      expect(() => lateReturnOf({ order, stock, buffers: noBuffers, now: never })).toThrow(
         RangeError,
       );
     }
@@ -245,40 +306,49 @@ describe('against a shelf that is watched hour by hour', () => {
   interface Booking extends RentalPeriod {
     readonly id: string;
     readonly units: number;
-    readonly isOut: boolean;
+    /** When its units left, and when they were back. `null` as long as that has not happened. */
+    readonly outAt: number | null;
+    readonly backAt: number | null;
   }
 
   function randomBooking(id: string, now: number): Booking {
-    const isOut = random(4) === 0;
-    const start = isOut ? now + 5 - random(26) : random(50);
+    const [isOut, isBack] = [random(4) === 0, random(4) === 0];
+    const start = isOut || isBack ? now + 5 - random(26) : random(50);
     const end = start + 1 + random(24);
-    return { id, start, end, units: 1 + random(2), isOut };
+    const outAt = isOut || isBack ? Math.min(start, now) : null;
+    const backAt = !isOut && outAt !== null ? now - random(1 + Math.min(8, now - outAt)) : null;
+    return { id, start, end, units: 1 + random(2), outAt, backAt };
   }
 
-  it('names the same bookings, moments and numbers in 3,000 cases', () => {
+  it('names the same bookings, moments and numbers in 4,000 cases', () => {
     const seen = { late: 0, colliding: 0, spared: 0 };
-    for (let run = 0; run < 3_000; run += 1) {
+    for (let run = 0; run < 4_000; run += 1) {
       const now = 20 + random(20);
-      const late = { ...randomBooking('late', now), isOut: true };
+      const some = randomBooking('late', now);
+      const late = { ...some, outAt: Math.min(some.start, now), backAt: null };
       const others = ['p', 'q', 'r', 's'].slice(random(4)).map((id) => randomBooking(id, now));
       const [before, after] = [random(3), random(6)];
       const owned = random(6);
 
       /** Whether the units of a booking are missing on the shelf in the hour that begins at `time`. */
-      const isAway = ({ start, end, isOut }: Booking, time: number) => {
+      const isAway = ({ start, end, outAt, backAt }: Booking, time: number) => {
+        if (backAt !== null) {
+          return time < backAt + after;
+        }
+        const isOut = outAt !== null;
         const isInPlan = time >= start - before && time < end + after;
         const isStillOut = isOut && time >= start - before && time <= now;
         const isBeingCleaned = isOut && time >= now && time < now + after;
         const isOutEarly = isOut && time >= now && time < end + after;
         return isInPlan || isStillOut || isBeingCleaned || isOutEarly;
       };
-      const isPlanned = (time: number) => isAway({ ...late, isOut: false }, time);
+      const isPlanned = (time: number) => isAway({ ...late, outAt: null }, time);
       const isLate = now > late.end;
       const hours = Array.from({ length: 12 }, (_, index) => now + index).filter(
         (time) => isLate && isAway(late, time) && !isPlanned(time) && time >= late.end,
       );
       const collisions = others
-        .filter(({ isOut, end }) => !isOut && end > now)
+        .filter(({ outAt, end }) => outAt === null && end > now)
         .flatMap((booking) => {
           const short = hours
             .filter((time) => isAway(booking, time))
@@ -296,8 +366,12 @@ describe('against a shelf that is watched hour by hour', () => {
         });
 
       const buffers = { beforeMinutes: 60 * before, afterMinutes: 60 * after };
-      const reservationOf = ({ id, start, end, units, isOut }: Booking) =>
-        orderOf(id, start * hour, end * hour, { quantity: units, isOut });
+      const reservationOf = ({ id, start, end, units, outAt, backAt }: Booking) =>
+        orderOf(id, start * hour, end * hour, {
+          quantity: units,
+          ...(outAt === null ? {} : { wentOutAt: outAt * hour }),
+          ...(backAt === null ? {} : { cameBackAt: backAt * hour }),
+        });
       const windows = reservedWindows(others.map(reservationOf), buffers, now * hour);
       const answer = lateReturnOf({
         order: reservationOf(late),

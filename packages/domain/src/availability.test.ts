@@ -43,8 +43,8 @@ function order(id: string, period: RentalPeriod, more: Partial<StockWindow> = {}
 }
 
 /** A confirmed order for one unit, before its buffers. */
-function reservation(id: string, rental: RentalPeriod): Reservation {
-  return { id, kind: kind.order, quantity: 1, assetIds: [], rental };
+function reservation(id: string, rental: RentalPeriod) {
+  return { id, kind: kind.order, quantity: 1, assetIds: [], rental } satisfies Reservation;
 }
 
 /** The answer with the ids of the causes, which is all that the examples look at. */
@@ -318,16 +318,16 @@ describe('availabilityFor (the worked examples of doc 02)', () => {
 
 describe('reservedWindows', () => {
   const rental = from('Thu 09:00', 'Fri 17:00');
-  const hold: Reservation = {
+  const hold = {
     ...reservation('hold', rental),
     kind: kind.quoteHold,
     expiresAt: at('Wed 12:00'),
-  };
-  const added: Reservation = {
+  } satisfies Reservation;
+  const added = {
     ...reservation('added', rental),
     kind: kind.pendingLines,
     expiresAt: at('Tue 12:00'),
-  };
+  } satisfies Reservation;
 
   it('counts a hold for the whole rental until it expires, and then no more', () => {
     const idsAt = (now: number) =>
@@ -367,14 +367,17 @@ describe('reservedWindows', () => {
   });
 
   it('says whether anybody still waits for the units', () => {
-    const isServedAt = (now: number, isOut = false) =>
-      reservedWindows([{ ...reservation('order', rental), isOut }], fourHoursAfter, now)[0]
+    const isServedAt = (now: number, real: { wentOutAt?: number; cameBackAt?: number } = {}) =>
+      reservedWindows([{ ...reservation('order', rental), ...real }], fourHoursAfter, now)[0]
         ?.isServed;
     expect(isServedAt(at('Mon 09:00'))).toBe(false);
     // Late to fetch them, and still waiting.
     expect(isServedAt(at('Fri 17:00') - 1)).toBe(false);
     expect(isServedAt(at('Fri 17:00'))).toBe(true);
-    expect(isServedAt(at('Mon 09:00'), true)).toBe(true);
+    const wentOutAt = at('Mon 08:00');
+    expect(isServedAt(at('Mon 09:00'), { wentOutAt })).toBe(true);
+    // It is back before its time, and nobody waits for another one.
+    expect(isServedAt(at('Mon 09:00'), { wentOutAt, cameBackAt: wentOutAt })).toBe(true);
   });
 
   it('refuses an expiry or a buffer that is no number', () => {

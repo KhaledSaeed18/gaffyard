@@ -257,13 +257,12 @@ A unit of a supplier that moves to a second location is a sub-rental there too. 
 
 - All of them are of one model at one location.
 - An order that is being changed is asked about without its own windows, and a quote that becomes an order without its hold.
-- A line of which some units are back is split.
+- A line of which some units are back, or are not out yet, is split.
 - A quarantine and a repair are passed without an end. A unit that is cleared is left out.
 - Assets that a customer has got are named as handed over, also when they are back at the end of the rental. The order needs no other in their place, so one that is not for rent any more is missing once. If an asset is not named, the code takes two units away: too few are offered, never too many.
 - An asset that came back and has to be replaced is no longer named as handed over. Neither is one that has gone out again, with another order or in another line of the same one, for example when a unit that came back early goes out as the replacement. Two orders or lines that have the same asset at once are refused, where both touch the period asked about.
 - A transfer has no end either. The way back is another transfer. Two transfers of one asset at the same instant are refused.
-- An order whose units are with the customer is passed as out, until they are back. Only then does the code know that a return is late.
-- When units go out before the planned start, the handover also moves the start of the order to the real time. That is a change of the order, with its consequences for the price. Until it is made, the units are blocked from now on all the same, but the order still promises them for later only.
+- An order keeps the times that were agreed, whatever happens. Beside them it says when its units went out, and when they came back, as soon as that has happened. Nobody moves its start or its end at the handover or at the return. What an early pickup or a late return costs is a matter of the price. An order that does not say that its units are out seems to end as agreed, and its units are offered from then on, although the customer has them. Only an order can have units out: a hold expires, and then nobody would know about them.
 - Units without a name are passed for one reason at a time. One that a customer has, or that came back damaged, is not passed as overdue or in quarantine while its order still counts it. Units that a transfer has brought or taken are either in the stock or in the window of the transfer, and the sub-rental of one that leaves early ends then. For assets with a name, the code sees to both.
 - A unit of a supplier that moves to another location is passed there as a sub-rental from its arrival to its end, and not as a transfer. One that would arrive at the end or later is not passed.
 - The stock lists a unit of a supplier only when the house owns it. One whose first hire is still to come is not listed. If it is listed, and a transfer takes it away during that hire, it counts as here before the hire too, and is offered although it has never been here.
@@ -373,7 +372,7 @@ Now the days change. The house has 1 lens. Others have booked it on days 1 and 2
 
 ### Late returns: worked examples
 
-As `late-return.ts` in `packages/domain` calculates it (rule 4). Each row is a test. While units are out, their order blocks them until now plus the buffer, or until the agreed end plus the buffer if that is later. An order for 1 unit is due back on Mon 10:00, and the buffer after a rental is 4 hours:
+As `late-return.ts` in `packages/domain` calculates it (rule 4). Each row is a test. An order keeps its agreed times, and beside them the real ones †. It blocks its units from the agreed start, or from the real pickup if that was earlier. While the units are out, it blocks them until now plus the buffer, or until the agreed end plus the buffer if that is later. Once they are back, it blocks them until the real return plus the buffer, earlier or later than agreed. An order for 1 unit is due back on Mon 10:00, and the buffer after a rental is 4 hours:
 
 | Now, and the unit is still out | Late | Blocked until |
 |---|---|---|
@@ -382,7 +381,16 @@ As `late-return.ts` in `packages/domain` calculates it (rule 4). Each row is a t
 | Mon 15:00 | Yes | Mon 19:00 |
 | Mon 15:00, with no buffer | Yes | Just after Mon 15:00: what is out now is not here now |
 
-Units can also go out before their order was to start. There is 1 unit and no buffer. It is Mon 15:00, and the units of an order from Tue 09:00 to Tue 17:00 were picked up already:
+The same order for 1 unit, once it is back:
+
+| Came back | Now | Blocked until | Available now |
+|---|---|---|---|
+| Mon 15:00, late | Mon 15:01 | Mon 19:00 † | 0: the unit is being cleaned |
+| The same | Mon 19:00 | Mon 19:00 | 1 |
+| Mon 08:30, early | Mon 09:00 | Mon 12:30 | 0 |
+| The same | Mon 12:30 | Mon 12:30 | 1 |
+
+Units can also go out before their order was to start. There is 1 unit and no buffer. It is Mon 15:00, and the units of an order from Tue 09:00 to Tue 17:00 were picked up on Mon 14:00:
 
 | Asked for | Available | Why |
 |---|---|---|
@@ -408,8 +416,10 @@ What a late unit collides with. The order is the same, and it is Mon 15:00 unles
 
 **† Open until the owner confirms:**
 
+- What was agreed and what happened are two things. The agreed times stay as they are, and the units are blocked by the real ones. The alternative is to change the order at the handover and at the return. Then nobody could tell any more whether a unit was promised twice or came back late.
 - A return at the agreed time is not late.
 - An order that is out blocks its units from now on, also before its planned start. A unit that is with a customer is never offered.
+- Only an order can be out. A hold and lines that the customer has not accepted yet cannot: they expire, and from then on the units would count as here. So what a customer takes away has to be an order first.
 - The rule says "now plus buffer". So a time that the customer promises on the phone changes nothing. To record a promised time, staff change the end of the order, and that runs through the overbooking decision like any change. The alternative is to block the units until the promised time plus the buffer, when that is later.
 - A hold and lines that the customer has not accepted yet are listed like orders.
 - When several bookings share the shortage, all of them are listed. Staff decide who gets the units.

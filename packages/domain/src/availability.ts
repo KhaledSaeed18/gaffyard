@@ -8,9 +8,10 @@ import { type Buffers, blockedWindow, type RentalPeriod } from './rental-period.
  * - All units and windows are of one model at one location.
  * - An order that is being changed is asked about without its own windows, and a quote that becomes an
  *   order without its hold.
- * - A line of which some units are back is split.
+ * - A line of which some units are out, or back, is split.
  * - A quarantine and a repair are passed without an end. A unit that is cleared is left out.
- * - An order whose units are with the customer is passed to `reservedWindows` as out, until they are back.
+ * - An order keeps the times that were agreed. When its units went out and came back is passed beside them,
+ *   and only from that does the code know that they are not here.
  * - Assets that a customer has got are in `handedOver` of their order, also when they are back at the end
  *   of the rental. One that came back and has to be replaced is taken out of it, and so is one that has
  *   gone out again, with another order or in another line of the same one.
@@ -88,14 +89,25 @@ export interface StockWindow extends RentalPeriod {
 
 /** A customer's claim on stock. It is no `StockWindow`: its buffers and its expiry still count. */
 export type Reservation = Omit<StockWindow, 'kind' | 'start' | 'end' | 'isServed'> & {
-  /** It ends when the units came back, if that was earlier than agreed. */
+  /** As agreed, also when the units went out or came back at another time. */
   readonly rental: RentalPeriod;
-  /** Of an order: all of its units are with the customer now. A line that is partly out is split. */
-  readonly isOut?: boolean;
 } & (
-    | { readonly kind: 'order'; readonly expiresAt?: never }
-    /** From `expiresAt` on it claims nothing. */
-    | { readonly kind: 'quote_hold' | 'pending_lines'; readonly expiresAt: number }
+    | {
+        readonly kind: 'order';
+        /** When all of its units went to the customer. A line that is partly out is split. */
+        readonly wentOutAt?: number;
+        /** When all of them were back. A line that is partly back is split. */
+        readonly cameBackAt?: number;
+        readonly expiresAt?: never;
+      }
+    | {
+        /** What a customer takes away is an order, or it would expire with the units still out. */
+        readonly kind: 'quote_hold' | 'pending_lines';
+        readonly wentOutAt?: never;
+        readonly cameBackAt?: never;
+        /** From then on it claims nothing. */
+        readonly expiresAt: number;
+      }
   );
 
 /** The windows that reservations block now: without the expired ones, and with the buffers of the model. */
@@ -114,29 +126,47 @@ export function reservedWindows(
       }
       return now < expiresAt;
     })
-    .map(({ id, kind, quantity, assetIds, handedOver = [], isOut = false, rental }) => ({
-      id,
-      kind,
-      quantity,
-      assetIds,
-      handedOver,
-      isServed: isOut || rental.end <= now,
-      ...(isOut ? blockedWhileOut(rental, buffers, now) : blockedWindow(rental, buffers)),
-    }));
+    .map((reservation) => {
+      const { id, kind, quantity, assetIds, handedOver = [], rental, wentOutAt } = reservation;
+      const isServed = wentOutAt !== undefined || rental.end <= now;
+      const window = { id, kind, quantity, assetIds, handedOver, isServed };
+      return { ...window, ...realWindow(reservation, buffers, now) };
+    });
 }
 
+/** Whether the units are with the customer now. */
+export function isOut({ wentOutAt, cameBackAt }: Pick<Reservation, RealTimes>): boolean {
+  return wentOutAt !== undefined && cameBackAt === undefined;
+}
+
+type RealTimes = 'wentOutAt' | 'cameBackAt';
+
 /**
- * From now, or from the planned start if that was earlier, until now plus the buffer, or later as agreed
- * (doc 02, section 4, rule 4).
+ * What a reservation blocks, by what has really happened (doc 02, section 4, rule 4): from the pickup, if
+ * that was before the agreed start, until the return plus the buffer. As long as the units are out, that is
+ * now plus the buffer, or later as agreed.
  */
-export function blockedWhileOut(
-  { start, end }: RentalPeriod,
+export function realWindow(
+  { id, rental, wentOutAt, cameBackAt }: Pick<Reservation, 'id' | 'rental' | RealTimes>,
   buffers: Buffers,
   now: number,
 ): RentalPeriod {
-  const window = blockedWindow({ start, end: Math.max(end, now) }, buffers);
-  // What is out at this moment is not here at this moment, also without a buffer.
-  return { start: Math.min(window.start, now), end: Math.max(window.end, now + 1) };
+  const agreed = blockedWindow(rental, buffers);
+  if (wentOutAt === undefined && cameBackAt === undefined) {
+    return agreed;
+  }
+  // Not `>`, which a value that is no number would pass.
+  if (
+    !(wentOutAt !== undefined && wentOutAt <= (cameBackAt ?? now) && (cameBackAt ?? now) <= now)
+  ) {
+    throw new RangeError(`The units of ${id} went out before they came back, and both before now`);
+  }
+  const start = Math.min(agreed.start, wentOutAt);
+  const buffer = buffers.afterMinutes * 60_000;
+  return cameBackAt === undefined
+    ? // What is out at this moment is not here at this moment, also without a buffer.
+      { start, end: Math.max(agreed.end, now + buffer, now + 1) }
+    : { start, end: cameBackAt + buffer };
 }
 
 export interface Stock {

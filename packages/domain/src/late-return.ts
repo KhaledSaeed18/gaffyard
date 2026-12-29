@@ -1,9 +1,10 @@
 import {
-  blockedWhileOut,
   isClaim,
+  isOut,
   lowestOf,
   overlaps,
   type Reservation,
+  realWindow,
   type Stock,
   type StockWindow,
   stockSteps,
@@ -42,8 +43,8 @@ interface LateReturn {
 /** What an order that is still out does to others, or `null` as long as it is not late. */
 export function lateReturnOf({ order, stock, buffers, now }: OutOrder): LateReturn | null {
   const agreed = blockedWindow(order.rental, buffers);
-  const late = blockedWhileOut(order.rental, buffers, now);
-  if (now <= order.rental.end) {
+  const late = realWindow(order, buffers, now);
+  if (!isOut(order) || now <= order.rental.end) {
     return null;
   }
   // Until its agreed end the order had a right to the units, and what is over cannot be helped.
