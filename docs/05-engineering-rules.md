@@ -116,6 +116,8 @@ A change is done only when all of these hold:
 
 Tests assert behaviour through roles and labels, not implementation details or test ids. Tests NEVER share state or depend on order; the mock database is reset and reseeded deterministically for each test.
 
+The component tests search for the packages they need on every run (`optimizeDeps.force` in the browser configurations of `apps/web` and `packages/ui`). Vite otherwise keeps the result of the last run, and a test that brings a new import then fails on a developer's machine with `Cannot read properties of null`, although it passes in CI.
+
 An end-to-end test NEVER waits for `networkidle` after a reload. Chromium answers Next.js's prefetch of the current page from its cache then, and starts a request in the background to renew it, whose end DevTools never reports. The page is fine, but the test hangs. Wait for what the visitor sees, or for `expectHydrated`.
 
 ### Pictures

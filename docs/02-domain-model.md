@@ -186,7 +186,7 @@ Rules:
 5. **Unavailable stock.** Quarantined, in-repair, lost and written-off assets are excluded. An asset with an overdue *mandatory* inspection cannot be allocated, prepped or checked out; an overdue *advisory* inspection only warns.
 6. **Kits.** A virtual kit's availability is the minimum over its components of `available ÷ quantity per kit`. A fixed kit is an asset in its own right, and its contents are not separately rentable while it is intact.
 7. **Accessories.** Mandatory accessories are reserved with their parent and cannot be reduced below the rule's quantity.
-8. **Overbooking policy.** Per tenant: *prevent* (the default) or *allow with warning*. A model may set a shortage limit, the quantity by which it may be overbooked, for items the house can always source.
+8. **Overbooking policy.** Per tenant: *prevent* (the default) or *allow with warning*. A model may set a shortage limit: it may be overbooked by at most that many units, under either policy †. It is meant for items the house can always source.
 9. **Shortage resolution**, offered in cost order: an alternative model, a transfer from another location, a sub-rental.
 10. **Locations.** Availability is shown per location and in total (how the total is counted is open †); an order draws from its pickup location unless a transfer is planned.
 11. **Granularity.** Periods are date-times in the tenant's time zone; pickup and return times follow location hours.
@@ -299,6 +299,8 @@ The house has 4 cameras and 7 lenses. The virtual kit is 1 camera and 3 lenses.
 | 9 lenses, and 3 of the 4 cameras are booked for some hours of the rental | 1 kit: the camera is the scarcest, in those hours, because of that booking |
 | Another house has 1 camera and 1 lens, and its kit is one of each. A lens needs 4 hours of cleaning after a rental, a camera none, and the next booking of both starts 2 hours after this one | No kit, because of the lens: each component has the buffer of its model |
 | 2 of 3 lenses are in a fixed kit | 1 lens can be rented alone. The fixed kit counts as one unit of its own |
+| Another house has 1 camera and no lens, and its kit is one of each. For a rental of 48 hours, a supplier sends 2 lenses until hour 24, and another one 2 others from then on | 1 kit, and none that can keep all its units †: the camera is the scarcest, and the lens has to be changed on the way |
+| The same, and the house has 1 lens of its own | 1 kit, which can keep all its units. Beside 1 loose lens in the same order, again none: the other lines come first |
 
 An order of 2 cameras. The rule of the accessory says 2 batteries for each camera †:
 
@@ -310,11 +312,69 @@ An order of 2 cameras. The rule of the accessory says 2 batteries for each camer
 
 **† Open until the owner confirms:**
 
+- Staff get a warning when an order wants more kits than can keep all their units. `availableThroughout` is that number, over all components and not only over the scarcest. It counts as if the other lines of the order had got the units that stay. Which component has to be changed is in the answer for the lines of the order.
 - The quantity of an accessory rule is for each unit of the parent.
+- An accessory rule names another model (section 2). So the catalogue has to refuse a model as its own accessory when the rule is saved: whoever needs two lights rents two. The functions here do not check it, and in a kit such a light would count as its own accessory.
 - Accessory rules go one level down from what the customer rents. A component of a kit is rented, and an accessory is not. So for a kit with a battery as a component, `missingAccessories` lists the charger that a battery needs. For a camera with a battery as its accessory, it does not, and no charger is added.
-- Nothing is added to a virtual kit without a word. When a component is swapped in and its mandatory accessory is not in the kit, `missingAccessories` lists what is missing, for a kit as for a line with a model. Whoever saves a kit or confirms a line has to call it and ask.
-- What somebody chose of an accessory is a number for the whole line. It does not follow a later change of the line's quantity, except that a mandatory accessory never falls below its rule.
-- When a part of a fixed kit goes into repair or quarantine, or is overdue for its mandatory inspection, the whole kit is not for rent until the part is back or replaced, or the kit is taken apart.
+- Nothing is added to a virtual kit without a word. When a component is swapped in and its mandatory accessory is not in the kit, `missingAccessories` lists what is missing, for a kit as for a line with a model. Whoever saves a kit or confirms a line has to call it and ask; nothing calls it yet. Rule 7 says that such an accessory is reserved with its parent. For a kit that is so only once somebody has put it in, and the number of kits does not know it. An example: a camera needs 2 batteries, and the kit is 1 camera. The house has 4 cameras and 2 batteries. The answer is 4 kits, and 8 batteries are listed as missing.
+- A fixed kit has no accessories: what belongs to it is in its case. So nobody is told when a part needs something that is not there. An example: a camera must have a battery, and the case has the camera and no battery. `missingAccessories` lists nothing.
+- What somebody chose of an accessory is a number for the whole line. It does not follow a later change of the line's quantity, except that a mandatory accessory never falls below its rule. An example: 2 cameras with a default of 2 batteries each, and somebody has confirmed the 4 batteries as a choice. The line grows to 4 cameras. It keeps 4 batteries, where the rule alone says 8.
+- Default and optional accessories of the other lines take units from the kits, although they can be removed. An example: of 7 lenses, another line has 2 as a default accessory. The house can offer 1 kit with 3 lenses. Without that accessory it is 2.
+- When a part of a fixed kit goes into repair or quarantine, or is overdue for its mandatory inspection, the whole kit is not for rent until the part is back or replaced, or the kit is taken apart. The code sees the case as one asset, so this rests on the caller: it has to pass the repair for the kit, and not only for the part. An example: the camera of a case is in repair. When that is passed for the camera only, the case is still offered.
+
+### Overbooking: worked examples
+
+As `overbooking.ts` in `packages/domain` decides it, for each line of an order. Each row is a test. *Short* counts everything the item lacks, with the order and with what was promised before it.
+
+| Policy of the tenant | May be overbooked by at most | Needed, and available | The line |
+|---|---|---|---|
+| Any | Any | 2, and 2 | Is confirmed |
+| Prevent | No limit set | 3, and 2 | Is refused |
+| Prevent | 1 | 3, and 2 | Is confirmed with a shortage of 1, which staff must resolve |
+| Prevent | 1 | 4, and 2 | Is refused: 2 short |
+| Prevent | 1 | 1, and −1 | Is refused: 2 short, one of them from before |
+| Allow with warning | No limit set | 6, and 2 | Is confirmed with a shortage of 4 |
+| Allow with warning | 1 | 6, and 2 | Is refused †: 4 short |
+| Any | Any | 2, and 5, but one rental can keep only 1 all the time | Is confirmed, with a warning to staff that 1 is missing |
+
+A line that needs several models gets the worst answer of them †: a kit whose camera is refused is refused, although its lenses may be short. A model that is short is a reason for every line that needs it, so two lines that share the last unit are both refused †.
+
+| Lines of the order | Available | Result † |
+|---|---|---|
+| 1 lens with 3 filters, a default or optional accessory | 1 lens, 1 filter | The lens is confirmed. The filters have a decision of their own, and are refused: 2 short |
+| The same, and the filters are mandatory | 1 lens, 1 filter | The line is refused |
+| 1 lens with a light as a default accessory, and a line of 1 light | 1 lens, 1 light | Both lines are confirmed, and the accessory is refused: it takes no unit from what a line cannot do without |
+
+A change of an order that is confirmed already may leave a shortage as large as it was, at the moments that the order blocked before †. With more units of a model than before, and at every other moment, it is decided like a new order. This right is only for an order that is confirmed and holds stock. It is passed with its lines and its rental as they are stored, not with the new ones. A request or a quote is decided like a new order: when somebody else has the only lens, a request for 2 is refused, whatever it asked for before. *Free* is without the order itself:
+
+| Before | After, on the same days | Free | Result |
+|---|---|---|---|
+| 2 | 1 | 0 | Confirmed with a shortage of 1. It was 2 |
+| 1 | 2 | 0 | Refused: 2 short, and it was 1 |
+| Line A has 2 | A has 2, and a new line B has 1 | 2 | A is confirmed, because it needs no more than before. B is refused |
+| A has 2, B has 1 | A has 1, B has 2 | 0 | Both are confirmed with a shortage, which is as large as before |
+| A has 1 camera with a lens as a default accessory, B has 1 lens | The same, and B has 2 lenses | 2 lenses | Both lines are confirmed. The accessory of A is refused, 1 short: what lines cannot do without counts in full |
+| 1 camera with 3 lenses as an optional accessory | 3 lenses, with 1 more as an optional accessory | 3 lenses | The line is confirmed. The accessory is refused, 1 short |
+
+Now the days change. The house has 1 lens. Others have booked it on days 1 and 2, and on days 6 to 10. The tenant prevents overbooking:
+
+| Before | After | Result |
+|---|---|---|
+| 1 lens on days 1 to 4, short on days 1 and 2 | Days 1 to 3 | Confirmed with the shortage that it had |
+| The same | Days 1 to 5 | Confirmed with the shortage that it had: day 5 is free |
+| The same | Extended to days 1 to 10 | Refused: it would be short on days 6 to 10 too |
+| The same | Moved to days 6 to 9 | Refused: these days are full, and the old shortage was on others |
+| 1 lens on days 3 to 5, which are free | Moved to days 6 to 8 | Refused |
+
+**† Open until the owner confirms:**
+
+- A limit counts under both policies. A tenant that prevents overbooking allows that many units of the model. For a tenant that allows overbooking, a model with a limit is stricter than one without.
+- A change may keep a shortage that the order had, as large as it was and at the moments that the order blocked before. For every other moment the policy applies as for a new order.
+- What a line cannot do without is never refused because of another line, as long as it needs no more than before and the days stay the same. A default or optional accessory has no such right: it can lose its unit to a line that now needs more.
+- A line that needs several models gets the worst answer of them.
+- A default or optional accessory that is short does not refuse its line. Lines come first, and such accessories get what is left.
+- Two lines that share a short model are both refused. The code does not choose between them.
+- A quote without a hold can be accepted when the stock is gone. Recommended: under *prevent* no order is created, staff are told, and a new revision is offered.
 
 ### Rental periods: worked examples
 

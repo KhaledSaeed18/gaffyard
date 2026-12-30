@@ -421,7 +421,8 @@ export function availabilityFor(
   };
 }
 
-function lowestOf(steps: readonly StockStep[]): number {
+/** Without a step, there is no end to it. */
+export function lowestOf(steps: readonly StockStep[]): number {
   return steps.reduce((least, { free }) => Math.min(least, free), Number.POSITIVE_INFINITY);
 }
 
