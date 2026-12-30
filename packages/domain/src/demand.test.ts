@@ -172,6 +172,27 @@ describe('virtual kits (the worked examples of doc 02)', () => {
     expect(answer.scarcest[0]?.availability.freeThroughout).toBe(1);
   });
 
+  it('say how many can keep all their units, also when the scarcest component stays', () => {
+    const lenses = [
+      windowOf('first supplier', stockWindowKind.subRental, 2, hours(-1, 24)),
+      windowOf('second supplier', stockWindowKind.subRental, 2, hours(24, 50)),
+    ];
+    const both = [
+      { itemId: 'camera', quantityPerKit: 1 },
+      { itemId: 'lens', quantityPerKit: 1 },
+    ];
+    const answerWith = (ownLenses: number, otherLines: DemandLine[] = []) => {
+      const stocks = stocksOf({ camera: [1], lens: [ownLenses, lenses] });
+      const answer = availabilityOfKit(both, otherLines, stocks, rental);
+      return { ...answer, scarcest: answer.scarcest.map(({ itemId }) => itemId) };
+    };
+    const one = { available: 1, scarcest: ['camera'] };
+    expect(answerWith(0)).toEqual({ ...one, availableThroughout: 0 });
+    // With a lens of the house, the kit can keep it, unless another line of the order has it.
+    expect(answerWith(1)).toEqual({ ...one, availableThroughout: 1 });
+    expect(answerWith(1, [loose('lens', 1)])).toEqual({ ...one, availableThroughout: 0 });
+  });
+
   it('count a component that is listed twice with the sum', () => {
     const twice = [
       { itemId: 'lens', quantityPerKit: 2 },
@@ -468,6 +489,71 @@ describe('the lines of an order that changes', () => {
   });
 });
 
+/** The † readings of doc 02 that somebody could take for a mistake, each with its example. */
+describe('readings that the owner has still to confirm', () => {
+  const { mandatory, default: preset, optional } = accessoryKind;
+  const battery = { itemId: 'battery', quantityPerUnit: 2 };
+  const rules = new Map([['camera', [battery]]]);
+  const cameraOnly = [{ itemId: 'camera', quantityPerKit: 1 }];
+
+  it('the number of kits does not know the accessories that a component must have', () => {
+    const stocks = stocksOf({ camera: [4], battery: [2] });
+    expect(availabilityOfKit(cameraOnly, [], stocks, rental).available).toBe(4);
+    const line = { id: 'kits', quantity: 4, components: cameraOnly };
+    expect(demandOf([line]).map(({ itemId }) => itemId)).toEqual(['camera']);
+    expect(missingAccessories(line, rules)).toEqual([
+      { itemId: 'battery', missing: 8, parentIds: ['camera'] },
+    ]);
+  });
+
+  it('nothing is missing in a fixed kit, whatever its parts need', () => {
+    expect(missingAccessories(loose('case 1', 1), rules)).toEqual([]);
+  });
+
+  it('a fixed kit is for rent until the repair of its part is passed for the kit too', () => {
+    const inKit = { ...windowOf('case 1', stockWindowKind.inFixedKit, 1, rental), assetIds: ['a'] };
+    const repairOf = (assetId: string) => ({
+      ...windowOf(`repair of ${assetId}`, stockWindowKind.repair, 1, rental),
+      assetIds: [assetId],
+    });
+    const casesWith = (windows: StockWindow[]) => {
+      const stocks = stocksOf({
+        'case 1': [['case 1'], windows],
+        camera: [
+          ['a', 'b'],
+          [inKit, repairOf('a')],
+        ],
+      });
+      const lines = [loose('case 1', 1), loose('camera', 1)];
+      return availabilityOfLines(lines, stocks, rental).map((item) => item.availability.available);
+    };
+    expect(casesWith([])).toEqual([1, 1]);
+    expect(casesWith([repairOf('case 1')])).toEqual([0, 1]);
+  });
+
+  it('what somebody chose stays when the line grows', () => {
+    const batteriesFor = (kind: 'mandatory' | 'default', quantity: number, chosen: number | null) =>
+      demandOf([
+        { id: 'cameras', quantity, itemId: 'camera', accessories: [{ ...battery, kind, chosen }] },
+      ])[1]?.quantity;
+    expect([batteriesFor(preset, 2, 4), batteriesFor(preset, 4, 4)]).toEqual([4, 4]);
+    expect(batteriesFor(preset, 4, null)).toBe(8);
+    expect(batteriesFor(mandatory, 4, 4)).toBe(8);
+  });
+
+  it('an accessory of another line takes units from the kits, also one that can be removed', () => {
+    const stocks = stocksOf({ camera: [4], lens: [7], light: [4] });
+    const lightWith = (kind: 'default' | 'optional', chosen: number) => ({
+      ...loose('light', 1),
+      accessories: [{ itemId: 'lens', kind, quantityPerUnit: 2, chosen }],
+    });
+    const kitsBeside = (line: DemandLine) =>
+      availabilityOfKit(kit, [line], stocks, rental).available;
+    expect([preset, optional].map((kind) => kitsBeside(lightWith(kind, 2)))).toEqual([1, 1]);
+    expect(kitsBeside(lightWith(preset, 0))).toBe(2);
+  });
+});
+
 describe('against a slow count', () => {
   /** The MINSTD generator: whole numbers below `limit` that are the same on every run. */
   let state = 20_261_228;
@@ -478,6 +564,14 @@ describe('against a slow count', () => {
   const items = ['a', 'b', 'c', 'd'];
   const kinds = Object.values(accessoryKind);
   const itemAt = (index: number) => items[index] ?? 'a';
+
+  /** One thing on a table. A part is rented itself, and the other things only go with one. */
+  interface Thing {
+    readonly itemId: string;
+    readonly lineId: string;
+    readonly isPart: boolean;
+    readonly isRemovable: boolean;
+  }
 
   function randomLine(id: string): DemandLine {
     const quantity = 1 + next(3);
@@ -501,20 +595,20 @@ describe('against a slow count', () => {
   }
 
   /** Every single unit that a line needs, laid out on a table one after the other. */
-  function layOut(line: DemandLine): string[] {
-    const table: string[] = [];
-    const put = (itemId: string, count: number) => {
+  function layOut(line: DemandLine): Thing[] {
+    const table: Thing[] = [];
+    const put = (itemId: string, count: number, isPart: boolean, isRemovable = false) => {
       for (let index = 0; index < count; index += 1) {
-        table.push(itemId);
+        table.push({ itemId, lineId: line.id, isPart, isRemovable });
       }
     };
     for (let unit = 0; unit < line.quantity; unit += 1) {
       if ('components' in line) {
         for (const { itemId, quantityPerKit } of line.components) {
-          put(itemId, quantityPerKit);
+          put(itemId, quantityPerKit, true);
         }
       } else {
-        put(line.itemId, 1);
+        put(line.itemId, 1, true);
       }
     }
     for (const { itemId, kind, quantityPerUnit, chosen } of 'components' in line
@@ -522,68 +616,202 @@ describe('against a slow count', () => {
       : line.accessories) {
       const rule = quantityPerUnit * line.quantity;
       if (kind === 'mandatory') {
-        put(itemId, rule);
-        put(itemId, (chosen ?? 0) - rule);
+        put(itemId, rule, false);
+        put(itemId, (chosen ?? 0) - rule, false);
       } else {
-        put(itemId, chosen ?? (kind === 'default' ? rule : 0));
+        put(itemId, chosen ?? (kind === 'default' ? rule : 0), false, true);
       }
     }
     return table;
   }
 
-  it('gives the same demand, and as many kits as fit when one is added at a time, in 500 cases', () => {
-    for (let run = 0; run < 500; run += 1) {
-      const lines = Array.from({ length: next(4) }, (_, index) => randomLine(`line ${index}`));
-      const table = lines.flatMap(layOut);
-      const demand = Object.fromEntries(demandOf(lines).map((d) => [d.itemId, d]));
-      for (const item of items) {
-        const quantity = table.filter((unit) => unit === item).length;
-        expect(demand[item], `run ${run}`).toEqual(
-          quantity > 0 ? { itemId: item, quantity, needs: expect.anything() } : undefined,
-        );
-        for (const line of lines) {
-          const units = layOut(line).filter((unit) => unit === item).length;
-          const needs = demand[item]?.needs.filter(({ lineId }) => lineId === line.id) ?? [];
-          expect(
-            needs.reduce((sum, some) => sum + some.quantity, 0),
-            `run ${run}`,
-          ).toBe(units);
-        }
-      }
+  function randomLines() {
+    return Array.from({ length: next(4) }, (_, index) => randomLine(`line ${index}`));
+  }
 
-      const stock = items.map((item) => ({
-        item,
-        owned: next(20),
-        windows: Array.from({ length: next(4) }, (_, index) => {
-          const start = next(40);
-          return windowOf(`w${index}`, 'order', 1 + next(3), hours(start, start + next(20)));
-        }),
-      }));
-      const stocks = stocksOf(
-        Object.fromEntries(stock.map(({ item, owned, windows }) => [item, [owned, windows]])),
+  it('gives the same demand, line by line, and what can be removed, in 1,000 cases', () => {
+    for (let run = 0; run < 1_000; run += 1) {
+      const lines = randomLines();
+      const table = lines.flatMap(layOut);
+      const demand = demandOf(lines);
+      expect(demand.map(({ itemId }) => itemId).toSorted(), `run ${run}`).toEqual(
+        items.filter((item) => table.some(({ itemId }) => itemId === item)),
       );
-      const components = randomComponents();
-      /** Whether all units on the table are there in each hour of the rental. */
-      const fits = (units: string[]) =>
-        Array.from({ length: 48 }, (_, h) => h * hour).every((instant) =>
-          stock.every(({ item, owned, windows }) => {
-            const away = windows
-              .filter((w) => w.start <= instant && instant < w.end)
-              .reduce((sum, w) => sum + w.quantity, 0);
-            const needed = units.filter((unit) => unit === item).length;
-            return needed === 0 || needed <= owned - away;
+      for (const { itemId, quantity, needs } of demand) {
+        const units = table.filter((thing) => thing.itemId === itemId);
+        expect(quantity, `run ${run}`).toBe(units.length);
+        const expected = lines.flatMap(({ id: lineId }) =>
+          [false, true].flatMap((isRemovable) => {
+            const some = units.filter(
+              (thing) => thing.lineId === lineId && thing.isRemovable === isRemovable,
+            );
+            return some.length > 0 ? [{ lineId, isRemovable, quantity: some.length }] : [];
           }),
         );
-      // Only the items of the kit decide, whether the rest of the order fits or not.
-      const inKit = new Set(components.map(({ itemId }) => itemId));
-      const others = table.filter((unit) => inKit.has(unit));
-      let kits = 0;
-      while (fits([...others, ...layOut({ id: 'kit', quantity: kits + 1, components })])) {
-        kits += 1;
+        expect(needs, `run ${run}`).toHaveLength(expected.length);
+        expect(needs, `run ${run}`).toEqual(expect.arrayContaining(expected));
       }
-      expect(availabilityOfKit(components, lines, stocks, rental).available, `run ${run}`).toBe(
-        kits,
-      );
     }
   });
+
+  it('lists the accessories that nobody finds on the table, in 1,000 cases', () => {
+    let complete = 0;
+    for (let run = 0; run < 1_000; run += 1) {
+      // No model needs another unit of itself here. For a line with one model, that has an example above.
+      const rules = new Map(
+        items.map((item) => [
+          item,
+          items
+            .filter((other) => other !== item && next(3) === 0)
+            .map((itemId) => ({ itemId, quantityPerUnit: 1 + next(2) })),
+        ]),
+      );
+      const line = randomLine('line');
+      const table = layOut(line);
+      // Each part takes what belongs to it from the table. In a kit, that can be a part too.
+      const left = table.filter(({ isPart }) => 'components' in line || !isPart);
+      const missing = new Map<string, number>();
+      const parents = new Map<string, Set<string>>();
+      for (const part of table.filter(({ isPart }) => isPart)) {
+        for (const { itemId, quantityPerUnit } of rules.get(part.itemId) ?? []) {
+          parents.set(itemId, (parents.get(itemId) ?? new Set()).add(part.itemId));
+          for (let unit = 0; unit < quantityPerUnit; unit += 1) {
+            const found = left.findIndex((thing) => thing.itemId === itemId);
+            if (found >= 0) {
+              left.splice(found, 1);
+              continue;
+            }
+            missing.set(itemId, (missing.get(itemId) ?? 0) + 1);
+          }
+        }
+      }
+      const answer = missingAccessories(line, rules).map((some) => ({
+        ...some,
+        parentIds: some.parentIds.toSorted(),
+      }));
+      const expected = [...missing].map(([itemId, units]) => ({
+        itemId,
+        missing: units,
+        parentIds: [...(parents.get(itemId) ?? [])].toSorted(),
+      }));
+      expect(answer, `run ${run}`).toHaveLength(expected.length);
+      expect(answer, `run ${run}`).toEqual(expect.arrayContaining(expected));
+      complete += expected.length === 0 ? 1 : 0;
+    }
+    expect(Math.min(complete, 1_000 - complete)).toBeGreaterThan(200);
+  });
+
+  /** A unit on a shelf, with the hours in which it is there. */
+  interface Unit {
+    readonly from: number;
+    readonly until: number;
+  }
+
+  /** The house's own units, those of suppliers for some time, and what others have promised to them. */
+  function randomShelf() {
+    const [before, after] = [next(2) * next(5), next(2) * next(5)];
+    const owned = next(15);
+    const visits = Array.from({ length: next(4) }, () => {
+      const start = next(50) - 8;
+      const units = 1 + next(6);
+      return { start, end: start + 1 + next(70), units };
+    });
+    const bookings = Array.from({ length: next(4) }, () => {
+      const start = next(60) - 8;
+      return { start, end: start + 1 + next(20), units: 1 + next(3) };
+    });
+    const units: Unit[] = [
+      ...Array.from({ length: owned }, () => ({ from: -100, until: 200 })),
+      ...visits.flatMap((visit) =>
+        Array.from({ length: visit.units }, () => ({ from: visit.start, until: visit.end })),
+      ),
+    ];
+    const windows = [
+      ...visits.map((visit, index) =>
+        windowOf(`v${index}`, 'sub_rental', visit.units, hours(visit.start, visit.end)),
+      ),
+      ...bookings.map((some, index) =>
+        windowOf(`b${index}`, 'order', some.units, hours(some.start, some.end)),
+      ),
+    ];
+    const buffers = { beforeMinutes: 60 * before, afterMinutes: 60 * after };
+    /** The hours in which a rental of 48 hours needs its units, with the time to prepare and to clean. */
+    const needed = Array.from({ length: 48 + before + after }, (_, index) => index - before);
+    /** What is left on the shelf in each hour, after the others have got theirs one by one. */
+    const leftOf = (from: readonly Unit[]) =>
+      needed.map((instant) => {
+        const isIn = ({ start, end }: { start: number; end: number }) =>
+          start <= instant && instant < end;
+        const shelf = from.filter((unit) => isIn({ start: unit.from, end: unit.until }));
+        let owed = 0;
+        for (const booking of bookings.filter(isIn)) {
+          for (let unit = 0; unit < booking.units; unit += 1) {
+            owed += shelf.pop() ? 0 : 1;
+          }
+        }
+        return owed > 0 ? null : shelf.length;
+      });
+    const canGive = (count: number, left: readonly (number | null)[]) =>
+      left.every((units) => units !== null && count <= units);
+    const all = leftOf(units);
+    /** Of those that are there in every hour. Nobody has to bring one back to get another one. */
+    const staying = leftOf(
+      units.filter((unit) => needed.every((h) => unit.from <= h && h < unit.until)),
+    );
+    return {
+      records: [owned, windows, buffers] satisfies [number, StockWindow[], Buffers],
+      has: (count: number) => canGive(count, all),
+      hasThroughout: (count: number) => canGive(count, staying),
+    };
+  }
+
+  it.each([20_261_229, 20_261_230, 20_261_231, 20_261_232])(
+    'finds as many kits as fit, and as many that keep their units, in 2,000 cases from %d',
+    (seed) => {
+      state = seed;
+      const seen = { none: 0, some: 0, changed: 0, notByTheScarcest: 0, several: 0 };
+      for (let run = 0; run < 2_000; run += 1) {
+        const lines = randomLines().slice(next(3));
+        const others = lines.flatMap(layOut);
+        const components = randomComponents();
+        // Only the items of the kit decide, whether the rest of the order fits or not.
+        const inKit = [...new Set(components.map(({ itemId }) => itemId))];
+        const shelves = new Map(inKit.map((item) => [item, randomShelf()]));
+        const stocks = stocksOf(
+          Object.fromEntries([...shelves].map(([item, { records }]) => [item, records])),
+        );
+        const unitsOf = (item: string, kits: number) =>
+          [...others, ...layOut({ id: 'kit', quantity: kits, components })].filter(
+            ({ itemId }) => itemId === item,
+          ).length;
+        // One kit is added at a time, until the next does not fit.
+        const addKits = (fits: (item: string, units: number) => boolean | undefined) => {
+          let kits = 0;
+          while (inKit.every((item) => fits(item, unitsOf(item, kits + 1)))) {
+            kits += 1;
+          }
+          return { kits, stoppedBy: inKit.filter((item) => !fits(item, unitsOf(item, kits + 1))) };
+        };
+        const all = addKits((item, units) => shelves.get(item)?.has(units));
+        const throughout = addKits((item, units) => shelves.get(item)?.hasThroughout(units));
+
+        const answer = availabilityOfKit(components, lines, stocks, rental);
+        expect(
+          { ...answer, scarcest: answer.scarcest.map(({ itemId }) => itemId) },
+          `run ${run}`,
+        ).toEqual({
+          available: all.kits,
+          availableThroughout: throughout.kits,
+          scarcest: all.stoppedBy,
+        });
+        seen.none += all.kits === 0 ? 1 : 0;
+        seen.some += all.kits > 0 ? 1 : 0;
+        seen.several += all.stoppedBy.length > 1 ? 1 : 0;
+        seen.changed += throughout.kits < all.kits ? 1 : 0;
+        const isSeen = throughout.stoppedBy.some((item) => all.stoppedBy.includes(item));
+        seen.notByTheScarcest += throughout.kits < all.kits && !isSeen ? 1 : 0;
+      }
+      expect(Math.min(...Object.values(seen))).toBeGreaterThan(10);
+    },
+  );
 });
