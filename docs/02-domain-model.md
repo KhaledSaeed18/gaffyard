@@ -72,7 +72,7 @@ Rules of a location, approved by the owner on 2026-12-26:
 |---|---|---|
 | Quote | number, revision, rental period, fulfilment method, line groups, totals, expiry, optional stock hold with its own expiry | belongs to a production; revisions supersede each other |
 | Order | number, rental period, fulfilment, lines, totals, insurance decision (COI or waiver), signed contract | created from an accepted quote or directly |
-| Line | type, model or kit, quantity, unit rate, billing factor, discount, tax, source (own stock or sub-rental) | has allocations |
+| Line | type, model or kit, quantity, unit rate, billing factor (of a kit priced as the sum of its components: a day rate and a factor for each of them), discount, share of the order discount, tax, source (own stock or sub-rental) | has allocations |
 | Allocation | asset (or bulk quantity), fulfilment status | belongs to a line and a pick list |
 | Pick list | location, scheduled time, status | one per pickup |
 | Sub-rental order | supplier, lines, period, cost | covers named lines |
@@ -186,7 +186,7 @@ Rules:
 5. **Unavailable stock.** Quarantined, in-repair, lost and written-off assets are excluded. An asset with an overdue *mandatory* inspection cannot be allocated, prepped or checked out; an overdue *advisory* inspection only warns.
 6. **Kits.** A virtual kit's availability is the minimum over its components of `available ÷ quantity per kit`. A fixed kit is an asset in its own right, and its contents are not separately rentable while it is intact.
 7. **Accessories.** Mandatory accessories are reserved with their parent and cannot be reduced below the rule's quantity.
-8. **Overbooking policy.** Per tenant: *prevent* (the default) or *allow with warning*. A model may set a shortage limit, the quantity by which it may be overbooked, for items the house can always source.
+8. **Overbooking policy.** Per tenant: *prevent* (the default) or *allow with warning*. A model may set a shortage limit: it may be overbooked by at most that many units, under either policy †. It is meant for items the house can always source.
 9. **Shortage resolution**, offered in cost order: an alternative model, a transfer from another location, a sub-rental.
 10. **Locations.** Availability is shown per location and in total (how the total is counted is open †); an order draws from its pickup location unless a transfer is planned.
 11. **Granularity.** Periods are date-times in the tenant's time zone; pickup and return times follow location hours.
@@ -299,6 +299,8 @@ The house has 4 cameras and 7 lenses. The virtual kit is 1 camera and 3 lenses.
 | 9 lenses, and 3 of the 4 cameras are booked for some hours of the rental | 1 kit: the camera is the scarcest, in those hours, because of that booking |
 | Another house has 1 camera and 1 lens, and its kit is one of each. A lens needs 4 hours of cleaning after a rental, a camera none, and the next booking of both starts 2 hours after this one | No kit, because of the lens: each component has the buffer of its model |
 | 2 of 3 lenses are in a fixed kit | 1 lens can be rented alone. The fixed kit counts as one unit of its own |
+| Another house has 1 camera and no lens, and its kit is one of each. For a rental of 48 hours, a supplier sends 2 lenses until hour 24, and another one 2 others from then on | 1 kit, and none that can keep all its units †: the camera is the scarcest, and the lens has to be changed on the way |
+| The same, and the house has 1 lens of its own | 1 kit, which can keep all its units. Beside 1 loose lens in the same order, again none: the other lines come first |
 
 An order of 2 cameras. The rule of the accessory says 2 batteries for each camera †:
 
@@ -310,11 +312,69 @@ An order of 2 cameras. The rule of the accessory says 2 batteries for each camer
 
 **† Open until the owner confirms:**
 
+- Staff get a warning when an order wants more kits than can keep all their units. `availableThroughout` is that number, over all components and not only over the scarcest. It counts as if the other lines of the order had got the units that stay. Which component has to be changed is in the answer for the lines of the order.
 - The quantity of an accessory rule is for each unit of the parent.
+- An accessory rule names another model (section 2). So the catalogue has to refuse a model as its own accessory when the rule is saved: whoever needs two lights rents two. The functions here do not check it, and in a kit such a light would count as its own accessory.
 - Accessory rules go one level down from what the customer rents. A component of a kit is rented, and an accessory is not. So for a kit with a battery as a component, `missingAccessories` lists the charger that a battery needs. For a camera with a battery as its accessory, it does not, and no charger is added.
-- Nothing is added to a virtual kit without a word. When a component is swapped in and its mandatory accessory is not in the kit, `missingAccessories` lists what is missing, for a kit as for a line with a model. Whoever saves a kit or confirms a line has to call it and ask.
-- What somebody chose of an accessory is a number for the whole line. It does not follow a later change of the line's quantity, except that a mandatory accessory never falls below its rule.
-- When a part of a fixed kit goes into repair or quarantine, or is overdue for its mandatory inspection, the whole kit is not for rent until the part is back or replaced, or the kit is taken apart.
+- Nothing is added to a virtual kit without a word. When a component is swapped in and its mandatory accessory is not in the kit, `missingAccessories` lists what is missing, for a kit as for a line with a model. Whoever saves a kit or confirms a line has to call it and ask; nothing calls it yet. Rule 7 says that such an accessory is reserved with its parent. For a kit that is so only once somebody has put it in, and the number of kits does not know it. An example: a camera needs 2 batteries, and the kit is 1 camera. The house has 4 cameras and 2 batteries. The answer is 4 kits, and 8 batteries are listed as missing.
+- A fixed kit has no accessories: what belongs to it is in its case. So nobody is told when a part needs something that is not there. An example: a camera must have a battery, and the case has the camera and no battery. `missingAccessories` lists nothing.
+- What somebody chose of an accessory is a number for the whole line. It does not follow a later change of the line's quantity, except that a mandatory accessory never falls below its rule. An example: 2 cameras with a default of 2 batteries each, and somebody has confirmed the 4 batteries as a choice. The line grows to 4 cameras. It keeps 4 batteries, where the rule alone says 8.
+- Default and optional accessories of the other lines take units from the kits, although they can be removed. An example: of 7 lenses, another line has 2 as a default accessory. The house can offer 1 kit with 3 lenses. Without that accessory it is 2.
+- When a part of a fixed kit goes into repair or quarantine, or is overdue for its mandatory inspection, the whole kit is not for rent until the part is back or replaced, or the kit is taken apart. The code sees the case as one asset, so this rests on the caller: it has to pass the repair for the kit, and not only for the part. An example: the camera of a case is in repair. When that is passed for the camera only, the case is still offered.
+
+### Overbooking: worked examples
+
+As `overbooking.ts` in `packages/domain` decides it, for each line of an order. Each row is a test. *Short* counts everything the item lacks, with the order and with what was promised before it.
+
+| Policy of the tenant | May be overbooked by at most | Needed, and available | The line |
+|---|---|---|---|
+| Any | Any | 2, and 2 | Is confirmed |
+| Prevent | No limit set | 3, and 2 | Is refused |
+| Prevent | 1 | 3, and 2 | Is confirmed with a shortage of 1, which staff must resolve |
+| Prevent | 1 | 4, and 2 | Is refused: 2 short |
+| Prevent | 1 | 1, and −1 | Is refused: 2 short, one of them from before |
+| Allow with warning | No limit set | 6, and 2 | Is confirmed with a shortage of 4 |
+| Allow with warning | 1 | 6, and 2 | Is refused †: 4 short |
+| Any | Any | 2, and 5, but one rental can keep only 1 all the time | Is confirmed, with a warning to staff that 1 is missing |
+
+A line that needs several models gets the worst answer of them †: a kit whose camera is refused is refused, although its lenses may be short. A model that is short is a reason for every line that needs it, so two lines that share the last unit are both refused †.
+
+| Lines of the order | Available | Result † |
+|---|---|---|
+| 1 lens with 3 filters, a default or optional accessory | 1 lens, 1 filter | The lens is confirmed. The filters have a decision of their own, and are refused: 2 short |
+| The same, and the filters are mandatory | 1 lens, 1 filter | The line is refused |
+| 1 lens with a light as a default accessory, and a line of 1 light | 1 lens, 1 light | Both lines are confirmed, and the accessory is refused: it takes no unit from what a line cannot do without |
+
+A change of an order that is confirmed already may leave a shortage as large as it was, at the moments that the order blocked before †. With more units of a model than before, and at every other moment, it is decided like a new order. This right is only for an order that is confirmed and holds stock. It is passed with its lines and its rental as they are stored, not with the new ones. A request or a quote is decided like a new order: when somebody else has the only lens, a request for 2 is refused, whatever it asked for before. *Free* is without the order itself:
+
+| Before | After, on the same days | Free | Result |
+|---|---|---|---|
+| 2 | 1 | 0 | Confirmed with a shortage of 1. It was 2 |
+| 1 | 2 | 0 | Refused: 2 short, and it was 1 |
+| Line A has 2 | A has 2, and a new line B has 1 | 2 | A is confirmed, because it needs no more than before. B is refused |
+| A has 2, B has 1 | A has 1, B has 2 | 0 | Both are confirmed with a shortage, which is as large as before |
+| A has 1 camera with a lens as a default accessory, B has 1 lens | The same, and B has 2 lenses | 2 lenses | Both lines are confirmed. The accessory of A is refused, 1 short: what lines cannot do without counts in full |
+| 1 camera with 3 lenses as an optional accessory | 3 lenses, with 1 more as an optional accessory | 3 lenses | The line is confirmed. The accessory is refused, 1 short |
+
+Now the days change. The house has 1 lens. Others have booked it on days 1 and 2, and on days 6 to 10. The tenant prevents overbooking:
+
+| Before | After | Result |
+|---|---|---|
+| 1 lens on days 1 to 4, short on days 1 and 2 | Days 1 to 3 | Confirmed with the shortage that it had |
+| The same | Days 1 to 5 | Confirmed with the shortage that it had: day 5 is free |
+| The same | Extended to days 1 to 10 | Refused: it would be short on days 6 to 10 too |
+| The same | Moved to days 6 to 9 | Refused: these days are full, and the old shortage was on others |
+| 1 lens on days 3 to 5, which are free | Moved to days 6 to 8 | Refused |
+
+**† Open until the owner confirms:**
+
+- A limit counts under both policies. A tenant that prevents overbooking allows that many units of the model. For a tenant that allows overbooking, a model with a limit is stricter than one without.
+- A change may keep a shortage that the order had, as large as it was and at the moments that the order blocked before. For every other moment the policy applies as for a new order.
+- What a line cannot do without is never refused because of another line, as long as it needs no more than before and the days stay the same. A default or optional accessory has no such right: it can lose its unit to a line that now needs more.
+- A line that needs several models gets the worst answer of them.
+- A default or optional accessory that is short does not refuse its line. Lines come first, and such accessories get what is left.
+- Two lines that share a short model are both refused. The code does not choose between them.
+- A quote without a hold can be accepted when the stock is gone. Recommended: under *prevent* no order is created, staff are told, and a new revision is offered.
 
 ### Rental periods: worked examples
 
@@ -385,13 +445,13 @@ In the order in which they apply:
 3. **At least one day** (D18). There is no price for half a day. Gear that is picked up and brought back on one morning, before the cut-off time, is one day.
 4. **Billing factor** (D4, D5). The table gives the factor for up to 7 chargeable days. A longer rental is billed as its full weeks, each at the factor of 7 days, and the days that remain start again at the top of the table. There is no price of its own for a month: staff give a discount.
 5. **A part of a week never costs more than the week,** whatever the table says (D3).
-6. **Weekend rule** (D6, D7). It applies to a rental that is picked up on Friday from the set time on, which is a moment like the cut-off time †, on Saturday or on Sunday. Its days up to Sunday are billed together at the factor of the weekend, also when the gear comes back before Monday. Days from Monday on start at the top of the table. Each line is billed at the lower of this and rule 4. A weekend in the middle of a longer rental changes nothing. The weekend ends at the cut-off time on Monday †, is Saturday and Sunday for every house †, and the rule goes with calendar days only †.
-7. **Lines** †. Only rental lines are multiplied by the billing factor. Sales, services and fees have a plain price. Each fee is a line of its own.
-8. **Discounts** (D10, D12). The discounts of the lines come first. The order discount is a percentage of what is then left of the rental lines, or an amount. Other lines can have only a discount of their own. The order discount is shared among the rental lines in proportion to what is left of each †. The shares add up to it exactly: each is rounded down to the minor unit, and the units left over go, one each, to the lines that lost the largest part of a unit, and among equals to the first †.
-9. **Ceiling** (D11). All discounts together must not be above the tenant's ceiling. Exactly at the ceiling is allowed. Above it, the permission for it is needed (section 7). It is judged on the rental lines: their own discounts and the order discount, against their price before any discount †. Discounts on other lines are not judged yet, which is a known gap †.
+6. **Weekend rule** (D6, D7). It applies to a rental that is picked up on Friday from the set time on, which is a moment like the cut-off time †, on Saturday or on Sunday. Its days up to Sunday are billed together at the factor of the weekend, also when the gear comes back before Monday. Days from Monday on start at the top of the table. Each line is billed at the lower of this and rule 4, and in a kit that is priced as the sum of its components, each component †. A weekend in the middle of a longer rental changes nothing. The weekend ends at the cut-off time on Monday †, is Saturday and Sunday for every house †, and the rule goes with calendar days only †.
+7. **Lines** †. Only rental lines are multiplied by the billing factor. Sales, services and fees have a plain price. Each fee is a line of its own. A kit is one line. With a rate of its own, it uses the standard factor table of the house. As the sum of its components, each component is priced by itself with its own table, for all its units, and the prices are added.
+8. **Discounts** (D10, D12). The discounts of the lines come first. A discount that is an amount is for the whole line, with all its units, and not for each unit †. The order discount is a percentage of what is then left of the rental lines, or an amount. Other lines can have only a discount of their own. The order discount is shared among the rental lines in proportion to what is left of each †. The shares add up to it exactly: each is rounded down to the minor unit, and the units left over go, one each, to the lines that lost the largest part of a unit. Among equals, a unit goes to the line with the larger amount left, and only then to the first †. The shares are stored on the lines. Tax is calculated from the stored shares, and never from a new division †. A discount that is more than what it is taken from is refused †.
+9. **Ceiling** (D11). All discounts together must not be above the tenant's ceiling. Exactly at the ceiling is allowed. Above it, the permission for it is needed (section 7). It is judged on the rental lines: their own discounts and the order discount, against their price before any discount †. An order is above it only when two sums are: that of the discounts as the document shows them, and that of the discounts before they are rounded †. So 20 % is never more than 20 %, and what the document shows as 20 % is not either. Discounts on other lines are not judged yet, which is a known gap †.
 10. **Damage waiver** (D13, D14). The percentage is taken from the rental lines after all discounts, with those of sub-rented gear. Sales, services and fees carry none.
 11. **Tax** (D15, D16). Prices are shown without tax, and tax has a line of its own †. It is calculated for each line and for the waiver, on the amount after discounts.
-12. **Rounding** (D16, D17). Each amount is rounded once, to the minor unit, when it is calculated: the price of a line for all its units together †, each discount, the waiver, and the tax of each line. A discount is rounded first and then subtracted †. An exact half goes to the even neighbour, but for tax it goes up. Totals are sums of rounded amounts and are never rounded again.
+12. **Rounding** (D16, D17). Each amount is rounded once, to the minor unit, when it is calculated: the price of a line for all its units together †, or that of each component when a kit is priced as their sum †, each discount, the waiver, and the tax of each line. A discount is rounded first and then subtracted †. An exact half goes to the even neighbour, but for tax it goes up. Totals are sums of rounded amounts and are never rounded again.
 13. **Deposit** †. It is not part of the price. It is held, and released or captured (section 3).
 14. **Late return** (D8). Each late day costs the full day rate for each unit, on top of the agreed price. The late days are the chargeable days up to the real return minus those of the agreed period, both counted from the agreed pickup with the same day rule and cut-off time, and never below zero †. So a day that is paid already is not charged twice. The day rate is the one before discounts, the fee has no cap and carries no waiver †. After the set number of days, the replacement value takes the place of the late fees †. A rental that staff extend in time is not late: it is priced again as one longer rental †.
 15. **Cancellation** (D19). In the last 24 hours before pickup, the fee is one day rate for each unit. There is one limit and no tiers †. The 24 hours are time that passes and not time on the clock, like a buffer †. The fee is never more than the price of the rental †.
@@ -413,7 +473,7 @@ In the order in which they apply:
 
 ### Pricing: worked examples
 
-Each row of the first table is a test of the same name, as `billing-factor.ts` in `packages/domain` calculates it. The rows of the others become tests when their rules are written. All dates are in 2027. The clocks in Los Angeles go back on 7 November 2027.
+Each row of the first table is a test of the same name, as `billing-factor.ts` in `packages/domain` calculates it. So is each row of the second table but the last two, for the amount before tax, and each example of discounts below it, as `line-price.ts` and `discount.ts` calculate them. Tax, the waiver and the last table become tests when their rules are written. A cent stands for the minor unit of the currency: in one without decimals, such as the yen, a unit that is left over is a whole yen. All dates are in 2027. The clocks in Los Angeles go back on 7 November 2027.
 
 | Days and billing factor | House | Pickup | Return | Chargeable days | Billing factor |
 |---|---|---|---|---|---|
@@ -460,6 +520,10 @@ Each row of the first table is a test of the same name, as `billing-factor.ts` i
 | Five light stands with a discount that ends in half a fils | Sahra, three days: AED 45 × 3 × 5 = 675.00. 7.5 % of it is 50.625, rounded to the even 50.62 | AED 624.38 | AED 31.22 | AED 655.60 |
 | A kit with a rate of its own | Northlight, two days: $880 × 2 | $1,760.00 | $180.40 | $1,940.40 |
 | The same kit as the sum of its parts | Camera $600, lens $240, tripod $60, two panels at $80: $1,060 × 2 | $2,120.00 | $217.30 | $2,337.30 |
+| A kit for a week, as the sum of parts with two factor tables † | Northlight: a camera at $600 with the standard table, and a crane at $240 with a table of 4 for the week: $600 × 3 + $240 × 4 | $2,760.00 | $282.90 | $3,042.90 |
+| The same kit for a week, with a rate of its own † | $760 × 3, by the standard table | $2,280.00 | $233.70 | $2,513.70 |
+| A kit whose parts each end in half a cent † | Northlight, a weekend with the factor 1.5: $33.33 × 1.5 = 49.995 and $33.37 × 1.5 = 50.055, rounded to 50.00 and 50.06. Rounded once, it would be 100.05 | $100.06 | $10.26 | $110.32 |
+| A kit for a weekend, each part at its lower price † | Northlight, with a weekend factor of 1.5. Two parts at $100: one with a table of 1.2 for three days, the other with 3. The first costs 1.2 by its table, the second 1.5 for the weekend. One choice for the whole line would give $300.00 | $270.00 | $27.68 | $297.68 |
 | Three units whose price ends in half a cent † | Northlight, a weekend with the factor 1.5: $33.33 × 1.5 × 3 = 149.985, rounded to the even 149.98. Rounded for each unit, it would be 150.00 | $149.98 | $15.37 | $165.35 |
 | A line discount that goes up to the even neighbour | Northlight, one day: $33.35, less 10 %, which is 3.335, rounded to the even 3.34 | $30.01 | $3.08 | $33.09 |
 | A sale with a discount of its own | Northlight: four rolls of tape, $24 × 4 = $96.00, less 25 % | $72.00 | $7.38 | $79.38 |
@@ -479,9 +543,21 @@ Each row of the first table is a test of the same name, as `billing-factor.ts` i
 
 **An order discount as an amount.** Northlight, one day: a camera at $600 and a lens set at $400, and $50.00 off the order. The shares are $30.00 and $20.00, so $570.00 and $380.00 are left. With tax of $58.43 and $38.95, the total is $1,047.38.
 
+**An amount off a line of five units †.** Northlight, one day: five panels at $80, and $10.00 off the line. That is $10.00 off $400.00, so $390.00 are left. $10.00 for each panel would be entered as $50.00.
+
 **Shares with a cent left over †.** Northlight, one day: three different lines of $33.35 each, and an order discount of 10 %. It is 10 % of $100.05, which is 10.005, rounded to the even $10.00. A third of it is 3.33 and a third of a cent, so the shares are $3.34, $3.33 and $3.33.
 
+**A cent left over between lines of different amounts †.** Northlight, one day: a stand at $5.00, a light at $15.00, and an order discount of 12.5 %, which is $2.50. The exact shares are 0.625 and 1.875, so both lines lose half a cent. The cent goes to the light, whichever line stands first: $0.62 and $1.88. If it went to the first line, the tax would be $1.79 or $1.80, depending on which one that is.
+
 **A ceiling that a delivery does not lift †.** Northlight: a rental for $1,000.00 with a line discount of 25 %, and a delivery for $1,000.00. The discount is 25 % of the rental lines, so it is above the ceiling of 20 % and needs the permission. Of the whole order it would be 12.5 %.
+
+**A ceiling and a discount that is rounded up †.** Northlight: a rental for $33.33 with a line discount of 20 %. The discount is 6.666, rounded to $6.67. It is still 20 %, so it does not need the permission. The same $6.67 as an amount is a little more than 20 % and needs it.
+
+**An amount that makes the discounts exactly 20 % on the document †.** Northlight: a rental for $33.25 with a line discount of 10 %, which is 3.325, rounded to $3.32, and $3.33 off the order. The document shows $6.65, which is exactly 20 %, so it does not need the permission, although 3.325 and 3.33 are 6.655. One cent more needs it.
+
+**A ceiling of 100 % and all of the price given away †.** A rental for $33.33 with a line discount of 10 %, which is 3.333, rounded to $3.33, and the $30.00 that are left off the order. Nothing is left. No order that has a price is ever above a ceiling of 100 %.
+
+**An order whose lines have different factor tables.** Northlight, for a week: a camera at $600 with the standard table for $1,800.00, a crane at $400 with a table of 4 for the week for $1,600.00, and an order discount of 10 %. The discount is $340.00, with shares of $180.00 and $160.00, so $3,060.00 are left before tax.
 
 **A mixed order with a waiver.** Northlight, two days. There is no COI, and the order discount is 10 %.
 
@@ -518,7 +594,7 @@ A deposit of $2,500 is held as well and is not in the total.
 | Cancelled on the evening before | The same, later than that | $600.00 before tax |
 | Cancelled on the evening before, five units | Five panels at $80 for a week, so $1,200.00 before tax | $80 × 5 = $400.00 before tax |
 
-**No row yet.** These come with the code of their rule: the limit on the cancellation fee, the replacement value after many late days, a deposit as a percentage, terms of a customer, the largest order value for the waiver, a late return after a late pickup, and an order whose lines have different factor tables.
+**No row yet.** These come with the code of their rule: the limit on the cancellation fee, the replacement value after many late days, a deposit as a percentage, terms of a customer, the largest order value for the waiver, and a late return after a late pickup.
 
 ### † Open until the owner confirms
 
@@ -534,20 +610,33 @@ About the demo houses, so data and not rules:
 About days and factors:
 
 - **A clock time on the next day that the clock skips** ends the period after the gap: 02:45 becomes 03:45. **Of one that it shows twice,** the first one ends the period. Both are as in DEC-58. The cut-off time is read in the same way, and a return is compared with that moment. `isPastMinute`, which opening hours use, compares what the clock shows. It would count 2 days instead of 3 for a return at the second 01:20 with a cut-off at 01:30.
-- **A date that is there twice,** because the clock goes back over midnight: the count begins with the date that the clock shows at the pickup, and a later date counts from the first time that it is reached. So a rental is never free, and a later return never costs less, also when the gear is back on the date before the pickup. A pickup that is later, but on the date before, can cost a day more. St John's in Canada did this until 2011. No time zone does it from 2026 to 2036, as the zones are known today.
+- **A date that is there twice,** because the clock goes back over midnight: the count begins with the date that the clock shows at the pickup, and a later date counts as soon as its cut-off time, or the time of the pickup at a house that counts periods of 24 hours, has passed for the first time. So a rental is never free, and a later return never costs less, also when the gear is back on the date before the pickup. A pickup that is later, but on the date before, can cost a day more. St John's in Canada did this until 2011. No time zone does it from 2026 to 2036, as the zones are known today.
+- **A date that the calendar skips** is billed like any other. Apia went from 29 to 31 December 2011. A rental from the 29th at 09:00 to the 31st at 11:00, with a cut-off at 10:00, has 3 chargeable days, although 26 hours pass.
+- **Zones whose distance from UTC has seconds in it,** a known limit of history: a period of 24 hours can end up to a minute too early or too late there. Monrovia was the last one, until 1972.
 - **The weekend rule** goes with calendar days only. It ends at the cut-off time on Monday and has no time of its own. The time on Friday from which it applies is a moment, like the cut-off time. In Amman, the clock went back from 01:00 to 00:00 on Friday 25 October 2019. With a weekend from 00:30, a pickup at the second 00:15 is in the weekend, because the first 00:30 has passed.
 - **The days of the weekend** are Saturday and Sunday for every house. The alternative is a setting, for houses whose weekend is Friday and Saturday.
 - **A factor and a weekend factor** have at most two decimals. The factors for 1 to 6 days must not fall.
-- **Factor tables:** each line uses the table of its model or category. A kit with a rate of its own uses the tenant's standard table, and a kit priced as the sum of its components prices each one by itself.
+- **Factor tables:** each line uses the table of its model or category, and the tenant's standard table when neither has one. A kit with a rate of its own uses the tenant's standard table, and a kit priced as the sum of its components prices each one by itself.
 
 About amounts:
 
 - **Plain prices:** sales, services and fees are not multiplied by the billing factor, and each fee is a line of its own.
-- **The order discount** is shared in proportion, and units left over go as rule 8 says.
+- **A kit priced as the sum of its components** is one line. The prices of its components are rounded one by one, and each has the lower of the table and the weekend. A discount and tax are taken from the line.
+- **A kit with a rate of its own** uses the standard table. So the same day rate can cost less in a kit: a crane at $400 a day with a table of 4 costs $1,600.00 for a week by itself, and $1,200.00 as a kit at $400 a day.
+- **The order discount** is shared in proportion, and units left over go as rule 8 says. When lines change places, a unit can move only between two lines with the same amount left. So no total changes, and neither does the tax, as long as those lines have the same rate of tax. With different rates it can: of two lines of $15.00, one taxed at 10.25 % and one not, with 12.5 % off the order, the tax is $1.34 or $1.35.
+- **An amount off a line** is for all its units together, as the price of the line is.
+- **A discount that is too high:** all of the price can be given away, but not more. A larger amount is refused and not cut, because it is a mistake. So when staff remove a line and rentals for $40.00 are left under $50.00 off the order, the order has no price until they change the discount.
+- **An order without rental lines** refuses an amount off the order, and a percentage takes nothing. The screen should say so.
+- **A day rate that staff lower by hand** is not a discount, and the ceiling does not see it: $400 in place of $500 needs no permission.
+- **Percentages** have at most two decimals.
+- **Quantities** are whole numbers from 1 on. For 2.5 hours of an assistant at $80.00, staff enter one unit at $200.00.
+- **Prices** are not below zero, so a credit for goodwill cannot be a line. The credit note (section 2) needs a rule of its own.
 - **The base of the ceiling** is the rental lines. **A known gap:** a discount on a sale, a service or a fee needs no permission, however high it is, until the owner decides.
+- **The ceiling and rounding:** whether the discounts are judged before or after rounding. The answer until the owner decides is that they need the permission only when they are above the ceiling both times. A percentage above the ceiling needs none when what it takes is rounded to an amount within it: 21 % of $0.01 is $0.00. Judged only after rounding, 20 % of $33.33 would need it. Judged only before, an order that shows exactly 20 % could need it.
 - **Customer terms** do not count toward the discount ceiling, because they were agreed before.
 - **Prices are shown without tax,** and a location may have tax rates of its own.
-- **Rounding:** the price of a line is rounded for all its units together and not for each unit. A discount is rounded first and then subtracted.
+- **Rounding:** the price of a line, or of each component of a kit that is priced as their sum, is rounded for all its units together and not for each unit. A discount is rounded first and then subtracted.
+- **Units on two lines in place of one** can cost a little more or less. The limit is one minor unit for a model or a kit with a rate of its own, and one for each component of a kit that is priced as their sum. With a percentage off each line, it is one more. Two kits of two parts at $0.01, with a factor of 1.5, cost $0.06 on one line and $0.08 on two. An amount off the line that is divided over the two lines changes nothing about the limit. But whichever costs less, the one line or the two, can refuse an amount that the other accepts.
 - **The deposit** is not part of the price. That of an order with a waiver can be the deductible of the waiver, as that of an order with a COI can be the deductible of the COI.
 - **The largest order value for which the waiver is allowed** (section 6) is a setting of the tenant.
 
@@ -559,6 +648,14 @@ About what happens afterwards:
 - **An early pickup:** whether it costs anything is open.
 - **An early return** gives no money back. Staff can give a discount.
 - **The cancellation fee** has one limit before pickup and no tiers. Its 24 hours are time that passes. It is never more than the price of the rental. Whether it is taxed is open.
+
+Open questions, for the pieces that come later:
+
+- What calculates a stored document again, and what then happens to its stored shares, when an order changes.
+- Whether an accessory that is mandatory or added by default has a price of its own.
+- Whether a kit keeps its own rate when one of its components is swapped.
+- The tax of fees other than late fees. A line says that it is a fee, but not which one.
+- The tax of a kit whose components have different rates of tax.
 
 ## 6. Insurance and release rules
 
