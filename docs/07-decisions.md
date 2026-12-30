@@ -597,7 +597,8 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 - **Extended by DEC-41:** a tenant has one stylesheet for each of its locales, `<slug>.<locale>-<hash>.css`.
 - A page loads Astryx's core CSS, the font declarations of the stock themes and the stylesheet of its tenant. This changes rule U5 and the part of DEC-18 about `astryx-themes.ts`: `globals.css` imports the `fonts.css` files, and app code does not import the generated module.
 - The themes are still registered with `astryx theme add`, for the CLI and doctor. A unit test keeps the register, the presets of the contract and `preset-themes.ts` the same.
-- The server gives the browser the theme object of the tenant, marked as built and without icons. The icons come from `neutral`; all presets have the same ones, and a unit test checks it.
+- The server gives the browser the theme object of the tenant, marked as built, and the icons of `neutral`; all presets have the same ones, and a unit test checks it. The icons are elements, which React sends to the browser like the rest of the page, so the scripts contain no theme. Until 2026-12-29 client code imported them.
+- **The root layout adds the icons, not `tenantTheme`.** The route of the stylesheet calls that function too, and what it returns is remembered. With the icons in it, Next.js 16.5.3 logs an error for each one there: "Could not find the module … in the React Client Manifest".
 - The hash in the URL covers the generated CSS and nothing else. DEC-21 named the inputs (accent, Astryx version, brand theme version). The CSS follows from all of them, and also from the preset and the generator, and nobody has to remember to raise a version.
 - The layout loads the stylesheet with `preinit` from `react-dom`, which puts a blocking `<link>` into the static HTML. A `<link>` element would need a lint exception.
 - The route of the stylesheet runs on request, and the generated theme is remembered with `'use cache'`. It must not have `generateStaticParams`: with it, Next.js stores the answer for every name that anyone asks for, a 404 included.
@@ -614,8 +615,9 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 - A new preset costs a page nothing but its font declarations. Those of `gothic` are still loaded, although no tenant can have it.
 - After a start of the server, the first request for the stylesheet of a tenant waits until the theme is generated: 14 to 32 ms, measured in the review of PR #4.
 - `useTheme` reads the tenant's values, not those of the brand theme as DEC-21 says.
-- The HTML grows by about 5 kB, gzip, because it contains the theme object.
-- The icons are imported from the main entry of `@astryxdesign/theme-neutral`, which adds 9 kB of JavaScript for a theme that is not used. The smaller entry `/built` is only accepted by doctor together with the theme's CSS (DEC-22).
+- The HTML grows by about 7 kB, gzip, because it contains the theme object and the icons.
+- Client code must not import a theme, not even for its icons: the main entry of one is 10 kB of JavaScript on every page. An end-to-end test looks for the stock themes in the scripts. The layout, on the server, imports that entry, because doctor accepts the smaller one, `/built`, only together with the theme's CSS (DEC-22).
+- Taking `neutral` out on 2026-12-29 made every page 9.9 kB of JavaScript lighter, gzip, and the budgets went down by 10 kB. The tables of DEC-45 are from before.
 - For a tenant, the accent replaces the amber of the brand theme. Beside it, the brand theme changes only the outline of controls, which has too little contrast in `neutral`. So with the same accent, the presets `gaffyard` and `neutral` look the same except for that outline.
 
 **Evidence.**
@@ -1279,7 +1281,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
   | Storefront, home page | 332.3 kB | 341 kB (was 264) | 344.9 kB | 354 kB (was 282) |
   | Portal, operations, back office | 394.0 kB | 404 kB | 406.7 kB | 417 kB |
 
-  **These limits were raised with the first pages that have data,** to 357 and 372 kB for the storefront and 426 and 441 kB for the others. The shells did not change. Turbopack keeps the exports that any page of the app uses, so the home page went from 331.3 to 348.5 kB, 12 kB of it code and the rest the split into more files. DEC-45 has the measurements, what was tried and what to expect.
+  **These limits were raised with the first pages that have data,** to 357 and 372 kB for the storefront and 426 and 441 kB for the others. The shells did not change. Turbopack keeps the exports that any page of the app uses, so the home page went from 331.3 to 348.5 kB, 12 kB of it code and the rest the split into more files. DEC-45 has the measurements, what was tried and what to expect. On 2026-12-29 all limits but that of `/_not-found` went down by 10 kB, because the scripts no longer contain a theme (DEC-36).
 
   At first, the pages for unknown paths had the limits 340 and 404 kB, without the catalogue of Astryx for Arabic. The limits for CSS and fonts have not changed. `/_not-found` went from 145 to 204 kB, because Next.js gives it the scripts of `global-error.tsx`; the proxy lets nobody get to that page. Its limit is now 218 kB, for the reason above.
 - The colour mode and the language are in the footer of the storefront and in the side bar elsewhere, in the drawer on phones.
@@ -1651,7 +1653,7 @@ The two rows with `TopNav` have Astryx's `TopNavHeading`, which this record then
 
 - In this step nothing links to the pages, and no area asks for a session yet. The proxy, the mock API and the shells follow in the next pull requests.
 - The names of the demo users are in the HTML of a public page. They are invented.
-- The two pages have budgets for JavaScript of their own, the measured size and 2.5%: 319 kB for `/sign-in` and 309 kB for `/signed-out`, in Arabic 334 and 324 kB. They are far under the 357 kB of the storefront, so its budget would not notice if they grew. No other budget changed.
+- The two pages have budgets for JavaScript of their own, the measured size and 2.5%: 309 kB for `/sign-in` and 299 kB for `/signed-out`, in Arabic 324 and 314 kB (10 kB less than at first, since the scripts contain no theme, DEC-36). They are far under the 347 kB of the storefront, so its budget would not notice if they grew. No other budget changed.
 
 **Evidence.**
 

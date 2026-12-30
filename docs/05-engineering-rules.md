@@ -92,7 +92,7 @@ These rules are binding for people and agents alike. "MUST" and "NEVER" rules ar
 | # | Budget or rule | Enforced by |
 |---|---|---|
 | P1 | Storefront pages: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 on a mid-range phone profile. | `pnpm lighthouse` (DEC-56) |
-| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/lib/page-budgets.ts`, gzip: 70 kB CSS for every page; JavaScript 357 kB for the storefront, 372 kB in Arabic, and 426 kB for the other areas, 441 kB in Arabic; the Locations pages and the two pages around signing in have their own (DEC-37, DEC-42, DEC-45, DEC-52, DEC-59). Fonts have a budget too: 127 kB, 194 kB in Arabic. The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate; that a higher number has a decision: review |
+| P2 | First-load budget per route group, only raised by a decision record. The budgets are in `tooling/lib/page-budgets.ts`, gzip: 70 kB CSS for every page; JavaScript 347 kB for the storefront, 362 kB in Arabic, and 416 kB for the other areas, 431 kB in Arabic; the Locations pages and the two pages around signing in have their own (DEC-37, DEC-42, DEC-45, DEC-52, DEC-59). Fonts have a budget too: 127 kB, 194 kB in Arabic. The dashboard starts from the 467 kB JavaScript of the M0 spike (DEC-29). | `budgets` gate; that a higher number has a decision: review |
 | P3 | Lists over 100 rows are virtualised or paginated. | review |
 | P4 | Heavy modules (charts, rich text editor, availability timeline, scanner) are loaded with dynamic import at the point of use. | bundle check |
 | P5 | Images go through the framework image component with explicit dimensions. | linter |
@@ -115,6 +115,8 @@ A change is done only when all of these hold:
 10. Docs are updated when behaviour, a contract or a rule changed.
 
 Tests assert behaviour through roles and labels, not implementation details or test ids. Tests NEVER share state or depend on order; the mock database is reset and reseeded deterministically for each test.
+
+The component tests search for the packages they need on every run (`optimizeDeps.force` in the browser configurations of `apps/web` and `packages/ui`). Vite otherwise keeps the result of the last run, and a test that brings a new import then fails on a developer's machine with `Cannot read properties of null`, although it passes in CI.
 
 An end-to-end test NEVER waits for `networkidle` after a reload. Chromium answers Next.js's prefetch of the current page from its cache then, and starts a request in the background to renew it, whose end DevTools never reports. The page is fine, but the test hangs. Wait for what the visitor sees, or for `expectHydrated`.
 

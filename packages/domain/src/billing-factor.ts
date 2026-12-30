@@ -184,11 +184,13 @@ function refuseDayRules(rules: DayRules): void {
 /** With a factor that falls, more days would cost less. That of the week may be lower than those before it. */
 function refuseFactors(factors: FactorTable): void {
   const [one, two, three, four, five, six] = factors;
+  // The type counts the entries, but not in data that comes from elsewhere.
+  const isWeek = factors.length === 7;
   const isRising = one <= two && two <= three && three <= four && four <= five && five <= six;
-  if (!(factors.every(isFactor) && isRising)) {
+  if (!(isWeek && factors.every(isFactor) && isRising)) {
     throw new BillingError(
       billingErrorCode.invalidFactors,
-      `Factors are whole hundredths above zero that do not fall from 1 to 6 days, got ${factors.join(', ')}`,
+      `A table has seven factors, whole hundredths above zero that do not fall from 1 to 6 days, got ${factors.join(', ')}`,
     );
   }
 }

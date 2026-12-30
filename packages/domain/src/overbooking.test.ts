@@ -80,8 +80,10 @@ function decide(
     lines,
     stocks: new Map(items.map((item) => [item, stockWith(free[item] ?? 0, before?.outside)])),
     rental: whole,
+    now: 0,
     before: before && {
       lines: before.lines,
+      handedOver: new Map(),
       rental: before.outside === undefined ? whole : firstHalf,
     },
     policy,
@@ -223,6 +225,7 @@ describe('decideOrder (the worked examples of doc 02)', () => {
         lines,
         stocks,
         rental: whole,
+        now: 0,
         policy: prevent,
         shortageLimits: new Map(),
       });
@@ -248,6 +251,10 @@ describe('decideOrder (the worked examples of doc 02)', () => {
       { ...windowOf('its unit', stockWindowKind.subRental, 0), ...covered },
     ];
     expect(warningsFor(1, pair, 1)).toEqual([1]);
+    // Another booking is over before `b` leaves, and could have it (doc 06).
+    const early = { ...windowOf('early', stockWindowKind.order, 1), end: 3 };
+    const leaving = windowOf('leaves', stockWindowKind.transferOut, 5, { assetIds: ['b'] });
+    expect(warningsFor(['a', 'b'], [early, leaving], 1)).toEqual([1]);
   });
 
   it.each([Number.NaN, -1, 0.5, Number.POSITIVE_INFINITY])('refuses a limit of %d', (limit) => {
@@ -259,7 +266,7 @@ describe('decideOrder (the worked examples of doc 02)', () => {
     const lines = [loose('line', 'lens', 2)];
     // As code without types can call it.
     const stocks = new Map([['lens', stockWith(1)]]);
-    const order = { lines, stocks, rental: whole, shortageLimits: new Map() };
+    const order = { lines, stocks, rental: whole, now: 0, shortageLimits: new Map() };
     for (const policy of ['allow', undefined]) {
       expect(Reflect.apply(decideOrder, null, [{ ...order, policy }])).toMatchObject([
         { decision: refuse },
@@ -274,7 +281,8 @@ describe('decideOrder (the worked examples of doc 02)', () => {
       { itemId: 'lens', quantityPerKit: 1 },
     ];
     const lines = [{ id: 'kits', quantity: 1, components: kit }];
-    const order = { lines, stocks, rental: whole, policy: prevent, shortageLimits: new Map() };
+    const rest = { now: 0, policy: prevent, shortageLimits: new Map() };
+    const order = { lines, stocks, rental: whole, ...rest };
     expect(() => decideOrder(order)).toThrow('lens');
   });
 });
@@ -463,11 +471,12 @@ describe('the change of an order (the worked examples of doc 02)', () => {
     const stocks = new Map([['lens', { stock: { owned: 1, windows }, buffers: noBuffers }]]);
     const lines = [loose('line', 'lens', 1)];
     const move = (rentalBefore: RentalPeriod, rental: RentalPeriod, limit = 0) => {
-      const before = { lines, rental: rentalBefore };
+      const before = { lines, rental: rentalBefore, handedOver: new Map() };
       const [line] = decideOrder({
         lines,
         stocks,
         rental,
+        now: 0,
         before,
         policy: prevent,
         shortageLimits: new Map([['lens', limit]]),
@@ -488,6 +497,256 @@ describe('the change of an order (the worked examples of doc 02)', () => {
     // A limit counts for the new days as for a new order.
     expect(move(days(1, 4), days(1, 10), 1)).toBe(confirmWithShortage);
   });
+});
+
+describe('the change of an order that is running (the worked examples of doc 02)', () => {
+  const day = 24 * hour;
+  /** From the first to the last day. */
+  const days = (first: number, last: number) => ({ start: (first - 1) * day, end: last * day });
+  const forever = Number.POSITIVE_INFINITY;
+  const windowOf = (kind: StockWindow['kind'], assetIds: string[], period: RentalPeriod) => ({
+    ...{ id: kind, kind, quantity: 1, assetIds },
+    ...period,
+  });
+  const overdue = windowOf('inspection_overdue', ['L1'], { start: 2 * day, end: forever });
+
+  interface Running {
+    readonly owned?: string[];
+    readonly windows?: StockWindow[];
+    readonly was?: RentalPeriod;
+    readonly rental: RentalPeriod;
+    readonly quantity?: number;
+    readonly handedOver?: string[];
+    readonly today?: number;
+  }
+
+  /** The order has had L1 since day 1, and today is day 3. */
+  function changeOf({
+    owned = ['L1'],
+    windows = [],
+    was = days(1, 4),
+    rental,
+    quantity = 1,
+    handedOver = ['L1'],
+    today = 3,
+  }: Running) {
+    const [line] = decideOrder({
+      lines: [loose('line', 'lens', quantity)],
+      stocks: new Map([['lens', { stock: { owned, windows }, buffers: noBuffers }]]),
+      rental,
+      now: (today - 1) * day,
+      before: {
+        lines: [loose('line', 'lens', 1)],
+        rental: was,
+        handedOver: new Map([['lens', handedOver]]),
+      },
+      policy: prevent,
+      shortageLimits: new Map(),
+    });
+    return [line?.decision, ...(line?.reasons ?? []).map(({ missing }) => missing)];
+  }
+
+  it('needs no other unit for one that its customer has already', () => {
+    const windows = [overdue];
+    const both = ['L1', 'L2'];
+    expect(changeOf({ windows, rental: days(1, 4) })).toEqual([confirm]);
+    expect(changeOf({ windows, rental: days(1, 4), owned: both, quantity: 2 })).toEqual([confirm]);
+    expect(changeOf({ windows, rental: days(1, 4), quantity: 2 })).toEqual([refuse, 1]);
+    expect(changeOf({ windows, rental: days(1, 5) })).toEqual([confirm]);
+    // Not handed over, it is an asset that nobody can check out.
+    const handedOver: string[] = [];
+    expect(changeOf({ windows, rental: days(1, 4), handedOver })).toEqual([confirmWithShortage, 1]);
+    expect(changeOf({ windows, rental: days(1, 5), handedOver })).toEqual([refuse, 1]);
+  });
+
+  it('cannot keep on new days what the house does not have then', () => {
+    const hired = { owned: [], windows: [windowOf('sub_rental', ['L1'], days(1, 3))] };
+    expect(changeOf({ ...hired, rental: days(1, 4) })).toEqual([confirm]);
+    expect(changeOf({ ...hired, rental: days(1, 5) })).toEqual([refuse, 1]);
+    const left = { windows: [windowOf('transfer_out', ['L1'], { start: 4 * day, end: forever })] };
+    expect(changeOf({ ...left, rental: days(1, 4) })).toEqual([confirm]);
+    expect(changeOf({ ...left, rental: days(1, 5) })).toEqual([refuse, 1]);
+    const promised = { windows: [overdue, windowOf('order', [], days(5, 6))] };
+    expect(changeOf({ ...promised, rental: days(1, 5) })).toEqual([refuse, 1]);
+    // An asset that the stock does not know is the customer's on the days that the order had.
+    expect(changeOf({ owned: [], rental: days(1, 4) })).toEqual([confirm]);
+    expect(changeOf({ owned: [], rental: days(1, 5) })).toEqual([refuse, 1]);
+  });
+
+  it('needs nothing for the hours that are over', () => {
+    const longer = { was: days(1, 10), rental: days(1, 10), owned: ['L1', 'L2'], quantity: 2 };
+    const windows = [windowOf('order', [], days(1, 2))];
+    expect(changeOf({ ...longer, windows, today: 5 })).toEqual([confirm]);
+    expect(changeOf({ ...longer, windows, today: 3 })).toEqual([confirm]);
+    expect(changeOf({ ...longer, windows, today: 2 })).toEqual([refuse, 1]);
+    // Not even when another order had the same unit then.
+    const had = { ...windowOf('order', ['L1'], days(1, 2)), handedOver: ['L1'] };
+    expect(changeOf({ ...longer, windows: [had], today: 3 })).toEqual([confirm]);
+    expect(() => changeOf({ ...longer, windows: [had], today: 2 })).toThrow('two claims at once');
+    // The order was on days 3 to 6 and short there. Its start is corrected, and the past was full too.
+    const full = { owned: [], handedOver: [], was: days(3, 6), rental: days(1, 6) };
+    const taken = [windowOf('order', [], days(1, 6))];
+    expect(changeOf({ ...full, windows: taken, today: 3 })).toEqual([confirmWithShortage, 2]);
+    expect(changeOf({ ...full, windows: taken, today: 2 })).toEqual([refuse, 2]);
+    // On day 5, nothing is left of days 1 to 4.
+    expect(changeOf({ rental: days(1, 4), today: 4 })).toEqual([confirm]);
+    expect(() => changeOf({ rental: days(1, 4), today: 5 })).toThrow(RangeError);
+    expect(() => changeOf({ rental: days(1, 4), today: Number.NaN })).toThrow(RangeError);
+  });
+});
+
+/*
+ * The house has a few lenses with a name, some of them from a supplier. One breaks or is due for its
+ * inspection, another one goes to another location. The customer of an order has some of them, and the order
+ * is changed. Each hour that is left is played by itself: what the customer can hold in the hand, and what
+ * lies on the shelf for the rest.
+ */
+describe('a running order, played hour by hour', () => {
+  let state = 1;
+  const next = (limit: number) => {
+    state = (state * 48_271) % 2_147_483_647;
+    return state % limit;
+  };
+  const never = 1_000;
+
+  interface Lens {
+    readonly name: string;
+    /** The house has it from the first of these hours until the second. */
+    readonly comes: number;
+    readonly goes: number;
+    readonly isHired: boolean;
+    /** From then on, nobody may take it out of the house. */
+    readonly badFrom: number;
+    readonly why: 'quarantine' | 'repair' | 'inspection_overdue';
+  }
+
+  const reasons = ['quarantine', 'repair', 'inspection_overdue'] as const;
+
+  function randomLens(name: string, now: number): Lens {
+    const isHired = next(2) === 0;
+    const some = () => now - 10 + next(30);
+    const comes = isHired ? some() : -never;
+    const goes = isHired ? comes + 1 + next(25) : next(4) === 0 ? some() : never;
+    const badFrom = next(2) === 0 ? some() : never;
+    return { name, comes, goes, isHired, badFrom, why: reasons[next(3)] ?? 'repair' };
+  }
+
+  function windowsOf({ name, comes, goes, isHired, badFrom, why }: Lens): StockWindow[] {
+    const one = { quantity: 1, assetIds: [name] };
+    const end = Number.POSITIVE_INFINITY;
+    const visit = { ...one, id: 'hired', kind: stockWindowKind.subRental };
+    const leaves = { ...one, id: 'leaves', kind: stockWindowKind.transferOut, end };
+    return [
+      ...(isHired ? [{ ...visit, start: comes * hour, end: goes * hour }] : []),
+      ...(isHired || goes === never ? [] : [{ ...leaves, start: goes * hour }]),
+      ...(badFrom === never ? [] : [{ ...one, id: why, kind: why, start: badFrom * hour, end }]),
+    ];
+  }
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])(
+    'needs what its customer cannot hold in the hand, in 500 cases, part %d',
+    (part) => {
+      state = 20_261_228 + part;
+      const seen = { over: 0, kept: 0, longer: 0, taken: 0, past: 0, warned: 0 };
+      const decided = { confirm: 0, confirm_with_shortage: 0, refuse: 0 };
+      for (let run = 0; run < 500; run += 1) {
+        const now = 20 + next(10);
+        const lenses = ['a', 'b', 'c', 'd', 'e', 'f']
+          .slice(next(5))
+          .map((name) => randomLens(name, now));
+        const [prepared, cleaned] = [next(3), next(3)];
+        const was = { from: now - next(15), until: now + 1 + next(12), units: 1 + next(3) };
+        const inHand = lenses.filter(() => next(2) === 0).slice(0, was.units);
+        const isSame = next(3) === 0;
+        const is = isSame ? was : { from: was.from, until: now - 4 + next(24), units: 1 + next(3) };
+        const until = Math.max(is.until, is.from + 1);
+        const others = Array.from({ length: next(3) }, () => {
+          const from = now - 12 + next(30);
+          return { from, until: from + 1 + next(12) };
+        });
+        const limit = next(3);
+        const line = (quantity: number) => [loose('line', 'lens', quantity)];
+        const windows = [
+          ...lenses.flatMap(windowsOf),
+          ...others.map(({ from, until: end }, index) => ({
+            ...{ id: `other ${index}`, kind: stockWindowKind.order, quantity: 1, assetIds: [] },
+            ...{ start: from * hour, end: end * hour },
+          })),
+        ];
+        const owned = lenses.filter(({ isHired }) => !isHired).map(({ name }) => name);
+        const decideAt = (time: number, handedOver: readonly Lens[]) =>
+          decideOrder({
+            lines: line(is.units),
+            stocks: new Map([
+              [
+                'lens',
+                {
+                  stock: { owned, windows },
+                  buffers: { beforeMinutes: 60 * prepared, afterMinutes: 60 * cleaned },
+                },
+              ],
+            ]),
+            rental: { start: is.from * hour, end: until * hour },
+            now: time * hour,
+            before: {
+              lines: line(was.units),
+              rental: { start: was.from * hour, end: was.until * hour },
+              handedOver: new Map([['lens', handedOver.map(({ name }) => name)]]),
+            },
+            policy: prevent,
+            shortageLimits: new Map([['lens', limit]]),
+          })[0];
+        if (until + cleaned <= now) {
+          expect(() => decideAt(now, inHand), `run ${run}`).toThrow(RangeError);
+          seen.over += 1;
+          continue;
+        }
+        const hours = Array.from({ length: until + cleaned - now }, (_, index) => now + index);
+        const left = hours.filter((time) => time >= is.from - prepared);
+        const isInHouse = (lens: Lens, time: number) => lens.comes <= time && time < lens.goes;
+        const isOld = (time: number) => time < was.until + cleaned;
+        const canUse = (lens: Lens, time: number) =>
+          inHand.includes(lens)
+            ? isOld(time) || isInHouse(lens, time)
+            : isInHouse(lens, time) && time < lens.badFrom;
+        const promised = (time: number) =>
+          others.filter(({ from, until: end }) => from <= time && time < end).length;
+        const free = (time: number) =>
+          lenses.filter((lens) => canUse(lens, time)).length - promised(time);
+        const missing = Math.max(...left.map((time) => is.units - free(time)));
+        const isTooShort = left.some((time) => {
+          const shortBefore = isOld(time) ? was.units - free(time) : 0;
+          return is.units - free(time) > Math.max(limit, shortBefore);
+        });
+        const decision = isTooShort ? refuse : missing > 0 ? confirmWithShortage : confirm;
+        const staying = lenses.filter((lens) => left.every((time) => canUse(lens, time))).length;
+        const changing = is.units - staying + Math.max(...left.map(promised));
+        const isWarned = decision === confirm && changing > 0;
+        const answer = decideAt(now, inHand);
+        expect(
+          {
+            decision: answer?.decision,
+            missing: answer?.reasons.map((reason) => reason.missing),
+            changing: answer?.warnings.map((warning) => warning.missing),
+          },
+          `run ${run}`,
+        ).toEqual({
+          decision,
+          missing: missing > 0 ? [missing] : [],
+          changing: isWarned ? [changing] : [],
+        });
+        decided[decision] += 1;
+        seen.warned += isWarned ? 1 : 0;
+        // How often it matters what the customer has, and which hours are over.
+        const isOther = decideAt(now, [])?.decision !== decision;
+        seen.kept += isOther && until <= was.until ? 1 : 0;
+        seen.longer += isOther && until > was.until ? 1 : 0;
+        seen.taken += inHand.some((lens) => left.some((time) => !canUse(lens, time))) ? 1 : 0;
+        seen.past += decideAt(-never, inHand)?.decision === decision ? 0 : 1;
+      }
+      expect(Math.min(...Object.values({ ...seen, ...decided }))).toBeGreaterThan(10);
+    },
+  );
 });
 
 /*
@@ -650,7 +909,10 @@ describe('against what is on the table hour by hour', () => {
             lines: some,
             stocks,
             rental: rentalOf(days),
-            before: isNew ? undefined : { lines: linesThen, rental: rentalOf(daysThen) },
+            now: -10 * hour,
+            before: isNew
+              ? undefined
+              : { lines: linesThen, rental: rentalOf(daysThen), handedOver: new Map() },
             policy,
             shortageLimits,
           });

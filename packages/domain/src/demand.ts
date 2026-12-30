@@ -1,6 +1,8 @@
 import {
   type Availability,
   availabilityFor,
+  fromNow,
+  type InHand,
   lowestOf,
   type Stock,
   stockSteps,
@@ -40,7 +42,7 @@ interface KitComponent {
   readonly quantityPerKit: number;
 }
 
-/** A model, or a fixed kit, which has no accessories. */
+/** A model, or a fixed kit, which has no accessories: what belongs to it is in its case. */
 interface ItemLine {
   readonly id: string;
   readonly quantity: number;
@@ -172,7 +174,7 @@ interface MissingAccessory {
 /**
  * The mandatory accessories that a line should have and does not, for example because a component of a kit
  * was swapped for a model with other rules. Nothing is added to the line: whoever saves a kit or confirms
- * a line has to ask, and must not let it pass in silence.
+ * a line has to ask, and must not let it pass in silence. It says nothing about the parts of a fixed kit.
  *
  * `rules` are the mandatory accessories of each model as the catalogue has them now. A model without any
  * may be left out.
@@ -235,17 +237,23 @@ interface DemandBefore extends Omit<ItemDemand, 'itemId'> {
 export interface OrderBefore {
   readonly lines: readonly DemandLine[];
   readonly rental: RentalPeriod;
+  /**
+   * By item, the assets that its customer has got. The stocks are without the windows of this order, so
+   * only this says that it needs no other asset for one that is not for rent any more.
+   */
+  readonly handedOver: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
  * For each item that the lines need, what they need of it together and what there is. For the change of an
- * order, `before` is the order as it was.
+ * order, `before` is the order as it was. The hours before `now` are over, and need nothing.
  */
 export function availabilityOfLines(
   lines: readonly DemandLine[],
   stocks: Stocks,
   rental: RentalPeriod,
   before?: OrderBefore,
+  now?: number,
 ): ItemAnswer[] {
   if (before) {
     // Its rental is wrong also when no item needs it here.
@@ -253,41 +261,48 @@ export function availabilityOfLines(
   }
   const demandBefore = before ? demandOf(before.lines) : [];
   return demandOf(lines).map((demand) => {
-    const item = stockOf(demand.itemId, stocks);
-    const known = demandBefore.find(({ itemId }) => itemId === demand.itemId);
+    const { itemId } = demand;
+    const { stock, buffers } = stockOf(itemId, stocks);
+    const known = demandBefore.find((some) => some.itemId === itemId);
+    const had = before && blockedWindow(before.rental, buffers);
+    const inHand = had && { assetIds: before.handedOver.get(itemId) ?? [], had };
     return {
       ...demand,
-      availability: availabilityFor(item.stock, rental, item.buffers),
+      availability: availabilityFor(stock, rental, buffers, { now, inHand }),
       before:
-        before && known
+        inHand && known
           ? {
               quantity: known.quantity,
               needs: known.needs,
-              availableOutside: availableOutside(item, rental, before.rental),
+              availableOutside: availableOutside(
+                stock,
+                fromNow(blockedWindow(rental, buffers), now),
+                inHand,
+              ),
             }
           : null,
     };
   });
 }
 
-function availableOutside(
-  { stock, buffers }: ItemStock,
-  rental: RentalPeriod,
-  rentalBefore: RentalPeriod,
-): number {
-  const now = blockedWindow(rental, buffers);
-  const before = blockedWindow(rentalBefore, buffers);
+function availableOutside(stock: Stock, period: RentalPeriod, inHand: InHand): number {
+  const { had } = inHand;
   const outside = [
-    { start: now.start, end: Math.min(now.end, before.start) },
-    { start: Math.max(now.start, before.end), end: now.end },
+    { start: period.start, end: Math.min(period.end, had.start) },
+    { start: Math.max(period.start, had.end), end: period.end },
   ].filter(({ start, end }) => start < end);
-  return lowestOf(outside.flatMap((period) => stockSteps(stock, period)));
+  return lowestOf(outside.flatMap((some) => stockSteps(stock, some, inHand)));
 }
 
 interface KitAnswer {
   /** Whole kits, and never below zero. */
   readonly available: number;
-  /** The components that allow no more kits than that, with when and why. */
+  /**
+   * How many of them can keep all their units from start to end, after the other lines of the order. When
+   * the order wants more, some component may have to be changed on the way, and not only the scarcest.
+   */
+  readonly availableThroughout: number;
+  /** The components that allow no more kits than `available`, with when and why. */
   readonly scarcest: readonly { readonly itemId: string; readonly availability: Availability }[];
 }
 
@@ -305,12 +320,15 @@ export function availabilityOfKit(
   const limits = demandOf([{ id: 'kit', quantity: 1, components }]).map(({ itemId, quantity }) => {
     const { stock, buffers } = stockOf(itemId, stocks);
     const availability = availabilityFor(stock, rental, buffers);
-    const left = availability.available - (taken.get(itemId) ?? 0);
-    return { itemId, availability, kits: Math.max(0, Math.floor(left / quantity)) };
+    const kitsFrom = (units: number) =>
+      Math.max(0, Math.floor((units - (taken.get(itemId) ?? 0)) / quantity));
+    const kits = kitsFrom(availability.available);
+    return { itemId, availability, kits, throughout: kitsFrom(availability.freeThroughout) };
   });
   const available = Math.min(...limits.map(({ kits }) => kits));
   return {
     available,
+    availableThroughout: Math.min(...limits.map(({ throughout }) => throughout)),
     scarcest: limits
       .filter(({ kits }) => kits === available)
       .map(({ itemId, availability }) => ({ itemId, availability })),
