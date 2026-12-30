@@ -43,7 +43,7 @@ const locationList: Budget = {
 };
 const newLocation: Budget = {
   byLanguage: {
-    en: { js: 612_000, css, font: font.en },
+    en: { js: 611_000, css, font: font.en },
     ar: { js: 627_000, css, font: font.ar },
   },
 };
