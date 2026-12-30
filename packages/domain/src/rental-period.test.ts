@@ -169,14 +169,26 @@ describe('the days of a period (the worked examples of doc 02)', () => {
   });
 
   it('count 24 hours without a look at each day, up to the year 9999', () => {
-    const read = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
     const period = { start: at('1999-12-31 10:00', dubai), end: at('9999-12-31 10:00', dubai) };
-    const periods = count24HourPeriods(period, dubai);
-    const periodsAndMore = count24HourPeriods({ ...period, end: period.end + 1 }, dubai);
-    const reads = read.mock.calls.length;
-    read.mockRestore();
-    expect([periods, periodsAndMore]).toEqual([20 * 146_097, 20 * 146_097 + 1]);
-    expect(reads).toBeLessThan(60);
+    const { formatToParts } = Intl.DateTimeFormat.prototype;
+    let reads = 0;
+    // Stops at once when the clock is read too often. Millions of reads would take minutes.
+    const spy = vi
+      .spyOn(Intl.DateTimeFormat.prototype, 'formatToParts')
+      .mockImplementation(function read(this: Intl.DateTimeFormat, instant) {
+        reads += 1;
+        if (reads > 60) {
+          throw new Error('The clock was read more than 60 times');
+        }
+        return formatToParts.call(this, instant);
+      });
+    try {
+      expect(count24HourPeriods(period, dubai)).toBe(20 * 146_097);
+      expect(count24HourPeriods({ ...period, end: period.end + 1 }, dubai)).toBe(20 * 146_097 + 1);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(reads).toBeGreaterThan(0);
   });
 
   it('are those of the zone that was asked for', () => {

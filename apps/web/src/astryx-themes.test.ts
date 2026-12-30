@@ -23,7 +23,7 @@ describe('the themes registered with the Astryx CLI', () => {
     expect(generateThemeCSS(actual)).toEqual(generateThemeCSS(expected));
   });
 
-  it.each(themePresetSchema.options)('%s has the icons that `Providers` gives to all', (preset) => {
+  it.each(themePresetSchema.options)('%s has the icons that the layout gives to all', (preset) => {
     expect(themes[preset].icons).toEqual(neutralIconRegistry);
   });
 });

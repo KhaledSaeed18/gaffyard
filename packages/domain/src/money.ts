@@ -95,7 +95,8 @@ export function multiplyMoney(money: Money, factor: Factor, rounding: RoundingMo
 
 /**
  * Splits an amount in proportion to the weights without losing or creating a minor unit: the parts
- * always add up to the original. Units left over go to the largest remainders, first weight first.
+ * always add up to the original. Units left over go to the largest remainders, of equal ones to the larger
+ * weight, and only then to the first. So in another order of the weights, each weight has the same parts.
  */
 export function allocateMoney(money: Money, weights: readonly number[]): Money[] {
   const total = weights.reduce((sum, weight) => sum + toWeight(weight), 0n);
@@ -106,12 +107,14 @@ export function allocateMoney(money: Money, weights: readonly number[]): Money[]
   const sign = amount < 0n ? -1n : 1n;
   const shares = weights.map((weight, index) => {
     const product = absolute(amount) * BigInt(weight);
-    return { index, units: product / total, remainder: product % total };
+    return { index, weight, units: product / total, remainder: product % total };
   });
   const leftover = shares.reduce((rest, share) => rest - share.units, absolute(amount));
   const topUps = new Set(
     shares
-      .toSorted((a, b) => Number(b.remainder - a.remainder) || a.index - b.index)
+      .toSorted(
+        (a, b) => Number(b.remainder - a.remainder) || b.weight - a.weight || a.index - b.index,
+      )
       .slice(0, Number(leftover))
       .map((share) => share.index),
   );
@@ -129,7 +132,11 @@ function assertSameCurrency(a: Money, b: Money): void {
   }
 }
 
-function minorUnits({ amount }: Money): bigint {
+/**
+ * The exact count, for a result that is no amount of money, such as whether a share is above a limit. For
+ * all else there are the functions above, which know the currency and round.
+ */
+export function minorUnits({ amount }: Money): bigint {
   if (!Number.isSafeInteger(amount)) {
     throw new MoneyError(
       moneyErrorCode.amountNotInteger,

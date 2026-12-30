@@ -1,6 +1,7 @@
 // Only this file may import a stylesheet: `no-css-import` in biome.json leaves out its path.
 import '../../globals.css';
 import { colorVars } from '@astryxdesign/core/theme/tokens.stylex';
+import { neutralIconRegistry } from '@astryxdesign/theme-neutral';
 import * as stylex from '@stylexjs/stylex';
 import type { Metadata, Viewport } from 'next';
 import { getTranslations } from 'next-intl/server';
@@ -80,7 +81,8 @@ export default async function RootLayout({ children }: LayoutProps<'/[tenant]/[l
       </head>
       <body {...stylex.props(styles.page, locale === 'ar' && styles.arabic)}>
         <AstryxStrings locale={locale}>
-          <Providers theme={theme}>{children}</Providers>
+          {/* The icons from here: client code that imports them has all of the theme `neutral` (DEC-36). */}
+          <Providers theme={{ ...theme, icons: neutralIconRegistry }}>{children}</Providers>
         </AstryxStrings>
       </body>
     </html>

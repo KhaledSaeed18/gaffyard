@@ -1,19 +1,27 @@
 import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { themePresetSchema } from '@gaffyard/contracts/tenant';
 import { demoUsers } from '@gaffyard/mock-api/demo-users';
 import { tenants } from '@gaffyard/mock-api/tenants';
 import { expect, test } from '@playwright/test';
 import { ar } from '../src/shared/i18n/messages/ar';
 import { en } from '../src/shared/i18n/messages/en';
 
-/** Everything the browser can load, as one text. */
+/** The scripts of a folder of the build, as one text. */
+function scriptsIn(folder: string): string {
+  const root = path.join(import.meta.dirname, '../.next', folder);
+  return (
+    globSync('**/*.js', { cwd: root })
+      // The list of prerendered paths, which has the slugs (DEC-34). Next.js writes it.
+      .filter((file) => !file.endsWith('_ssgManifest.js'))
+      .map((file) => readFileSync(path.join(root, file), 'utf8'))
+      .join('\n')
+  );
+}
+
+/** Everything the browser can load. */
 function clientScripts(): string {
-  const folder = path.join(import.meta.dirname, '../.next/static');
-  const scripts = globSync('**/*.js', { cwd: folder })
-    // The list of prerendered paths, which has the slugs (DEC-34). Next.js writes it.
-    .filter((file) => !file.endsWith('_ssgManifest.js'))
-    .map((file) => readFileSync(path.join(folder, file), 'utf8'))
-    .join('\n');
+  const scripts = scriptsIn('static');
   // Proof that these are the scripts of the app.
   expect(scripts).toContain('gy-mode');
   return scripts;
@@ -72,4 +80,22 @@ test('the scripts for the browser contain no component that a light one replaces
     expect(readFileSync(source, 'utf8')).toMatch(mark);
     expect(scripts.match(mark), name).toBeNull();
   }
+});
+
+/**
+ * The server hands the browser the theme of the tenant with its icons. An import of a theme in client
+ * code, even for one icon, would put the whole theme on every page (DEC-36).
+ */
+test('the scripts for the browser contain no theme', () => {
+  const names = [...themePresetSchema.options, 'gothic'].join('|');
+  // Both entries of a theme package have its name, the main one also that of its colours for code.
+  const themeNames = (scripts: string) =>
+    [...scripts.matchAll(new RegExp(`\\bname:\\s*["'\`](?:astryx-)?(?:${names})["'\`]`, 'g'))].map(
+      ([found]) => found,
+    );
+  expect(themeNames(clientScripts())).toEqual([]);
+  // Proof that a theme in the scripts would be found: the server makes the themes.
+  expect(themeNames(scriptsIn('server')).length).toBeGreaterThanOrEqual(
+    themePresetSchema.options.length,
+  );
 });

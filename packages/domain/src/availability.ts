@@ -6,11 +6,12 @@ import { type Buffers, blockedWindow, type RentalPeriod } from './rental-period.
  * What only the caller can know, and must ensure:
  *
  * - All units and windows are of one model at one location.
- * - An order that is being changed is asked about without its own windows, and a quote that becomes an
- *   order without its hold.
- * - A line of which some units are back is split.
+ * - An order that is being changed is asked about without its own windows, but with the assets that its
+ *   customer has got. A quote that becomes an order is asked about without its hold.
+ * - A line of which some units are out, or back, is split.
  * - A quarantine and a repair are passed without an end. A unit that is cleared is left out.
- * - A return that is late has the end that is expected now, not the one that was agreed.
+ * - An order keeps the times that were agreed. When its units went out and came back is passed beside them,
+ *   and only from that does the code know that they are not here.
  * - Assets that a customer has got are in `handedOver` of their order, also when they are back at the end
  *   of the rental. One that came back and has to be replaced is taken out of it, and so is one that has
  *   gone out again, with another order or in another line of the same one.
@@ -82,15 +83,31 @@ export interface StockWindow extends RentalPeriod {
    * is not for rent any more, it is missing once. For any other, the claim needs a unit in its place.
    */
   readonly handedOver?: readonly string[];
+  /** Of a claim: nobody waits for its units, because the customer has them or the rental is over. */
+  readonly isServed?: boolean;
 }
 
 /** A customer's claim on stock. It is no `StockWindow`: its buffers and its expiry still count. */
-export type Reservation = Pick<StockWindow, 'id' | 'quantity' | 'assetIds' | 'handedOver'> & {
+export type Reservation = Omit<StockWindow, 'kind' | 'start' | 'end' | 'isServed'> & {
+  /** As agreed, also when the units went out or came back at another time. */
   readonly rental: RentalPeriod;
 } & (
-    | { readonly kind: 'order'; readonly expiresAt?: never }
-    /** From `expiresAt` on it claims nothing. */
-    | { readonly kind: 'quote_hold' | 'pending_lines'; readonly expiresAt: number }
+    | {
+        readonly kind: 'order';
+        /** When all of its units went to the customer. A line that is partly out is split. */
+        readonly wentOutAt?: number;
+        /** When all of them were back. A line that is partly back is split. */
+        readonly cameBackAt?: number;
+        readonly expiresAt?: never;
+      }
+    | {
+        /** What a customer takes away is an order, or it would expire with the units still out. */
+        readonly kind: 'quote_hold' | 'pending_lines';
+        readonly wentOutAt?: never;
+        readonly cameBackAt?: never;
+        /** From then on it claims nothing. */
+        readonly expiresAt: number;
+      }
   );
 
 /** The windows that reservations block now: without the expired ones, and with the buffers of the model. */
@@ -109,14 +126,47 @@ export function reservedWindows(
       }
       return now < expiresAt;
     })
-    .map(({ id, kind, quantity, assetIds, handedOver = [], rental }) => ({
-      id,
-      kind,
-      quantity,
-      assetIds,
-      handedOver,
-      ...blockedWindow(rental, buffers),
-    }));
+    .map((reservation) => {
+      const { id, kind, quantity, assetIds, handedOver = [], rental, wentOutAt } = reservation;
+      const isServed = wentOutAt !== undefined || rental.end <= now;
+      const window = { id, kind, quantity, assetIds, handedOver, isServed };
+      return { ...window, ...realWindow(reservation, buffers, now) };
+    });
+}
+
+/** Whether the units are with the customer now. */
+export function isOut({ wentOutAt, cameBackAt }: Pick<Reservation, RealTimes>): boolean {
+  return wentOutAt !== undefined && cameBackAt === undefined;
+}
+
+type RealTimes = 'wentOutAt' | 'cameBackAt';
+
+/**
+ * What a reservation blocks, by what has really happened (doc 02, section 4, rule 4): from the pickup, if
+ * that was before the agreed start, until the return plus the buffer. As long as the units are out, that is
+ * now plus the buffer, or later as agreed.
+ */
+export function realWindow(
+  { id, rental, wentOutAt, cameBackAt }: Pick<Reservation, 'id' | 'rental' | RealTimes>,
+  buffers: Buffers,
+  now: number,
+): RentalPeriod {
+  const agreed = blockedWindow(rental, buffers);
+  if (wentOutAt === undefined && cameBackAt === undefined) {
+    return agreed;
+  }
+  // Not `>`, which a value that is no number would pass.
+  if (
+    !(wentOutAt !== undefined && wentOutAt <= (cameBackAt ?? now) && (cameBackAt ?? now) <= now)
+  ) {
+    throw new RangeError(`The units of ${id} went out before they came back, and both before now`);
+  }
+  const start = Math.min(agreed.start, wentOutAt);
+  const buffer = buffers.afterMinutes * 60_000;
+  return cameBackAt === undefined
+    ? // What is out at this moment is not here at this moment, also without a buffer.
+      { start, end: Math.max(agreed.end, now + buffer, now + 1) }
+    : { start, end: cameBackAt + buffer };
 }
 
 export interface Stock {
@@ -138,9 +188,20 @@ interface StockStep extends RentalPeriod {
  * The free units over any stretch of time, for a timeline. A step ends wherever something may change.
  * For a new booking, use `availabilityFor`, which knows about its buffers.
  */
-export function stockSteps(stock: Stock, period: RentalPeriod): StockStep[] {
+export function stockSteps(stock: Stock, period: RentalPeriod, inHand?: InHand): StockStep[] {
   refuseInvalid(period);
-  return stepsOf(stock, assetsOf(stock, period), period);
+  return stepsOf(stock, assetsOf(stock, period, inHand), period);
+}
+
+/**
+ * What the customer of an order has got, when that order is changed. It needs no other asset in the place
+ * of one of these that is not for rent any more, as long as the house still has it to give. At the times
+ * that the order had already, it does not matter what became of the asset.
+ */
+export interface InHand {
+  readonly assetIds: readonly string[];
+  /** What the order blocked until now. */
+  readonly had: RentalPeriod;
 }
 
 interface UnitsForATime extends RentalPeriod {
@@ -196,6 +257,10 @@ function addUp(all: readonly UnitsForATime[], period: RentalPeriod): StockStep[]
   return steps;
 }
 
+export function isClaim({ kind }: StockWindow): boolean {
+  return effect[kind] === 'claims';
+}
+
 function comes({ kind }: StockWindow): boolean {
   return effect[kind] === 'arrives' || effect[kind] === 'visits';
 }
@@ -230,7 +295,7 @@ interface Asset {
 type Assets = ReadonlyMap<string, Asset>;
 
 /** All assets that a stock names. None for bulk stock. */
-function assetsOf({ owned, windows }: Stock, period: RentalPeriod): Assets {
+function assetsOf({ owned, windows }: Stock, period: RentalPeriod, inHand?: InHand): Assets {
   for (const window of windows) {
     refuseInvalidWindow(window);
   }
@@ -255,6 +320,10 @@ function assetsOf({ owned, windows }: Stock, period: RentalPeriod): Assets {
       records.set(assetId, record);
     }
   }
+  for (const assetId of inHand?.assetIds ?? []) {
+    // Also one that the stock does not know.
+    records.set(assetId, records.get(assetId) ?? newRecord(false));
+  }
   return new Map(
     [...records].map(([assetId, record]) => {
       const starts = record.moves.map(({ start }) => start);
@@ -265,10 +334,12 @@ function assetsOf({ owned, windows }: Stock, period: RentalPeriod): Assets {
       const holders = record.holders
         .filter((window) => overlaps(window, period))
         .sort((one, two) => one.start - two.start);
-      if (holders.some(({ start }, index) => start < (holders[index - 1]?.end ?? start))) {
+      const had = inHand?.assetIds.includes(assetId) ? inHand.had : null;
+      const isHeldTwice = holders.some(({ start }, i) => start < (holders[i - 1]?.end ?? start));
+      if (isHeldTwice || (had && holders.length > 0)) {
         throw new RangeError(`${assetId} is handed over to two claims at once`);
       }
-      return [assetId, { parts: partsOf(record, period), holders }];
+      return [assetId, { parts: partsOf(record, period, had), holders }];
     }),
   );
 }
@@ -342,11 +413,12 @@ function changesOf({ isOwned, moves, visits: all }: AssetRecord): Change[] {
   });
 }
 
-function partsOf(asset: AssetRecord, period: RentalPeriod): AssetPart[] {
+/** `had` is when the order that is asked about had the asset already, if its customer has got it. */
+function partsOf(asset: AssetRecord, period: RentalPeriod, had: RentalPeriod | null): AssetPart[] {
   const changes = changesOf(asset);
   const instants = [
     ...changes.map(({ at }) => at),
-    ...asset.idles.flatMap((w) => [w.start, w.end]),
+    ...[...asset.idles, ...(had ? [had] : [])].flatMap(({ start, end }) => [start, end]),
   ];
   const starts = [
     ...new Set([period.start, ...instants.filter((i) => i > period.start && i < period.end)]),
@@ -356,13 +428,12 @@ function partsOf(asset: AssetRecord, period: RentalPeriod): AssetPart[] {
     const isHere = last?.isHere ?? changes[0]?.wasHere ?? asset.isOwned;
     const idles = asset.idles.filter((window) => contains(window, start));
     const taken = last?.takenBy ? [last.takenBy] : [];
-    return {
-      start,
-      end: starts[index + 1] ?? period.end,
-      isHere,
-      units: isHere && idles.length === 0 ? 1 : 0,
-      takenBy: isHere ? idles : taken,
-    };
+    const step = { start, end: starts[index + 1] ?? period.end, isHere };
+    if (had && (isHere || contains(had, start))) {
+      return { ...step, units: 1, takenBy: [] };
+    }
+    const units = isHere && idles.length === 0 ? 1 : 0;
+    return { ...step, units, takenBy: isHere ? idles : taken };
   });
 }
 
@@ -387,14 +458,19 @@ export interface Availability {
   readonly freeAssets: readonly string[] | null;
 }
 
-/** What a new booking can get. Its own buffers need units too, so the answer is for both. */
+/**
+ * What a new booking can get. Its own buffers need units too, so the answer is for both. For an order that
+ * is changed, `inHand` is what its customer has got. The hours before `now` are over, and need nothing.
+ */
 export function availabilityFor(
   stock: Stock,
   rental: RentalPeriod,
   buffers: Buffers,
+  { now, inHand }: { now?: number | undefined; inHand?: InHand | undefined } = {},
 ): Availability {
-  const period = blockedWindow(rental, buffers);
-  const assets = assetsOf(stock, period);
+  const period = fromNow(blockedWindow(rental, buffers), now);
+  refuseInvalid(period);
+  const assets = assetsOf(stock, period, inHand);
   const steps = stepsOf(stock, assets, period);
   const available = lowestOf(steps);
   const windows = stock.windows.filter((window) => overlaps(window, period));
@@ -421,7 +497,16 @@ export function availabilityFor(
   };
 }
 
-function lowestOf(steps: readonly StockStep[]): number {
+/** What is left of a period. It ends before it starts when all of it is over. */
+export function fromNow(
+  { start, end }: RentalPeriod,
+  now = Number.NEGATIVE_INFINITY,
+): RentalPeriod {
+  return { start: Math.max(start, now), end };
+}
+
+/** Without a step, there is no end to it. */
+export function lowestOf(steps: readonly StockStep[]): number {
   return steps.reduce((least, { free }) => Math.min(least, free), Number.POSITIVE_INFINITY);
 }
 
@@ -546,6 +631,6 @@ function isAt(instant: number): (period: RentalPeriod) => boolean {
 }
 
 /** Two that only touch do not overlap, and one of no length overlaps nothing. */
-function overlaps(a: RentalPeriod, b: RentalPeriod): boolean {
+export function overlaps(a: RentalPeriod, b: RentalPeriod): boolean {
   return a.start < a.end && a.start < b.end && b.start < a.end;
 }

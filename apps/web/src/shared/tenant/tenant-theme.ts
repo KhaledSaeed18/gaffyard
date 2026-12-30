@@ -42,7 +42,8 @@ function withFont<Theme extends Omit<DefinedTheme, 'icons'>>(theme: Theme, font:
 /**
  * The preset recoloured with the tenant's accent: one complete theme stylesheet, and the theme object
  * for the browser. The object says that it is built, so the browser generates no second copy of the
- * CSS, and it has no icons, because they are React elements that only client code can create.
+ * CSS. It has no icons: the root layout adds them (DEC-36). They are elements of client components,
+ * which this could not give to the route of the stylesheet, where React does not know those.
  *
  * The file name has a hash of the CSS itself, so whatever changes the CSS, be it the accent, a preset,
  * the brand theme, Astryx or this function, also changes the URL. That is what makes it safe to cache
