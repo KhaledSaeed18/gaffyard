@@ -860,6 +860,9 @@ for (const site of [sites[0], sites[2]]) {
     const title = page.getByRole('heading', { level: 1 });
     await expect(title).toHaveText(site.list);
     await expect(page.getByRole('link', { name: site.add })).toBeVisible();
+    // A font that arrives between the two boxes changes the width of the button, and so of the title.
+    // The rows cannot come meanwhile, because the scripts that ask for them are still held back.
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     // Without the address nobody knows what is in it, so a text would be thrown away.
     const search = page.getByRole('searchbox', { name: site.search });
     await expect(search).toBeDisabled();
@@ -894,6 +897,8 @@ for (const site of [sites[0], sites[2]]) {
     await page.goto(`${locations}/new`, { waitUntil: 'commit' });
     const name = page.getByRole('textbox', { name: site.name });
     await expect(name).toBeVisible();
+    // As above: no font may arrive between the two boxes.
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(name).toBeDisabled();
     await expect(page.getByRole('button', { name: site.create })).toBeDisabled();
     const box = await name.boundingBox();
