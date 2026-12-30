@@ -242,6 +242,30 @@ describe('daysFrom', () => {
   });
 });
 
+/**
+ * Counts how often the clock of a zone is read, and stops an operation that goes on past the limit. A spy
+ * alone would keep millions of calls, and the process would run out of memory before any assertion.
+ */
+function readsOf(limit: number, operation: () => void): number {
+  const { formatToParts } = Intl.DateTimeFormat.prototype;
+  let reads = 0;
+  const spy = vi
+    .spyOn(Intl.DateTimeFormat.prototype, 'formatToParts')
+    .mockImplementation(function read(this: Intl.DateTimeFormat, instant) {
+      reads += 1;
+      if (reads > limit) {
+        throw new Error(`The clock was read more than ${limit} times`);
+      }
+      return formatToParts.call(this, instant);
+    });
+  try {
+    operation();
+  } finally {
+    spy.mockRestore();
+  }
+  return reads;
+}
+
 describe('daysReached', () => {
   const pickup = { day: '2026-03-07', minuteOfDay: minuteOf('02:30') };
 
@@ -276,14 +300,13 @@ describe('daysReached', () => {
   });
 
   it('reads the clock a few times only, for a period of 8,000 years too', () => {
-    const read = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
     const first = { day: '1999-12-31', minuteOfDay: minuteOf('10:00') };
-    const days = daysReached(first, at('9999-12-31T23:59:59.999Z'), 'UTC');
-    const reads = read.mock.calls.length;
-    read.mockRestore();
-    // 20 times 400 years, each of 146,097 days, and the last day.
-    expect(days).toBe(20 * 146_097 + 1);
-    expect(reads).toBeLessThan(30);
+    const reads = readsOf(30, () => {
+      // 20 times 400 years, each of 146,097 days, and the last day.
+      const days = daysReached(first, at('9999-12-31T23:59:59.999Z'), 'UTC');
+      expect(days).toBe(20 * 146_097 + 1);
+    });
+    expect(reads).toBeGreaterThan(0);
   });
 
   it('refuses an end outside the years of this module, and a time that is none', () => {
