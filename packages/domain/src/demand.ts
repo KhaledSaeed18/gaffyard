@@ -1,6 +1,8 @@
 import {
   type Availability,
   availabilityFor,
+  fromNow,
+  type InHand,
   lowestOf,
   type Stock,
   stockSteps,
@@ -235,17 +237,23 @@ interface DemandBefore extends Omit<ItemDemand, 'itemId'> {
 export interface OrderBefore {
   readonly lines: readonly DemandLine[];
   readonly rental: RentalPeriod;
+  /**
+   * By item, the assets that its customer has got. The stocks are without the windows of this order, so
+   * only this says that it needs no other asset for one that is not for rent any more.
+   */
+  readonly handedOver: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
  * For each item that the lines need, what they need of it together and what there is. For the change of an
- * order, `before` is the order as it was.
+ * order, `before` is the order as it was. The hours before `now` are over, and need nothing.
  */
 export function availabilityOfLines(
   lines: readonly DemandLine[],
   stocks: Stocks,
   rental: RentalPeriod,
   before?: OrderBefore,
+  now?: number,
 ): ItemAnswer[] {
   if (before) {
     // Its rental is wrong also when no item needs it here.
@@ -253,35 +261,37 @@ export function availabilityOfLines(
   }
   const demandBefore = before ? demandOf(before.lines) : [];
   return demandOf(lines).map((demand) => {
-    const item = stockOf(demand.itemId, stocks);
-    const known = demandBefore.find(({ itemId }) => itemId === demand.itemId);
+    const { itemId } = demand;
+    const { stock, buffers } = stockOf(itemId, stocks);
+    const known = demandBefore.find((some) => some.itemId === itemId);
+    const had = before && blockedWindow(before.rental, buffers);
+    const inHand = had && { assetIds: before.handedOver.get(itemId) ?? [], had };
     return {
       ...demand,
-      availability: availabilityFor(item.stock, rental, item.buffers),
+      availability: availabilityFor(stock, rental, buffers, { now, inHand }),
       before:
-        before && known
+        inHand && known
           ? {
               quantity: known.quantity,
               needs: known.needs,
-              availableOutside: availableOutside(item, rental, before.rental),
+              availableOutside: availableOutside(
+                stock,
+                fromNow(blockedWindow(rental, buffers), now),
+                inHand,
+              ),
             }
           : null,
     };
   });
 }
 
-function availableOutside(
-  { stock, buffers }: ItemStock,
-  rental: RentalPeriod,
-  rentalBefore: RentalPeriod,
-): number {
-  const now = blockedWindow(rental, buffers);
-  const before = blockedWindow(rentalBefore, buffers);
+function availableOutside(stock: Stock, period: RentalPeriod, inHand: InHand): number {
+  const { had } = inHand;
   const outside = [
-    { start: now.start, end: Math.min(now.end, before.start) },
-    { start: Math.max(now.start, before.end), end: now.end },
+    { start: period.start, end: Math.min(period.end, had.start) },
+    { start: Math.max(period.start, had.end), end: period.end },
   ].filter(({ start, end }) => start < end);
-  return lowestOf(outside.flatMap((period) => stockSteps(stock, period)));
+  return lowestOf(outside.flatMap((some) => stockSteps(stock, some, inHand)));
 }
 
 interface KitAnswer {
