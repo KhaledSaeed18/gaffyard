@@ -618,7 +618,7 @@ Author's calls, accepted by the tech lead, not review rulings: the pre-commit ho
 - The HTML grows by about 7 kB, gzip, because it contains the theme object and the icons.
 - Client code must not import a theme, not even for its icons: the main entry of one is 10 kB of JavaScript on every page. An end-to-end test looks for the stock themes in the scripts. The layout, on the server, imports that entry, because doctor accepts the smaller one, `/built`, only together with the theme's CSS (DEC-22).
 - Taking `neutral` out on 2026-12-29 made every page 9.9 kB of JavaScript lighter, gzip, and the budgets went down by 10 kB. The tables of DEC-45 are from before.
-- For a tenant, the accent replaces the amber of the brand theme, which is all the brand theme changes today. So the presets `gaffyard` and `neutral` look the same with the same accent.
+- For a tenant, the accent replaces the amber of the brand theme. Beside it, the brand theme changes only the outline of controls, which has too little contrast in `neutral`. So with the same accent, the presets `gaffyard` and `neutral` look the same except for that outline.
 
 **Evidence.**
 
