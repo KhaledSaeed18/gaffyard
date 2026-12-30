@@ -60,6 +60,29 @@ test('the scripts for the browser contain no message catalogue', () => {
 });
 
 /**
+ * Heavy components that a light one of ours replaces (DEC-52), by the name that React shows for them. One
+ * import anywhere in the app can bring the code back to every page.
+ */
+const replaced = [
+  ['Breadcrumbs', 'BreadcrumbItem'],
+  ['TopNav', 'TopNavHeading'],
+] as const;
+
+test('the scripts for the browser contain no component that a light one replaces', () => {
+  const scripts = clientScripts();
+  for (const [folder, name] of replaced) {
+    const source = path.join(
+      import.meta.dirname,
+      `../node_modules/@astryxdesign/core/dist/${folder}/${name}.js`,
+    );
+    const mark = new RegExp(`displayName ?= ?["'\`]${name}["'\`]`);
+    // Proof that the component still has this name.
+    expect(readFileSync(source, 'utf8')).toMatch(mark);
+    expect(scripts.match(mark), name).toBeNull();
+  }
+});
+
+/**
  * The server hands the browser the theme of the tenant with its icons. An import of a theme in client
  * code, even for one icon, would put the whole theme on every page (DEC-36).
  */

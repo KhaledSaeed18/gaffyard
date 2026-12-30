@@ -18,6 +18,7 @@ import { Preferences } from './preferences';
 import { RouteFocus } from './route-focus';
 import { ShellErrorTexts } from './shell-error-texts';
 import { SideNavLinks } from './side-nav-links';
+import { StartSideBar } from './start-side-bar';
 import { TenantHeading } from './tenant-heading';
 
 interface WorkspaceShellProps {
@@ -97,7 +98,12 @@ export async function WorkspaceShell({ area, tools, children }: WorkspaceShellPr
           header={
             <LayoutHeader hasDivider>
               <HStack gap={4} vAlign="center" hAlign="between">
-                <AreaBreadcrumbs area={{ name, href: home }} links={own} />
+                <StartSideBar />
+                <AreaBreadcrumbs
+                  label={tShell('breadcrumbs')}
+                  area={{ name, href: home }}
+                  links={own}
+                />
                 <CommandMenu
                   label={tShell('search')}
                   emptyText={tShell('noResults')}

@@ -53,6 +53,7 @@ export const en = {
     admin: 'Back office',
   },
   shell: {
+    breadcrumbs: 'Breadcrumb',
     elsewhere: 'Go to',
     signedOut: 'You are not signed in.',
     search: 'Search',
